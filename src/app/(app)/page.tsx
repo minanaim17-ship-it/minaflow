@@ -1,0 +1,741 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { supabaseBrowser } from "@/lib/supabase/client";
+import {
+  CalendarIcon,
+  CheckCircleIcon,
+  ClockIcon,
+  AlertTriangleIcon,
+  ArrowRightIcon,
+  SparklesIcon,
+  PlusIcon,
+  FlameIcon,
+  CheckIcon,
+  TrashIcon,
+  XIcon,
+} from "@/components/Icons";
+
+type Task = {
+  id: string;
+  title: string;
+  status: "todo" | "in_progress" | "completed";
+  priority: "low" | "medium" | "high" | "urgent";
+  due_date: string | null;
+};
+
+type TimeBlock = {
+  id: string;
+  title: string;
+  start_time: string;
+  end_time: string;
+  day: string;
+};
+
+type Habit = {
+  id: string;
+  name: string;
+  frequency: "daily" | "weekly";
+};
+
+const PRIO_STYLES = {
+  low: { label: "Low", badge: "bg-slate-800/60 text-slate-400 border-white/5" },
+  medium: { label: "Medium", badge: "bg-ok/10 text-ok border-ok/20" },
+  high: { label: "High", badge: "bg-warn/10 text-warn border-warn/20" },
+  urgent: { label: "Urgent", badge: "bg-bad/10 text-bad border-bad/20" },
+};
+
+const iso = (d: Date) => d.toLocaleDateString("en-CA");
+
+export default function TodayDashboard() {
+  const sb = useMemo(() => supabaseBrowser(), []);
+  const today = useMemo(() => iso(new Date()), []);
+
+  const [loading, setLoading] = useState(true);
+  const [userName, setUserName] = useState("Mina");
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [timeBlocks, setTimeBlocks] = useState<TimeBlock[]>([]);
+  const [habits, setHabits] = useState<Habit[]>([]);
+  const [habitCompletedIds, setHabitCompletedIds] = useState<string[]>([]);
+  const [err, setErr] = useState("");
+
+  // Quick Add Task State
+  const [quickTaskTitle, setQuickTaskTitle] = useState("");
+  const [quickTaskPrio, setQuickTaskPrio] = useState<"low" | "medium" | "high" | "urgent">("medium");
+  const [addingTask, setAddingTask] = useState(false);
+
+  // Time Block Modal State
+  const [showBlockModal, setShowBlockModal] = useState(false);
+  const [blockTitle, setBlockTitle] = useState("");
+  const [blockStart, setBlockStart] = useState("09:00");
+  const [blockEnd, setBlockEnd] = useState("10:00");
+  const [addingBlock, setAddingBlock] = useState(false);
+
+  // Task Filter Tab for Today: "all" | "pending" | "done"
+  const [taskFilter, setTaskFilter] = useState<"all" | "pending" | "done">("all");
+
+  // Load Today's Data
+  const loadDay = useCallback(async () => {
+    setErr("");
+    const [userRes, tasksRes, blocksRes, habitsRes, logsRes] = await Promise.all([
+      sb.auth.getUser(),
+      sb.from("tasks").select("id,title,status,priority,due_date").lte("due_date", today).order("due_date"),
+      sb.from("time_blocks").select("id,title,start_time,end_time,day").eq("day", today).order("start_time"),
+      sb.from("habits").select("id,name,frequency").eq("archived", false).order("created_at"),
+      sb.from("habit_logs").select("habit_id").eq("day", today),
+    ]);
+
+    if (userRes.data?.user) {
+      const u = userRes.data.user;
+      const raw = u.user_metadata?.full_name || u.user_metadata?.name || u.email?.split("@")[0] || "Mina";
+      setUserName(raw.charAt(0).toUpperCase() + raw.slice(1));
+    }
+
+    if (tasksRes.error) setErr(tasksRes.error.message);
+    else setTasks((tasksRes.data as Task[]) ?? []);
+
+    if (blocksRes.error) setErr(blocksRes.error.message);
+    else setTimeBlocks((blocksRes.data as TimeBlock[]) ?? []);
+
+    if (habitsRes.data) setHabits(habitsRes.data as Habit[]);
+    if (logsRes.data) setHabitCompletedIds(logsRes.data.map((l: { habit_id: string }) => l.habit_id));
+
+    setLoading(false);
+  }, [sb, today]);
+
+  useEffect(() => {
+    loadDay();
+  }, [loadDay]);
+
+  // Derived tasks lists
+  const todaysTasks = useMemo(
+    () => tasks.filter((t) => t.due_date === today || t.status !== "completed"),
+    [tasks, today]
+  );
+  const overdueTasks = useMemo(
+    () => tasks.filter((t) => t.status !== "completed" && t.due_date && t.due_date < today),
+    [tasks, today]
+  );
+  const doneCount = todaysTasks.filter((t) => t.status === "completed").length;
+  const remainingCount = Math.max(0, todaysTasks.length - doneCount);
+  const progressPercent = todaysTasks.length > 0 ? Math.round((doneCount / todaysTasks.length) * 100) : 0;
+
+  // Filtered Today tasks to display
+  const displayedTasks = useMemo(() => {
+    if (taskFilter === "pending") return todaysTasks.filter((t) => t.status !== "completed");
+    if (taskFilter === "done") return todaysTasks.filter((t) => t.status === "completed");
+    return todaysTasks;
+  }, [todaysTasks, taskFilter]);
+
+  // Quick Add Task for Today
+  async function handleQuickAddTask(e: React.FormEvent) {
+    e.preventDefault();
+    if (!quickTaskTitle.trim()) return;
+    setAddingTask(true);
+    const newTask = {
+      title: quickTaskTitle.trim(),
+      due_date: today,
+      priority: quickTaskPrio,
+      status: "todo" as const,
+    };
+    const { data, error } = await sb.from("tasks").insert(newTask).select("id,title,status,priority,due_date").single();
+    setAddingTask(false);
+    if (error) return setErr(error.message);
+    if (data) {
+      setTasks((prev) => [data as Task, ...prev]);
+      setQuickTaskTitle("");
+    }
+  }
+
+  // Toggle Task Completion (Optimistic)
+  async function toggleTask(t: Task) {
+    const nextStatus = t.status === "completed" ? "todo" : "completed";
+    setTasks((prev) =>
+      prev.map((x) => (x.id === t.id ? { ...x, status: nextStatus } : x))
+    );
+    const { error } = await sb
+      .from("tasks")
+      .update({
+        status: nextStatus,
+        completed_at: nextStatus === "completed" ? new Date().toISOString() : null,
+      })
+      .eq("id", t.id);
+    if (error) {
+      setErr(error.message);
+      loadDay();
+    }
+  }
+
+  // Delete Task
+  async function deleteTask(id: string) {
+    setTasks((prev) => prev.filter((x) => x.id !== id));
+    await sb.from("tasks").delete().eq("id", id);
+  }
+
+  // Move Overdue Task to Today
+  async function moveTaskToToday(t: Task) {
+    setTasks((prev) =>
+      prev.map((x) => (x.id === t.id ? { ...x, due_date: today } : x))
+    );
+    await sb.from("tasks").update({ due_date: today }).eq("id", t.id);
+  }
+
+  // Toggle Habit on Today (Optimistic)
+  async function toggleHabit(habitId: string) {
+    const isDone = habitCompletedIds.includes(habitId);
+    if (isDone) {
+      setHabitCompletedIds((prev) => prev.filter((id) => id !== habitId));
+      await sb.from("habit_logs").delete().match({ habit_id: habitId, day: today });
+    } else {
+      setHabitCompletedIds((prev) => [...prev, habitId]);
+      await sb.from("habit_logs").insert({ habit_id: habitId, day: today });
+    }
+  }
+
+  // Add Time Block
+  async function handleAddTimeBlock(e: React.FormEvent) {
+    e.preventDefault();
+    if (!blockTitle.trim()) return;
+    if (blockEnd <= blockStart) {
+      return setErr("End time must be after start time.");
+    }
+    setAddingBlock(true);
+    const newBlock = {
+      title: blockTitle.trim(),
+      day: today,
+      start_time: blockStart,
+      end_time: blockEnd,
+    };
+    const { data, error } = await sb.from("time_blocks").insert(newBlock).select("id,title,start_time,end_time,day").single();
+    setAddingBlock(false);
+    if (error) return setErr(error.message);
+    if (data) {
+      setTimeBlocks((prev) => [...prev, data as TimeBlock].sort((a, b) => a.start_time.localeCompare(b.start_time)));
+      setBlockTitle("");
+      setShowBlockModal(false);
+    }
+  }
+
+  // Delete Time Block
+  async function deleteTimeBlock(id: string) {
+    setTimeBlocks((prev) => prev.filter((b) => b.id !== id));
+    await sb.from("time_blocks").delete().eq("id", id);
+  }
+
+  const currentHour = new Date().getHours();
+  const greeting = currentHour < 12 ? "Good morning" : currentHour < 18 ? "Good afternoon" : "Good evening";
+  const formattedDate = new Date().toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+
+  return (
+    <div className="space-y-6">
+      {/* Welcome Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-surface px-3 py-1 text-xs text-mute mb-2">
+            <CalendarIcon className="h-3.5 w-3.5 text-accentLight" />
+            <span>{formattedDate}</span>
+          </div>
+          <h1 className="text-3xl font-bold tracking-tight text-white">
+            {greeting},{" "}
+            <span className="bg-gradient-to-r from-accentLight via-purple-300 to-indigo-200 bg-clip-text text-transparent">
+              {userName}
+            </span>
+          </h1>
+          <p className="mt-1 text-sm text-mute">Your live daily cockpit for tasks, habits, and schedule.</p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Link href="/tasks" className="btn-secondary py-2 text-xs">
+            <span>All Tasks</span>
+            <ArrowRightIcon className="h-3.5 w-3.5" />
+          </Link>
+          <button
+            onClick={() => setShowBlockModal(true)}
+            className="btn shadow-glow py-2 text-xs"
+          >
+            <ClockIcon className="h-3.5 w-3.5" />
+            <span>+ Time Block</span>
+          </button>
+        </div>
+      </div>
+
+      {err && (
+        <div className="rounded-xl border border-bad/30 bg-bad/10 p-3 text-sm text-bad flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AlertTriangleIcon className="h-4 w-4 shrink-0" />
+            <span>{err}</span>
+          </div>
+          <button onClick={() => setErr("")} className="text-bad hover:opacity-75">
+            <XIcon className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* QUICK ADD TASK FOR TODAY (خانة الإضافة المباشرة لليوم) */}
+      <form onSubmit={handleQuickAddTask} className="card p-3 shadow-lg border border-accent/20 bg-surface/90">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative flex-1 flex items-center">
+            <div className="pointer-events-none absolute left-3.5 text-accentLight">
+              <PlusIcon className="h-4 w-4" />
+            </div>
+            <input
+              className="input pl-10 pr-4 py-2.5 bg-card/80 border-white/10 text-sm focus:border-accent"
+              placeholder="What do you need to do today? Type here and press Enter ↵"
+              value={quickTaskTitle}
+              onChange={(e) => setQuickTaskTitle(e.target.value)}
+              autoFocus
+            />
+          </div>
+
+          <div className="flex items-center gap-2 justify-end">
+            <select
+              value={quickTaskPrio}
+              onChange={(e) => setQuickTaskPrio(e.target.value as any)}
+              className="rounded-xl border border-white/10 bg-card px-3 py-2 text-xs text-mute outline-none focus:border-accent"
+              aria-label="Task Priority"
+            >
+              <option value="low">Low Priority</option>
+              <option value="medium">Medium Priority</option>
+              <option value="high">High Priority</option>
+              <option value="urgent">Urgent</option>
+            </select>
+
+            <button type="submit" disabled={addingTask || !quickTaskTitle.trim()} className="btn py-2 px-4 text-xs shadow-glow">
+              {addingTask ? "Adding..." : "Add to Today"}
+            </button>
+          </div>
+        </div>
+      </form>
+
+      {/* Daily Progress Bar */}
+      {todaysTasks.length > 0 && (
+        <div className="card space-y-3 bg-gradient-to-r from-surface via-card to-surface">
+          <div className="flex items-center justify-between text-sm">
+            <div className="flex items-center gap-2">
+              <SparklesIcon className="h-4 w-4 text-accentLight" />
+              <span className="font-medium text-slate-200">Daily Completion</span>
+            </div>
+            <span className="font-semibold text-accentLight">{progressPercent}%</span>
+          </div>
+          <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface border border-white/5">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-accent to-purple-400 transition-all duration-500 ease-out"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+          <p className="text-xs text-mute">
+            {doneCount === todaysTasks.length
+              ? "All caught up for today! Outstanding work. 🎉"
+              : `${doneCount} of ${todaysTasks.length} tasks completed today (${remainingCount} left).`}
+          </p>
+        </div>
+      )}
+
+      {/* 3 Metric Cards */}
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="card card-hover flex items-center justify-between border-l-4 border-l-accent">
+          <div>
+            <div className="text-xs font-medium uppercase tracking-wider text-mute">Due Today</div>
+            <div className="mt-1 text-3xl font-bold text-white">{todaysTasks.length}</div>
+            <div className="mt-0.5 text-xs text-mute/80">Tasks scheduled for today</div>
+          </div>
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent/10 text-accentLight">
+            <CalendarIcon className="h-6 w-6" />
+          </div>
+        </div>
+
+        <div className="card card-hover flex items-center justify-between border-l-4 border-l-ok">
+          <div>
+            <div className="text-xs font-medium uppercase tracking-wider text-mute">Completed</div>
+            <div className="mt-1 text-3xl font-bold text-ok">{doneCount}</div>
+            <div className="mt-0.5 text-xs text-mute/80">Finished today</div>
+          </div>
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-ok/10 text-ok">
+            <CheckCircleIcon className="h-6 w-6" />
+          </div>
+        </div>
+
+        <div className="card card-hover flex items-center justify-between border-l-4 border-l-warn">
+          <div>
+            <div className="text-xs font-medium uppercase tracking-wider text-mute">Remaining</div>
+            <div className="mt-1 text-3xl font-bold text-warn">{remainingCount}</div>
+            <div className="mt-0.5 text-xs text-mute/80">Pending tasks</div>
+          </div>
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-warn/10 text-warn">
+            <ClockIcon className="h-6 w-6" />
+          </div>
+        </div>
+      </section>
+
+      {/* Overdue Tasks Alert (with quick 'Move to Today' action) */}
+      {overdueTasks.length > 0 && (
+        <section className="card border border-bad/30 bg-bad/5 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-bad">
+              <AlertTriangleIcon className="h-5 w-5" />
+              <h2 className="font-semibold text-sm">Overdue Tasks ({overdueTasks.length})</h2>
+            </div>
+            <Link href="/tasks" className="text-xs font-medium text-bad hover:underline flex items-center gap-1">
+              <span>View in Tasks</span>
+              <ArrowRightIcon className="h-3 w-3" />
+            </Link>
+          </div>
+
+          <div className="divide-y divide-white/5">
+            {overdueTasks.map((t) => (
+              <div key={t.id} className="flex items-center justify-between py-2.5 text-sm gap-2">
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => toggleTask(t)}
+                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-white/20 bg-surface hover:border-accent"
+                    title="Mark done"
+                  >
+                    {t.status === "completed" && <CheckIcon className="h-3.5 w-3.5" />}
+                  </button>
+                  <span className="font-medium text-slate-200">{t.title}</span>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="rounded-md bg-bad/15 px-2 py-0.5 text-xs font-medium text-bad">
+                    Due {t.due_date}
+                  </span>
+                  <button
+                    onClick={() => moveTaskToToday(t)}
+                    className="rounded-lg border border-accent/30 bg-accent/15 px-2 py-1 text-[11px] font-medium text-accentLight hover:bg-accent/25 transition"
+                    title="Reschedule task to today"
+                  >
+                    Move to Today
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* TODAY'S TASK CHECKLIST (قائمة مهام اليوم التفاعلية المباشرة) */}
+      <section className="card space-y-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-white/5 pb-3">
+          <div className="flex items-center gap-2">
+            <CheckCircleIcon className="h-5 w-5 text-accentLight" />
+            <div>
+              <h2 className="text-sm font-semibold text-white">Today's Tasks Checklist</h2>
+              <p className="text-[11px] text-mute">Check off tasks directly as you complete them</p>
+            </div>
+          </div>
+
+          {/* Filter Tabs */}
+          <div className="flex rounded-lg border border-white/10 bg-surface p-0.5 text-xs">
+            <button
+              onClick={() => setTaskFilter("all")}
+              className={`rounded px-2.5 py-1 font-medium transition ${
+                taskFilter === "all" ? "bg-accent text-white" : "text-mute hover:text-white"
+              }`}
+            >
+              All ({todaysTasks.length})
+            </button>
+            <button
+              onClick={() => setTaskFilter("pending")}
+              className={`rounded px-2.5 py-1 font-medium transition ${
+                taskFilter === "pending" ? "bg-accent text-white" : "text-mute hover:text-white"
+              }`}
+            >
+              Pending ({remainingCount})
+            </button>
+            <button
+              onClick={() => setTaskFilter("done")}
+              className={`rounded px-2.5 py-1 font-medium transition ${
+                taskFilter === "done" ? "bg-accent text-white" : "text-mute hover:text-white"
+              }`}
+            >
+              Done ({doneCount})
+            </button>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="py-8 text-center text-xs text-mute">Loading today's tasks...</div>
+        ) : displayedTasks.length === 0 ? (
+          <div className="py-10 text-center text-mute space-y-2">
+            <p className="text-sm font-medium text-slate-300">
+              {taskFilter === "done"
+                ? "No completed tasks yet today."
+                : "No tasks scheduled for today."}
+            </p>
+            <p className="text-xs text-mute">
+              Use the input above to quickly add what you plan to accomplish today!
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-white/5">
+            {displayedTasks.map((t) => {
+              const isDone = t.status === "completed";
+              const prio = PRIO_STYLES[t.priority];
+              return (
+                <div
+                  key={t.id}
+                  className="group flex items-center justify-between py-3 hover:bg-surface/30 px-2 rounded-xl transition gap-3"
+                >
+                  <div className="flex items-center gap-3 flex-1 min-w-0">
+                    <button
+                      onClick={() => toggleTask(t)}
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-lg border transition-all ${
+                        isDone
+                          ? "border-accent bg-accent text-white shadow-glow"
+                          : "border-white/20 bg-surface hover:border-accent"
+                      }`}
+                      aria-label="Toggle completion"
+                    >
+                      {isDone && <CheckIcon className="h-3.5 w-3.5" />}
+                    </button>
+                    <span
+                      className={`text-sm font-medium truncate transition ${
+                        isDone ? "text-mute line-through" : "text-slate-100"
+                      }`}
+                    >
+                      {t.title}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className={`badge ${prio.badge}`}>{prio.label}</span>
+                    <button
+                      onClick={() => deleteTask(t.id)}
+                      className="opacity-0 group-hover:opacity-100 text-mute hover:text-bad p-1 rounded transition"
+                      title="Delete task"
+                    >
+                      <TrashIcon className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* TODAY'S HABITS SECTION */}
+      <section className="card space-y-4">
+        <div className="flex items-center justify-between border-b border-white/5 pb-3">
+          <div className="flex items-center gap-2">
+            <FlameIcon className="h-5 w-5 text-warn" />
+            <div>
+              <h2 className="text-sm font-semibold text-white">Today's Habits</h2>
+              <p className="text-[11px] text-mute">One-click daily habit check-in</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-mute font-medium">
+              {habitCompletedIds.length}/{habits.length} Done
+            </span>
+            <Link
+              href="/habits"
+              className="text-xs font-medium text-accentLight hover:underline flex items-center gap-1"
+            >
+              <span>Habits & Chart</span>
+              <ArrowRightIcon className="h-3 w-3" />
+            </Link>
+          </div>
+        </div>
+
+        {habits.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-6 text-center text-mute space-y-2">
+            <p className="text-xs text-slate-300">No habits added yet.</p>
+            <Link href="/habits" className="btn py-1.5 px-3 text-xs shadow-glow">
+              <PlusIcon className="h-3.5 w-3.5" />
+              <span>Add Habits</span>
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {habits.map((h) => {
+              const isDone = habitCompletedIds.includes(h.id);
+              return (
+                <div
+                  key={h.id}
+                  onClick={() => toggleHabit(h.id)}
+                  className={`flex items-center gap-3 rounded-xl border p-3 cursor-pointer transition-all duration-200 ${
+                    isDone
+                      ? "border-accent/40 bg-accent/10"
+                      : "border-white/5 bg-surface/60 hover:border-white/15 hover:bg-surface"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-all ${
+                      isDone
+                        ? "bg-gradient-to-tr from-accent to-purple-500 text-white shadow-glow"
+                        : "border border-white/20 bg-card hover:border-accent"
+                    }`}
+                  >
+                    {isDone && <CheckIcon className="h-3.5 w-3.5" />}
+                  </button>
+                  <div className="flex-1 min-w-0">
+                    <p
+                      className={`text-sm font-medium truncate transition ${
+                        isDone ? "text-mute line-through" : "text-slate-100"
+                      }`}
+                    >
+                      {h.name}
+                    </p>
+                    <p className="text-[10px] text-mute capitalize">{h.frequency}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* TIME BLOCKS TODAY SECTION */}
+      <section className="card space-y-4">
+        <div className="flex items-center justify-between border-b border-white/5 pb-3">
+          <div className="flex items-center gap-2">
+            <ClockIcon className="h-5 w-5 text-accentLight" />
+            <div>
+              <h2 className="text-sm font-semibold text-white">Time Blocks Today</h2>
+              <p className="text-[11px] text-mute">Scheduled focus sessions and blocks</p>
+            </div>
+          </div>
+          <button
+            onClick={() => setShowBlockModal(true)}
+            className="btn-secondary py-1.5 px-3 text-xs"
+          >
+            <PlusIcon className="h-3.5 w-3.5" />
+            <span>Add Block</span>
+          </button>
+        </div>
+
+        {timeBlocks.length > 0 ? (
+          <div className="space-y-2.5">
+            {timeBlocks.map((b) => (
+              <div
+                key={b.id}
+                className="group flex items-center justify-between rounded-xl border border-white/5 bg-surface/60 p-3 hover:border-white/10 transition"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 text-xs font-mono font-medium text-accentLight border border-white/5">
+                    <span>{b.start_time.slice(0, 5)}</span>
+                    <span className="text-mute">-</span>
+                    <span>{b.end_time.slice(0, 5)}</span>
+                  </div>
+                  <p className="text-sm font-medium text-slate-200">{b.title}</p>
+                </div>
+
+                <button
+                  onClick={() => deleteTimeBlock(b.id)}
+                  className="opacity-0 group-hover:opacity-100 text-mute hover:text-bad p-1 rounded transition"
+                  title="Delete time block"
+                >
+                  <TrashIcon className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-8 text-center text-mute space-y-3">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-surface border border-white/5 text-mute">
+              <ClockIcon className="h-6 w-6" />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-slate-300">Nothing planned for today</p>
+              <p className="text-xs max-w-sm text-mute mt-0.5">
+                Schedule your focus blocks to stay intentional with your hours.
+              </p>
+            </div>
+            <button
+              onClick={() => setShowBlockModal(true)}
+              className="btn py-1.5 px-3.5 text-xs shadow-glow"
+            >
+              <PlusIcon className="h-3.5 w-3.5" />
+              <span>Schedule First Block</span>
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* ADD TIME BLOCK MODAL */}
+      {showBlockModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in duration-150"
+          onClick={() => setShowBlockModal(false)}
+        >
+          <form
+            onSubmit={handleAddTimeBlock}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-4 rounded-3xl border border-white/10 bg-card p-6 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-white/5 pb-3">
+              <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                <ClockIcon className="h-5 w-5 text-accentLight" />
+                <span>Plan Time Block for Today</span>
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowBlockModal(false)}
+                className="rounded-lg p-1 text-mute hover:bg-white/5 hover:text-white"
+              >
+                <XIcon className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-mute block mb-1">Block Title *</label>
+              <input
+                className="input"
+                placeholder="e.g. Deep Work, Study, Project Review, Gym"
+                value={blockTitle}
+                onChange={(e) => setBlockTitle(e.target.value)}
+                autoFocus
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-medium text-mute block mb-1">Start Time</label>
+                <input
+                  type="time"
+                  className="input"
+                  value={blockStart}
+                  onChange={(e) => setBlockStart(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-mute block mb-1">End Time</label>
+                <input
+                  type="time"
+                  className="input"
+                  value={blockEnd}
+                  onChange={(e) => setBlockEnd(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 pt-2 border-t border-white/5">
+              <button className="btn flex-1 shadow-glow" disabled={addingBlock}>
+                {addingBlock ? "Scheduling..." : "Save Time Block"}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setShowBlockModal(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

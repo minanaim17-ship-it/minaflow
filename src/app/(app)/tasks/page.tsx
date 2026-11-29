@@ -1,0 +1,924 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { supabaseBrowser } from "@/lib/supabase/client";
+import {
+  PlusIcon,
+  SearchIcon,
+  ListIcon,
+  LayoutGridIcon,
+  CalendarIcon,
+  ClockIcon,
+  CheckIcon,
+  TrashIcon,
+  EditIcon,
+  XIcon,
+  RepeatIcon,
+  TagIcon,
+  AlertTriangleIcon,
+} from "@/components/Icons";
+
+type Status = "todo" | "in_progress" | "completed";
+type Prio = "low" | "medium" | "high" | "urgent";
+type Sub = { title: string; done: boolean };
+type Task = {
+  id: string;
+  title: string;
+  description: string | null;
+  notes: string | null;
+  category: string | null;
+  due_date: string | null;
+  priority: Prio;
+  status: Status;
+  estimated_minutes: number | null;
+  actual_minutes: number | null;
+  recurrence: string | null;
+  project_id: string | null;
+  created_at: string;
+  subtasks: Sub[];
+};
+type Project = { id: string; name: string };
+type Draft = {
+  id?: string;
+  title: string;
+  description: string;
+  notes: string;
+  category: string;
+  due_date: string;
+  priority: Prio;
+  status: Status;
+  est: string;
+  act: string;
+  recurrence: string;
+  project_id: string;
+  subtasks: Sub[];
+};
+
+const PRIO: Prio[] = ["low", "medium", "high", "urgent"];
+const RANK: Record<Prio, number> = { low: 0, medium: 1, high: 2, urgent: 3 };
+const STATUS: { id: Status; label: string; color: string }[] = [
+  { id: "todo", label: "To Do", color: "bg-slate-400" },
+  { id: "in_progress", label: "In Progress", color: "bg-accentLight" },
+  { id: "completed", label: "Completed", color: "bg-ok" },
+];
+
+const PRIO_STYLES: Record<Prio, { label: string; badge: string }> = {
+  low: { label: "Low", badge: "bg-slate-800/60 text-slate-400 border-white/5" },
+  medium: { label: "Medium", badge: "bg-ok/10 text-ok border-ok/20" },
+  high: { label: "High", badge: "bg-warn/10 text-warn border-warn/20" },
+  urgent: { label: "Urgent", badge: "bg-bad/10 text-bad border-bad/20" },
+};
+
+const iso = (d: Date) => d.toLocaleDateString("en-CA");
+const TODAY = () => iso(new Date());
+
+function nextDue(due: string, rec: string) {
+  const d = new Date(due + "T00:00:00");
+  if (rec === "daily") d.setDate(d.getDate() + 1);
+  else if (rec === "weekly") d.setDate(d.getDate() + 7);
+  else d.setMonth(d.getMonth() + 1);
+  return iso(d);
+}
+
+const blank = (): Draft => ({
+  title: "",
+  description: "",
+  notes: "",
+  category: "",
+  due_date: "",
+  priority: "medium",
+  status: "todo",
+  est: "",
+  act: "",
+  recurrence: "",
+  project_id: "",
+  subtasks: [],
+});
+
+export default function Tasks() {
+  const sb = useMemo(() => supabaseBrowser(), []);
+  const [tasks, setTasks] = useState<Task[] | null>(null);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [err, setErr] = useState("");
+  const [quick, setQuick] = useState("");
+  const [view, setView] = useState<"list" | "board">("list");
+  const [q, setQ] = useState("");
+  const [fPrio, setFPrio] = useState("");
+  const [fStatus, setFStatus] = useState("");
+  const [fCat, setFCat] = useState("");
+  const [fDate, setFDate] = useState("");
+  const [sort, setSort] = useState("due");
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [newSub, setNewSub] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    const [t, p] = await Promise.all([
+      sb.from("tasks").select("*, subtasks(title,done)").order("created_at", { ascending: false }),
+      sb.from("projects").select("id,name").order("name"),
+    ]);
+    if (t.error) setErr(t.error.message);
+    else setTasks(t.data as Task[]);
+    if (p.data) setProjects(p.data);
+  }, [sb]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function quickAdd(e: React.FormEvent) {
+    e.preventDefault();
+    if (!quick.trim()) return;
+    const { error } = await sb.from("tasks").insert({ title: quick.trim() });
+    if (error) return setErr(error.message);
+    setQuick("");
+    setErr("");
+    load();
+  }
+
+  async function setStatus(t: Task, s: Status) {
+    if (t.status === s) return;
+    const done = s === "completed";
+    const { error } = await sb
+      .from("tasks")
+      .update({ status: s, completed_at: done ? new Date().toISOString() : null })
+      .eq("id", t.id);
+    if (error) return setErr(error.message);
+    if (done && t.recurrence && t.due_date) {
+      const { data } = await sb
+        .from("tasks")
+        .insert({
+          title: t.title,
+          description: t.description,
+          notes: t.notes,
+          category: t.category,
+          priority: t.priority,
+          project_id: t.project_id,
+          estimated_minutes: t.estimated_minutes,
+          recurrence: t.recurrence,
+          due_date: nextDue(t.due_date, t.recurrence),
+        })
+        .select("id")
+        .single();
+      if (data && t.subtasks.length) {
+        await sb.from("subtasks").insert(t.subtasks.map((s) => ({ task_id: data.id, title: s.title })));
+      }
+    }
+    load();
+  }
+
+  async function remove(t: Task) {
+    if (!confirm(`Delete "${t.title}" and its subtasks? This cannot be undone.`)) return;
+    const { error } = await sb.from("tasks").delete().eq("id", t.id);
+    if (error) setErr(error.message);
+    else {
+      setDraft(null);
+      load();
+    }
+  }
+
+  function edit(t: Task) {
+    setDraft({
+      id: t.id,
+      title: t.title,
+      description: t.description ?? "",
+      notes: t.notes ?? "",
+      category: t.category ?? "",
+      due_date: t.due_date ?? "",
+      priority: t.priority,
+      status: t.status,
+      est: t.estimated_minutes?.toString() ?? "",
+      act: t.actual_minutes?.toString() ?? "",
+      recurrence: t.recurrence ?? "",
+      project_id: t.project_id ?? "",
+      subtasks: t.subtasks.map((s) => ({ ...s })),
+    });
+  }
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!draft) return;
+    if (!draft.title.trim()) return setErr("Task title is required.");
+    if (draft.recurrence && !draft.due_date) return setErr("A recurring task needs a due date.");
+    const est = draft.est ? parseInt(draft.est) : null;
+    const act = draft.act ? parseInt(draft.act) : null;
+    if ((est !== null && (isNaN(est) || est < 0)) || (act !== null && (isNaN(act) || act < 0))) {
+      return setErr("Durations must be positive numbers of minutes.");
+    }
+    setSaving(true);
+    const row = {
+      title: draft.title.trim(),
+      description: draft.description || null,
+      notes: draft.notes || null,
+      category: draft.category.trim() || null,
+      due_date: draft.due_date || null,
+      priority: draft.priority,
+      status: draft.status,
+      estimated_minutes: est,
+      actual_minutes: act,
+      recurrence: draft.recurrence || null,
+      project_id: draft.project_id || null,
+      completed_at: draft.status === "completed" ? new Date().toISOString() : null,
+    };
+    let id = draft.id;
+    let error;
+    if (id) {
+      ({ error } = await sb.from("tasks").update(row).eq("id", id));
+    } else {
+      const r = await sb.from("tasks").insert(row).select("id").single();
+      error = r.error;
+      id = r.data?.id;
+    }
+    if (!error && id) {
+      ({ error } = await sb.from("subtasks").delete().eq("task_id", id));
+      if (!error && draft.subtasks.length) {
+        ({ error } = await sb
+          .from("subtasks")
+          .insert(draft.subtasks.map((s) => ({ task_id: id, title: s.title, done: s.done }))));
+      }
+    }
+    setSaving(false);
+    if (error) return setErr(error.message);
+    setErr("");
+    setDraft(null);
+    load();
+  }
+
+  const cats = useMemo(
+    () => [...new Set((tasks ?? []).map((t) => t.category).filter(Boolean))] as string[],
+    [tasks]
+  );
+
+  const shown = useMemo(() => {
+    const today = TODAY();
+    const s = q.toLowerCase();
+    const list = (tasks ?? []).filter(
+      (t) =>
+        (!s || t.title.toLowerCase().includes(s) || (t.description ?? "").toLowerCase().includes(s)) &&
+        (!fPrio || t.priority === fPrio) &&
+        (!fStatus || t.status === fStatus) &&
+        (!fCat || t.category === fCat) &&
+        (!fDate ||
+          (fDate === "today"
+            ? t.due_date === today
+            : fDate === "overdue"
+            ? !!t.due_date && t.due_date < today && t.status !== "completed"
+            : fDate === "upcoming"
+            ? !!t.due_date && t.due_date > today
+            : !t.due_date))
+    );
+    return list.sort((a, b) =>
+      sort === "priority"
+        ? RANK[b.priority] - RANK[a.priority]
+        : sort === "created"
+        ? b.created_at.localeCompare(a.created_at)
+        : (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999")
+    );
+  }, [tasks, q, fPrio, fStatus, fCat, fDate, sort]);
+
+  const today = TODAY();
+
+  const Card = ({ t }: { t: Task }) => {
+    const overdue = !!t.due_date && t.due_date < today && t.status !== "completed";
+    const dueToday = t.due_date === today;
+    const subDone = t.subtasks.filter((s) => s.done).length;
+    const prioInfo = PRIO_STYLES[t.priority];
+
+    return (
+      <div
+        draggable
+        onDragStart={(e) => e.dataTransfer.setData("id", t.id)}
+        className={`group card card-hover flex flex-col gap-2.5 p-3.5 transition-all ${
+          overdue ? "border-bad/40 bg-bad/[0.03]" : ""
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          {/* Custom Checkbox */}
+          <button
+            type="button"
+            onClick={() => setStatus(t, t.status === "completed" ? "todo" : "completed")}
+            className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-lg border transition-all ${
+              t.status === "completed"
+                ? "border-accent bg-accent text-white"
+                : "border-white/20 bg-surface hover:border-accent"
+            }`}
+            aria-label={`Toggle completion for ${t.title}`}
+          >
+            {t.status === "completed" && <CheckIcon className="h-3.5 w-3.5" />}
+          </button>
+
+          {/* Title & Description */}
+          <div className="flex-1 cursor-pointer" onClick={() => edit(t)}>
+            <p
+              className={`font-medium text-sm text-slate-100 transition ${
+                t.status === "completed" ? "text-mute line-through" : "group-hover:text-accentLight"
+              }`}
+            >
+              {t.title}
+            </p>
+            {t.description && (
+              <p className="mt-0.5 line-clamp-1 text-xs text-mute/80">{t.description}</p>
+            )}
+          </div>
+
+          {/* Quick Edit button */}
+          <button
+            onClick={() => edit(t)}
+            className="opacity-0 group-hover:opacity-100 transition-opacity p-1 text-mute hover:text-white rounded-lg hover:bg-white/5"
+            title="Edit task"
+          >
+            <EditIcon className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        {/* Badges / Metadata row */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
+          {/* Priority */}
+          <span className={`badge ${prioInfo.badge}`}>
+            {prioInfo.label}
+          </span>
+
+          {/* Due date */}
+          {t.due_date && (
+            <span
+              className={`badge ${
+                overdue
+                  ? "bg-bad/15 text-bad border-bad/30"
+                  : dueToday
+                  ? "bg-warn/15 text-warn border-warn/30"
+                  : "bg-surface text-mute border-white/5"
+              }`}
+            >
+              {overdue ? <AlertTriangleIcon className="h-3 w-3" /> : <CalendarIcon className="h-3 w-3" />}
+              <span>{overdue ? "Overdue: " : ""}{t.due_date}</span>
+            </span>
+          )}
+
+          {/* Category */}
+          {t.category && (
+            <span className="badge bg-surface text-slate-300 border-white/5">
+              <TagIcon className="h-3 w-3 text-mute" />
+              <span>{t.category}</span>
+            </span>
+          )}
+
+          {/* Subtasks */}
+          {t.subtasks.length > 0 && (
+            <span className="badge bg-surface text-mute border-white/5">
+              <CheckIcon className="h-3 w-3" />
+              <span>
+                {subDone}/{t.subtasks.length}
+              </span>
+            </span>
+          )}
+
+          {/* Estimated minutes */}
+          {t.estimated_minutes && (
+            <span className="badge bg-surface text-mute border-white/5">
+              <ClockIcon className="h-3 w-3" />
+              <span>{t.estimated_minutes}m</span>
+            </span>
+          )}
+
+          {/* Recurrence */}
+          {t.recurrence && (
+            <span className="badge bg-surface text-accentLight border-accent/20">
+              <RepeatIcon className="h-3 w-3" />
+              <span>{t.recurrence}</span>
+            </span>
+          )}
+
+          {/* Status selector (Compact) */}
+          <div className="ml-auto">
+            <select
+              aria-label="Status"
+              className="rounded-lg border border-white/10 bg-surface px-2 py-0.5 text-[11px] text-mute outline-none hover:border-white/20 focus:border-accent"
+              value={t.status}
+              onChange={(e) => setStatus(t, e.target.value as Status)}
+            >
+              {STATUS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const set = (p: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...p } : d));
+
+  return (
+    <div className="space-y-5">
+      {/* Page Title & Actions */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-3">
+            <span>Tasks</span>
+            {tasks !== null && (
+              <span className="rounded-full bg-surface border border-white/10 px-2.5 py-0.5 text-xs font-medium text-mute">
+                {shown.length} {shown.length === 1 ? "task" : "tasks"}
+              </span>
+            )}
+          </h1>
+          <p className="text-xs text-mute mt-0.5">Organize, prioritize, and track your daily work.</p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {/* View Mode Toggle */}
+          <div className="flex rounded-xl border border-white/10 bg-surface p-1">
+            <button
+              onClick={() => setView("list")}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-medium transition ${
+                view === "list" ? "bg-accent text-white shadow-sm" : "text-mute hover:text-slate-200"
+              }`}
+            >
+              <ListIcon className="h-3.5 w-3.5" />
+              <span>List</span>
+            </button>
+            <button
+              onClick={() => setView("board")}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-medium transition ${
+                view === "board" ? "bg-accent text-white shadow-sm" : "text-mute hover:text-slate-200"
+              }`}
+            >
+              <LayoutGridIcon className="h-3.5 w-3.5" />
+              <span>Board</span>
+            </button>
+          </div>
+
+          <button className="btn shadow-glow" onClick={() => setDraft(blank())}>
+            <PlusIcon className="h-4 w-4" />
+            <span>New Task</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Quick Add Form */}
+      <form onSubmit={quickAdd} className="relative flex items-center">
+        <div className="pointer-events-none absolute left-3.5 text-mute">
+          <PlusIcon className="h-4 w-4 text-accentLight" />
+        </div>
+        <input
+          className="input pl-10 pr-24 py-3 bg-surface/80 shadow-sm"
+          placeholder="Quick add: Type task title and press Enter..."
+          value={quick}
+          onChange={(e) => setQuick(e.target.value)}
+        />
+        <div className="absolute right-2 flex items-center gap-1">
+          <kbd className="hidden sm:inline-block rounded border border-white/10 bg-card px-2 py-0.5 text-[10px] font-mono text-mute">
+            ↵ Enter
+          </kbd>
+          <button type="submit" className="btn py-1.5 px-3 text-xs">
+            Add
+          </button>
+        </div>
+      </form>
+
+      {/* Filters & Search Bar */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
+        <div className="relative col-span-2">
+          <div className="pointer-events-none absolute left-3 top-3 text-mute">
+            <SearchIcon className="h-4 w-4" />
+          </div>
+          <input
+            className="input pl-9"
+            placeholder="Search tasks..."
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
+
+        <select
+          className="input"
+          value={fStatus}
+          onChange={(e) => setFStatus(e.target.value)}
+          aria-label="Filter status"
+        >
+          <option value="">Status: All</option>
+          {STATUS.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          className="input"
+          value={fPrio}
+          onChange={(e) => setFPrio(e.target.value)}
+          aria-label="Filter priority"
+        >
+          <option value="">Priority: All</option>
+          {PRIO.map((p) => (
+            <option key={p} value={p}>
+              {p.charAt(0).toUpperCase() + p.slice(1)}
+            </option>
+          ))}
+        </select>
+
+        <select
+          className="input"
+          value={fCat}
+          onChange={(e) => setFCat(e.target.value)}
+          aria-label="Filter category"
+        >
+          <option value="">Category: All</option>
+          {cats.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+
+        <select
+          className="input"
+          value={sort}
+          onChange={(e) => setSort(e.target.value)}
+          aria-label="Sort"
+        >
+          <option value="due">Sort: Due date</option>
+          <option value="priority">Sort: Priority</option>
+          <option value="created">Sort: Newest</option>
+        </select>
+      </div>
+
+      {/* Error Message */}
+      {err && (
+        <div className="rounded-xl border border-bad/30 bg-bad/10 p-3 text-sm text-bad flex items-center gap-2">
+          <AlertTriangleIcon className="h-4 w-4 shrink-0" />
+          <span>{err}</span>
+        </div>
+      )}
+
+      {/* Main Task List / Board */}
+      {tasks === null ? (
+        <div className="flex flex-col items-center justify-center py-12 text-mute space-y-2">
+          <div className="h-6 w-6 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+          <p className="text-xs">Loading tasks...</p>
+        </div>
+      ) : tasks.length === 0 ? (
+        <div className="card flex flex-col items-center justify-center py-12 text-center text-mute space-y-3">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-surface border border-white/5 text-mute">
+            <CheckIcon className="h-6 w-6" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-slate-200">No tasks yet</p>
+            <p className="text-xs text-mute mt-0.5">Use the quick add bar above to create your first task.</p>
+          </div>
+        </div>
+      ) : shown.length === 0 ? (
+        <div className="card py-8 text-center text-mute space-y-2">
+          <p className="text-sm font-medium text-slate-300">No tasks match your filters</p>
+          <button
+            onClick={() => {
+              setQ("");
+              setFPrio("");
+              setFStatus("");
+              setFCat("");
+              setFDate("");
+            }}
+            className="text-xs text-accentLight hover:underline"
+          >
+            Clear all filters
+          </button>
+        </div>
+      ) : view === "list" ? (
+        <div className="space-y-2.5">
+          {shown.map((t) => (
+            <Card key={t.id} t={t} />
+          ))}
+        </div>
+      ) : (
+        /* Board / Kanban View */
+        <div className="grid gap-4 md:grid-cols-3">
+          {STATUS.map((col) => {
+            const colTasks = shown.filter((t) => t.status === col.id);
+            return (
+              <div
+                key={col.id}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  const id = e.dataTransfer.getData("id");
+                  const t = tasks.find((x) => x.id === id);
+                  if (t) setStatus(t, col.id);
+                }}
+                className="flex flex-col rounded-2xl border border-white/5 bg-surface/50 p-3 min-h-[350px]"
+              >
+                {/* Column Header */}
+                <div className="flex items-center justify-between pb-3 px-1 border-b border-white/5 mb-3">
+                  <div className="flex items-center gap-2">
+                    <span className={`h-2.5 w-2.5 rounded-full ${col.color}`} />
+                    <h2 className="text-sm font-semibold text-slate-200">{col.label}</h2>
+                  </div>
+                  <span className="rounded-full bg-card px-2 py-0.5 text-xs font-medium text-mute border border-white/5">
+                    {colTasks.length}
+                  </span>
+                </div>
+
+                {/* Column Cards */}
+                <div className="flex-1 space-y-2.5 overflow-y-auto">
+                  {colTasks.map((t) => (
+                    <Card key={t.id} t={t} />
+                  ))}
+                  {colTasks.length === 0 && (
+                    <div className="rounded-xl border border-dashed border-white/10 p-6 text-center text-xs text-mute/60">
+                      Drop tasks here
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Edit / New Task Modal */}
+      {draft && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm md:items-center p-0 md:p-4 animate-in fade-in duration-150"
+          onClick={() => setDraft(null)}
+        >
+          <form
+            onSubmit={save}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-xl space-y-4 overflow-y-auto rounded-t-3xl border border-white/10 bg-card p-6 shadow-2xl md:rounded-3xl"
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-white/5 pb-3">
+              <h2 className="text-lg font-bold text-white">
+                {draft.id ? "Edit Task" : "Create New Task"}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setDraft(null)}
+                className="rounded-lg p-1 text-mute hover:bg-white/5 hover:text-white"
+              >
+                <XIcon className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Title & Description */}
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-medium text-mute block mb-1">Title *</label>
+                <input
+                  className="input"
+                  placeholder="What needs to be done?"
+                  value={draft.title}
+                  onChange={(e) => set({ title: e.target.value })}
+                  autoFocus
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-mute block mb-1">Description</label>
+                <textarea
+                  className="input resize-none"
+                  rows={2}
+                  placeholder="Add details, instructions or context..."
+                  value={draft.description}
+                  onChange={(e) => set({ description: e.target.value })}
+                />
+              </div>
+            </div>
+
+            {/* Key Task Properties Grid */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="text-xs font-medium text-mute block mb-1">Due Date</label>
+                <input
+                  type="date"
+                  className="input"
+                  value={draft.due_date}
+                  onChange={(e) => set({ due_date: e.target.value })}
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-mute block mb-1">Priority</label>
+                <select
+                  className="input"
+                  value={draft.priority}
+                  onChange={(e) => set({ priority: e.target.value as Prio })}
+                >
+                  {PRIO.map((p) => (
+                    <option key={p} value={p}>
+                      {p.charAt(0).toUpperCase() + p.slice(1)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-mute block mb-1">Status</label>
+                <select
+                  className="input"
+                  value={draft.status}
+                  onChange={(e) => set({ status: e.target.value as Status })}
+                >
+                  {STATUS.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-mute block mb-1">Category</label>
+                <input
+                  className="input"
+                  list="modal-cats"
+                  placeholder="e.g. Work, Health, Personal"
+                  value={draft.category}
+                  onChange={(e) => set({ category: e.target.value })}
+                />
+                <datalist id="modal-cats">
+                  {cats.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-mute block mb-1">Project</label>
+                <select
+                  className="input"
+                  value={draft.project_id}
+                  onChange={(e) => set({ project_id: e.target.value })}
+                >
+                  <option value="">No Project</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-mute block mb-1">Repeat</label>
+                <select
+                  className="input"
+                  value={draft.recurrence}
+                  onChange={(e) => set({ recurrence: e.target.value })}
+                >
+                  <option value="">Does not repeat</option>
+                  <option value="daily">Daily</option>
+                  <option value="weekly">Weekly</option>
+                  <option value="monthly">Monthly</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-mute block mb-1">Estimated (min)</label>
+                <input
+                  className="input"
+                  inputMode="numeric"
+                  placeholder="30"
+                  value={draft.est}
+                  onChange={(e) => set({ est: e.target.value })}
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-mute block mb-1">Actual (min)</label>
+                <input
+                  className="input"
+                  inputMode="numeric"
+                  placeholder="45"
+                  value={draft.act}
+                  onChange={(e) => set({ act: e.target.value })}
+                />
+              </div>
+            </div>
+
+            {/* Notes */}
+            <div>
+              <label className="text-xs font-medium text-mute block mb-1">Notes</label>
+              <textarea
+                className="input resize-none"
+                rows={2}
+                placeholder="Personal notes..."
+                value={draft.notes}
+                onChange={(e) => set({ notes: e.target.value })}
+              />
+            </div>
+
+            {/* Subtasks Section */}
+            <div className="space-y-2 rounded-2xl border border-white/5 bg-surface/50 p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-200">Subtasks</span>
+                <span className="text-[11px] text-mute">{draft.subtasks.length} items</span>
+              </div>
+
+              <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                {draft.subtasks.map((s, i) => (
+                  <div
+                    key={i}
+                    className="flex items-center gap-2 rounded-lg bg-card px-3 py-2 border border-white/5"
+                  >
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 rounded accent-accent"
+                      checked={s.done}
+                      onChange={() =>
+                        set({
+                          subtasks: draft.subtasks.map((x, j) =>
+                            j === i ? { ...x, done: !x.done } : x
+                          ),
+                        })
+                      }
+                      aria-label={`Done: ${s.title}`}
+                    />
+                    <span
+                      className={`flex-1 text-xs text-slate-200 ${
+                        s.done ? "line-through text-mute" : ""
+                      }`}
+                    >
+                      {s.title}
+                    </span>
+                    <button
+                      type="button"
+                      className="text-mute hover:text-bad p-0.5 rounded"
+                      onClick={() =>
+                        set({ subtasks: draft.subtasks.filter((_, j) => j !== i) })
+                      }
+                    >
+                      <TrashIcon className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex gap-2 pt-1">
+                <input
+                  className="input py-2 text-xs"
+                  placeholder="Add a subtask..."
+                  value={newSub}
+                  onChange={(e) => setNewSub(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      if (newSub.trim()) {
+                        set({
+                          subtasks: [...draft.subtasks, { title: newSub.trim(), done: false }],
+                        });
+                        setNewSub("");
+                      }
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn-secondary py-2 px-3 text-xs"
+                  onClick={() => {
+                    if (newSub.trim()) {
+                      set({
+                        subtasks: [...draft.subtasks, { title: newSub.trim(), done: false }],
+                      });
+                      setNewSub("");
+                    }
+                  }}
+                >
+                  Add
+                </button>
+              </div>
+            </div>
+
+            {err && <p role="alert" className="text-xs text-bad">{err}</p>}
+
+            {/* Modal Footer Actions */}
+            <div className="flex items-center gap-2 pt-2 border-t border-white/5">
+              <button className="btn flex-1 shadow-glow" disabled={saving}>
+                {saving ? "Saving..." : "Save Task"}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  setDraft(null);
+                  setErr("");
+                }}
+              >
+                Cancel
+              </button>
+              {draft.id && (
+                <button
+                  type="button"
+                  className="btn-danger"
+                  onClick={() => remove(tasks!.find((t) => t.id === draft.id)!)}
+                >
+                  <TrashIcon className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
