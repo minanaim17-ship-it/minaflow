@@ -50,8 +50,15 @@ export default function Root({ children }: { children: React.ReactNode }) {
         {children}
         <Script id="sw-reg" strategy="afterInteractive">{`
           if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
-              .catch(function(){});
+            window.addEventListener('load', function() {
+              navigator.serviceWorker.register('/sw.js', {
+                scope: '/',
+                updateViaCache: 'none'
+              }).then(function(reg) {
+                // Check for updates every time the page loads
+                reg.update().catch(function(){});
+              }).catch(function(){});
+            });
           }
         `}</Script>
       </body>

@@ -34,4 +34,11 @@ export async function middleware(req: NextRequest) {
   return res;
 }
 
-export const config = { matcher: ["/((?!_next/static|_next/image|manifest.json|sw.js|icon.svg).*)"] };
+export const config = {
+  matcher: [
+    // Bypass middleware for all static assets, PWA files, and icons so the
+    // browser's unauthenticated manifest/icon fetch (required for the Chrome
+    // "Install app" prompt) is never redirected to /login.
+    "/((?!_next/static|_next/image|favicon\\.ico|manifest\\.json|sw\\.js|icon\\.svg|icon-192\\.png|icon-512\\.png).*)",
+  ],
+};

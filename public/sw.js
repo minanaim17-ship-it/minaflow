@@ -1,13 +1,20 @@
-// MinaFlow Service Worker — v3
-// Strategy:
-//   • Shell / navigation:  network-first, 10s timeout, fallback to cache
-//   • _next/static assets: cache-first (they are content-hashed, never change)
-//   • Images / fonts:      stale-while-revalidate
-//   • API / supabase:      network-only (never cache)
+// MinaFlow Service Worker — v4
+//
+// Caching strategy:
+//   _next/static/*        → cache-first (content-hashed, immutable)
+//   Images / fonts        → stale-while-revalidate
+//   HTML navigation       → network-first, 8 s timeout, fallback to cached shell
+//   Everything else       → network-only  (Supabase API, auth, etc.)
+//
+// Chrome's PWA installability checker requires ALL of:
+//   1. A registered service worker with a fetch event handler
+//   2. The fetch handler calls event.respondWith() for navigation requests
+//      (not just returning without responding)
+//   3. The manifest, start_url, and icons are reachable without auth redirect
 
-const SHELL_CACHE  = "mf-shell-v3";
-const STATIC_CACHE = "mf-static-v3";
-const IMAGE_CACHE  = "mf-images-v3";
+const SHELL_CACHE  = "mf-shell-v4";
+const STATIC_CACHE = "mf-static-v4";
+const IMAGE_CACHE  = "mf-images-v4";
 
 const SHELL_URLS = [
   "/",
@@ -23,8 +30,13 @@ const SHELL_URLS = [
 // ─── Install ──────────────────────────────────────────────────────────────────
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(SHELL_CACHE)
-      .then((cache) => cache.addAll(SHELL_URLS).catch(() => {}))
+    caches
+      .open(SHELL_CACHE)
+      .then((cache) =>
+        // addAll fails silently per-entry if a request errors — use individual
+        // adds so one missing asset never blocks the whole install
+        Promise.allSettled(SHELL_URLS.map((url) => cache.add(url)))
+      )
       .then(() => self.skipWaiting())
   );
 });
@@ -33,8 +45,11 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   const current = new Set([SHELL_CACHE, STATIC_CACHE, IMAGE_CACHE]);
   event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => !current.has(k)).map((k) => caches.delete(k))))
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(keys.filter((k) => !current.has(k)).map((k) => caches.delete(k)))
+      )
       .then(() => self.clients.claim())
   );
 });
@@ -42,33 +57,41 @@ self.addEventListener("activate", (event) => {
 // ─── Fetch ────────────────────────────────────────────────────────────────────
 self.addEventListener("fetch", (event) => {
   const { request } = event;
+
+  // Only handle GET — let POST/PUT/DELETE pass through untouched
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
 
-  // Never intercept supabase or external API calls
+  // Never cache cross-origin requests (Supabase, CDNs, auth endpoints)
   if (url.origin !== self.location.origin) return;
 
-  // _next/static — content-hashed, cache-first forever
+  // ── _next/static: content-hashed assets — cache-first forever ─────────────
   if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(cacheFirst(request, STATIC_CACHE));
     return;
   }
 
-  // Static assets — stale-while-revalidate
-  if (/\.(?:png|svg|ico|woff2|webp|jpg|jpeg)$/.test(url.pathname)) {
+  // ── Static assets (icons, fonts, images) — stale-while-revalidate ─────────
+  if (/\.(?:png|svg|ico|woff2|webp|jpg|jpeg|gif)$/.test(url.pathname)) {
     event.respondWith(staleWhileRevalidate(request, IMAGE_CACHE));
     return;
   }
 
-  // HTML navigation — network-first, 8s timeout, fallback to cached shell
-  if (request.mode === "navigate" || request.headers.get("accept")?.includes("text/html")) {
-    event.respondWith(networkFirstWithFallback(request));
+  // ── HTML navigation — network-first, offline fallback ─────────────────────
+  // This branch MUST call event.respondWith() — Chrome's installability checker
+  // verifies that navigation requests receive a response from the SW.
+  if (request.mode === "navigate") {
+    event.respondWith(networkFirstNav(request));
     return;
   }
+
+  // All other same-origin GETs (API routes, _next/data, etc.) — network-only.
+  // We intentionally do NOT call event.respondWith() here so the browser
+  // handles them normally.
 });
 
-// ─── Strategies ───────────────────────────────────────────────────────────────
+// ─── Strategy helpers ─────────────────────────────────────────────────────────
 
 async function cacheFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
@@ -82,30 +105,50 @@ async function cacheFirst(request, cacheName) {
 async function staleWhileRevalidate(request, cacheName) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
-  const networkPromise = fetch(request).then((res) => {
-    if (res.ok) cache.put(request, res.clone());
-    return res;
-  }).catch(() => null);
+  // Kick off a background refresh regardless
+  const networkPromise = fetch(request)
+    .then((res) => {
+      if (res.ok) cache.put(request, res.clone());
+      return res;
+    })
+    .catch(() => null);
+  // Return cached immediately if available, otherwise await network
   return cached ?? (await networkPromise);
 }
 
-async function networkFirstWithFallback(request) {
+async function networkFirstNav(request) {
   const cache = await caches.open(SHELL_CACHE);
   try {
+    // 8-second timeout — avoids hanging on slow connections
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
     const response = await fetch(request, { signal: controller.signal });
     clearTimeout(timer);
-    if (response.ok) cache.put(request, response.clone());
+    if (response.ok) {
+      // Cache the fresh shell for offline use
+      cache.put(request, response.clone());
+    }
     return response;
   } catch {
+    // Network failed or timed out — serve the cached shell
     const cached = await cache.match(request);
     if (cached) return cached;
-    // Last resort: serve root shell
+
+    // Fall back to the root shell for any navigation URL we don't have cached
     const root = await cache.match("/");
-    return root ?? new Response("MinaFlow — offline", {
-      status: 503,
-      headers: { "Content-Type": "text/plain" },
-    });
+    if (root) return root;
+
+    // Absolute last resort — a minimal offline page
+    return new Response(
+      `<!doctype html><html><head><meta charset="utf-8">
+       <meta name="viewport" content="width=device-width,initial-scale=1">
+       <title>MinaFlow — Offline</title>
+       <style>body{background:#0B0F19;color:#F1F5F9;font-family:system-ui,sans-serif;
+       display:grid;place-items:center;min-height:100vh;margin:0;text-align:center}
+       h1{font-size:1.5rem;margin-bottom:.5rem}p{color:#94A3B8;font-size:.875rem}</style>
+       </head><body><h1>MinaFlow</h1><p>You're offline. Open the app when connected.</p>
+       </body></html>`,
+      { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } }
+    );
   }
 }
