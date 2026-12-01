@@ -24,10 +24,10 @@ import {
 // ─── Types ────────────────────────────────────────────────────────────────────
 type TabId = "timer" | "stats" | "sessions";
 
-const MODES: { id: Mode; labelAr: string; labelEn: string }[] = [
-  { id: "focus",       labelAr: "تركيز",        labelEn: "Focus" },
-  { id: "short_break", labelAr: "استراحة قصيرة", labelEn: "Short Break" },
-  { id: "long_break",  labelAr: "استراحة طويلة", labelEn: "Long Break" },
+const MODES: { id: Mode; labelEn: string }[] = [
+  { id: "focus",       labelEn: "Focus" },
+  { id: "short_break", labelEn: "Short Break" },
+  { id: "long_break",  labelEn: "Long Break" },
 ];
 
 const MODE_RING: Record<Mode, string> = {
@@ -42,7 +42,37 @@ const TAB_LABELS: { id: TabId; label: string }[] = [
   { id: "sessions", label: "Sessions" },
 ];
 
-// ─── Week bar chart helper ────────────────────────────────────────────────────
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+/** Safe date string → "HH:MM", never throws. */
+function safeTime(iso: string): string {
+  try {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return "--:--";
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return "--:--";
+  }
+}
+
+/** Safe date string → localeDateString, never throws. */
+function safeDate(iso: string): string {
+  try {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return "Unknown date";
+    return d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+  } catch {
+    return "Unknown date";
+  }
+}
+
+/** Safe startedAt.slice(0,10) — never throws even on null/undefined. */
+function dayOf(startedAt: unknown): string {
+  if (typeof startedAt !== "string" || !startedAt) return "";
+  try { return startedAt.slice(0, 10); } catch { return ""; }
+}
+
+// ─── Week bar chart ───────────────────────────────────────────────────────────
 function WeekBar({ state }: { state: StudyState }) {
   const days = useMemo(() => {
     return Array.from({ length: 7 }, (_, i) => {
@@ -86,15 +116,21 @@ function WeekBar({ state }: { state: StudyState }) {
       <div className="grid grid-cols-3 gap-2 text-center">
         <div className="rounded-xl border border-white/5 bg-surface/60 p-2">
           <div className="text-[11px] text-mute">Week Total</div>
-          <div className="text-lg font-bold text-white">{totalWeek}<span className="text-xs text-mute ml-0.5">m</span></div>
+          <div className="text-lg font-bold text-white">
+            {totalWeek}<span className="text-xs text-mute ml-0.5">m</span>
+          </div>
         </div>
         <div className="rounded-xl border border-white/5 bg-surface/60 p-2">
           <div className="text-[11px] text-mute">Daily Avg</div>
-          <div className="text-lg font-bold text-white">{avgWeek}<span className="text-xs text-mute ml-0.5">m</span></div>
+          <div className="text-lg font-bold text-white">
+            {avgWeek}<span className="text-xs text-mute ml-0.5">m</span>
+          </div>
         </div>
         <div className="rounded-xl border border-white/5 bg-surface/60 p-2">
           <div className="text-[11px] text-mute">Active Days</div>
-          <div className="text-lg font-bold text-white">{days.filter((d) => d.mins > 0).length}<span className="text-xs text-mute ml-0.5">/7</span></div>
+          <div className="text-lg font-bold text-white">
+            {days.filter((d) => d.mins > 0).length}<span className="text-xs text-mute ml-0.5">/7</span>
+          </div>
         </div>
       </div>
     </div>
@@ -115,13 +151,17 @@ function ProgressRing({
 }) {
   const r = (size - 16) / 2;
   const circ = 2 * Math.PI * r;
-  const offset = circ * (1 - Math.min(1, progress / 100));
+  const safePct = Number.isFinite(progress) ? Math.min(100, Math.max(0, progress)) : 0;
+  const offset = circ * (1 - safePct / 100);
   return (
     <div className="relative" style={{ width: size, height: size }}>
-      <svg width={size} height={size} className="absolute inset-0 -rotate-90" style={{ transform: "rotate(-90deg)" }}>
-        {/* Track */}
+      <svg
+        width={size}
+        height={size}
+        className="absolute inset-0"
+        style={{ transform: "rotate(-90deg)" }}
+      >
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={8} />
-        {/* Progress */}
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -136,9 +176,7 @@ function ProgressRing({
           style={{ filter: `drop-shadow(0 0 8px ${color}80)` }}
         />
       </svg>
-      <div className="absolute inset-0 flex items-center justify-center">
-        {children}
-      </div>
+      <div className="absolute inset-0 flex items-center justify-center">{children}</div>
     </div>
   );
 }
@@ -149,12 +187,21 @@ export default function StudyPage() {
   const [name, setName] = useState("");
   const [notify, setNotify] = useState<"unknown" | NotificationPermission>("unknown");
   const [tab, setTab] = useState<TabId>("timer");
+  const [initError, setInitError] = useState<string | null>(null);
 
   useEffect(() => {
-    setState(loadState());
+    try {
+      setState(loadState());
+    } catch (e) {
+      setInitError(String(e));
+    }
     void pullRemote();
-    if (typeof Notification !== "undefined") setNotify(Notification.permission);
-    return subscribe(() => setState(loadState()));
+    if (typeof Notification !== "undefined") {
+      try { setNotify(Notification.permission); } catch { /* denied at API level */ }
+    }
+    return subscribe(() => {
+      try { setState(loadState()); } catch { /* ignore mid-update errors */ }
+    });
   }, []);
 
   const today = todayKey();
@@ -162,12 +209,34 @@ export default function StudyPage() {
   const todayFocus = useMemo(
     () =>
       state
-        ? state.sessions.filter((s) => s.kind === "focus" && s.startedAt.slice(0, 10) === today)
+        ? state.sessions.filter(
+            (s) => s?.kind === "focus" && dayOf(s.startedAt) === today
+          )
         : [],
     [state, today]
   );
 
   const minutes = state ? focusMinutesOn(state, today) : 0;
+
+  // ── Loading / error states ────────────────────────────────────────────────
+  if (initError) {
+    return (
+      <div className="card flex flex-col items-center justify-center gap-3 py-16 text-center">
+        <div className="text-2xl">⚠️</div>
+        <p className="text-sm font-semibold text-bad">Could not load study data</p>
+        <p className="text-xs text-mute max-w-xs">{initError}</p>
+        <button
+          className="btn mt-2 text-xs"
+          onClick={() => {
+            setInitError(null);
+            try { setState(loadState()); } catch { setState(null); }
+          }}
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
 
   if (!state) {
     return (
@@ -180,14 +249,37 @@ export default function StudyPage() {
     );
   }
 
+  // ── Derived values (all guarded) ──────────────────────────────────────────
   const timer = state.timer;
-  const subject = state.subjects.find((s) => s.id === timer.subjectId) ?? null;
-  const planned = state.durations[timer.mode] * 60;
-  const progress = planned > 0 ? Math.min(100, Math.round(((planned - timer.remaining) / planned) * 100)) : 0;
-  const target = subject?.target ?? 60;
-  const ringColor = MODE_RING[timer.mode];
+  const subjects = state.subjects ?? [];
+  const sessions = state.sessions ?? [];
 
-  const modeLabel = MODES.find((m) => m.id === timer.mode);
+  const subject = subjects.find((s) => s.id === timer.subjectId) ?? null;
+  const plannedSecs = (Number(state.durations?.[timer.mode]) || 25) * 60;
+  const remaining = Number.isFinite(timer.remaining) ? timer.remaining : plannedSecs;
+  const progress =
+    plannedSecs > 0
+      ? Math.min(100, Math.round(((plannedSecs - remaining) / plannedSecs) * 100))
+      : 0;
+  const target = Number(subject?.target) > 0 ? subject!.target : 60;
+  const ringColor = MODE_RING[timer.mode] ?? "#A78BFA";
+  const modeLabel = MODES.find((m) => m.id === timer.mode)?.labelEn ?? "Focus";
+
+  const sessionsThisWeek = useMemo(() => {
+    const week = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      return todayKey(d);
+    });
+    return sessions.filter(
+      (s) => s?.kind === "focus" && week.includes(dayOf(s.startedAt))
+    );
+  }, [sessions]);
+
+  const allTimeFocusSessions = sessions.filter((s) => s?.kind === "focus");
+  const allTimeFocusMinutes = Math.round(
+    allTimeFocusSessions.reduce((a, s) => a + (Number(s.seconds) || 0), 0) / 60
+  );
 
   async function onAdd(e: React.FormEvent) {
     e.preventDefault();
@@ -197,23 +289,15 @@ export default function StudyPage() {
 
   async function enableNotify() {
     if (typeof Notification === "undefined") return;
-    const perm = await Notification.requestPermission();
-    setNotify(perm);
+    try {
+      const perm = await Notification.requestPermission();
+      setNotify(perm);
+    } catch { /* permission API unavailable */ }
   }
-
-  const sessionsThisWeek = useMemo(() => {
-    return Array.from({ length: 7 }, (_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      return todayKey(d);
-    }).flatMap((day) =>
-      state.sessions.filter((s) => s.kind === "focus" && s.startedAt.slice(0, 10) === day)
-    );
-  }, [state.sessions]);
 
   return (
     <div className="space-y-5">
-      {/* Page Header */}
+      {/* Header */}
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-3">
           Pomodoro & Study
@@ -224,7 +308,7 @@ export default function StudyPage() {
         </p>
       </div>
 
-      {/* Tab Navigation */}
+      {/* Tabs */}
       <div className="flex rounded-xl border border-white/10 bg-surface p-1 text-xs">
         {TAB_LABELS.map((t) => (
           <button
@@ -240,11 +324,11 @@ export default function StudyPage() {
         ))}
       </div>
 
-      {/* ── TIMER TAB ── */}
+      {/* ── TIMER TAB ────────────────────────────────────────────────────── */}
       {tab === "timer" && (
         <>
-          {/* Mode selector */}
           <section className="card space-y-5">
+            {/* Mode selector */}
             <div className="flex rounded-xl border border-white/10 bg-surface p-1 text-xs">
               {MODES.map((mode) => (
                 <button
@@ -254,10 +338,16 @@ export default function StudyPage() {
                   className={`flex-1 rounded-lg py-2 font-semibold transition ${
                     timer.mode === mode.id ? "text-white" : "text-mute"
                   }`}
-                  style={timer.mode === mode.id ? { backgroundColor: MODE_RING[mode.id] + "33", color: MODE_RING[mode.id] } : {}}
+                  style={
+                    timer.mode === mode.id
+                      ? { backgroundColor: MODE_RING[mode.id] + "33", color: MODE_RING[mode.id] }
+                      : {}
+                  }
                 >
                   {mode.labelEn}
-                  <span className="mt-0.5 block font-mono text-[10px] opacity-70">{state.durations[mode.id]}m</span>
+                  <span className="mt-0.5 block font-mono text-[10px] opacity-70">
+                    {state.durations?.[mode.id] ?? 25}m
+                  </span>
                 </button>
               ))}
             </div>
@@ -267,10 +357,10 @@ export default function StudyPage() {
               <ProgressRing progress={progress} color={ringColor} size={212}>
                 <div className="text-center px-2">
                   <div className="font-mono text-5xl font-bold tabular-nums text-white leading-none">
-                    {formatClock(timer.remaining)}
+                    {formatClock(remaining)}
                   </div>
                   <div className="mt-2 text-xs font-medium" style={{ color: ringColor }}>
-                    {modeLabel?.labelEn}
+                    {modeLabel}
                   </div>
                   <div className="mt-0.5 text-[11px] text-mute truncate max-w-[140px]">
                     {subject?.name ?? "Free study"}
@@ -285,7 +375,9 @@ export default function StudyPage() {
                   ? "Paused — tap Start to continue"
                   : "Ready to focus"}
                 {" · "}
-                <span className="font-medium text-accentLight">{timer.focusCount % 4} / 4</span>
+                <span className="font-medium text-accentLight">
+                  {(timer.focusCount ?? 0) % 4} / 4
+                </span>
                 {" before long break"}
               </p>
             </div>
@@ -293,7 +385,12 @@ export default function StudyPage() {
             {/* Controls */}
             <div className="grid grid-cols-3 gap-2">
               {timer.status === "running" ? (
-                <button type="button" onClick={pauseTimer} className="btn" style={{ backgroundColor: ringColor + "30", borderColor: ringColor, color: ringColor }}>
+                <button
+                  type="button"
+                  onClick={pauseTimer}
+                  className="btn"
+                  style={{ backgroundColor: ringColor + "30", color: ringColor }}
+                >
                   Pause
                 </button>
               ) : (
@@ -313,9 +410,9 @@ export default function StudyPage() {
                   <input
                     className="input py-2 text-center font-mono"
                     inputMode="numeric"
-                    value={state.durations[mode.id]}
+                    value={state.durations?.[mode.id] ?? 25}
                     onChange={(e) => setDuration(mode.id, Number(e.target.value) || 1)}
-                    aria-label={`${mode.labelEn} duration`}
+                    aria-label={`${mode.labelEn} duration in minutes`}
                   />
                 </label>
               ))}
@@ -367,7 +464,7 @@ export default function StudyPage() {
               >
                 Free study
               </button>
-              {state.subjects.map((item) => (
+              {subjects.map((item) => (
                 <span key={item.id} className="inline-flex items-center">
                   <button
                     type="button"
@@ -380,7 +477,7 @@ export default function StudyPage() {
                   >
                     <span
                       className="inline-block h-2 w-2 rounded-full mr-1.5"
-                      style={{ background: item.color }}
+                      style={{ background: item.color ?? "#8B5CF6" }}
                     />
                     {item.name}
                   </button>
@@ -410,7 +507,7 @@ export default function StudyPage() {
         </>
       )}
 
-      {/* ── STATS TAB ── */}
+      {/* ── STATS TAB ──────────────────────────────────────────────────── */}
       {tab === "stats" && (
         <section className="card space-y-5">
           <div>
@@ -420,28 +517,28 @@ export default function StudyPage() {
 
           <WeekBar state={state} />
 
-          {/* Per-subject breakdown */}
-          {state.subjects.length > 0 && (
+          {subjects.length > 0 && (
             <div className="space-y-2 border-t border-white/5 pt-4">
               <h3 className="text-xs font-semibold text-slate-300">Per-Subject (last 7 days)</h3>
-              {state.subjects.map((sub) => {
+              {subjects.map((sub) => {
                 const subMins = sessionsThisWeek
                   .filter((s) => s.subjectId === sub.id)
-                  .reduce((acc, s) => acc + Math.round(s.seconds / 60), 0);
-                const pct = Math.min(100, Math.round((subMins / (sub.target || 60)) * 100));
+                  .reduce((acc, s) => acc + Math.round((Number(s.seconds) || 0) / 60), 0);
+                const subTarget = Number(sub.target) > 0 ? sub.target : 60;
+                const pct = Math.min(100, Math.round((subMins / subTarget) * 100));
                 return (
                   <div key={sub.id} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
                       <div className="flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: sub.color }} />
+                        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: sub.color ?? "#8B5CF6" }} />
                         <span className="text-slate-200 font-medium">{sub.name}</span>
                       </div>
-                      <span className="font-mono text-mute">{subMins}m / {sub.target}m</span>
+                      <span className="font-mono text-mute">{subMins}m / {subTarget}m</span>
                     </div>
                     <div className="h-2 rounded-full bg-surface/80 overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-500"
-                        style={{ width: `${pct}%`, backgroundColor: sub.color }}
+                        style={{ width: `${pct}%`, backgroundColor: sub.color ?? "#8B5CF6" }}
                       />
                     </div>
                   </div>
@@ -450,25 +547,22 @@ export default function StudyPage() {
             </div>
           )}
 
-          {/* Summary facts */}
           <div className="grid grid-cols-2 gap-3 border-t border-white/5 pt-4 text-center">
             <div className="rounded-xl border border-white/5 bg-surface/50 p-3">
               <div className="text-[11px] text-mute">Total sessions</div>
-              <div className="text-2xl font-bold text-white">{state.sessions.filter((s) => s.kind === "focus").length}</div>
+              <div className="text-2xl font-bold text-white">{allTimeFocusSessions.length}</div>
               <div className="text-[11px] text-mute">all time</div>
             </div>
             <div className="rounded-xl border border-white/5 bg-surface/50 p-3">
               <div className="text-[11px] text-mute">Focus time</div>
-              <div className="text-2xl font-bold text-white">
-                {Math.round(state.sessions.filter((s) => s.kind === "focus").reduce((a, s) => a + s.seconds, 0) / 60)}
-              </div>
+              <div className="text-2xl font-bold text-white">{allTimeFocusMinutes}</div>
               <div className="text-[11px] text-mute">total minutes</div>
             </div>
           </div>
         </section>
       )}
 
-      {/* ── SESSIONS TAB ── */}
+      {/* ── SESSIONS TAB ───────────────────────────────────────────────── */}
       {tab === "sessions" && (
         <section className="card space-y-3">
           <div>
@@ -492,56 +586,57 @@ export default function StudyPage() {
           ) : (
             <div className="space-y-2">
               {todayFocus.map((session) => {
-                const startTime = new Date(session.startedAt).toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                });
-                const durationMin = Math.max(1, Math.round(session.seconds / 60));
+                const durationMin = Math.max(1, Math.round((Number(session.seconds) || 60) / 60));
                 return (
                   <div
                     key={session.id}
                     className="flex items-center justify-between rounded-xl border border-white/5 bg-surface/60 px-3 py-2.5"
                   >
                     <div className="flex items-center gap-3">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent/15 text-sm">🍅</div>
+                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent/15 text-sm">
+                        🍅
+                      </div>
                       <div>
-                        <p className="text-sm font-medium text-slate-100">{session.subjectName}</p>
-                        <p className="text-[11px] text-mute">{startTime}</p>
+                        <p className="text-sm font-medium text-slate-100">
+                          {session.subjectName || "Free study"}
+                        </p>
+                        <p className="text-[11px] text-mute">{safeTime(session.startedAt)}</p>
                       </div>
                     </div>
-                    <span className="font-mono text-xs font-semibold text-accentLight">{durationMin}m</span>
+                    <span className="font-mono text-xs font-semibold text-accentLight">
+                      {durationMin}m
+                    </span>
                   </div>
                 );
               })}
               <div className="rounded-xl border border-accent/20 bg-accent/5 p-3 text-center">
                 <span className="text-sm font-semibold text-accentLight">{minutes} min</span>
-                <span className="text-xs text-mute ml-1">total focus today · {todayFocus.length} pomodoros</span>
+                <span className="text-xs text-mute ml-1">
+                  total focus today · {todayFocus.length} pomodoro{todayFocus.length !== 1 ? "s" : ""}
+                </span>
               </div>
             </div>
           )}
 
-          {/* Recent history (past 7 days) */}
+          {/* This-week history */}
           {sessionsThisWeek.length > todayFocus.length && (
             <div className="space-y-2 border-t border-white/5 pt-3">
               <h3 className="text-xs font-semibold text-slate-300">This week</h3>
               {sessionsThisWeek
-                .filter((s) => s.startedAt.slice(0, 10) !== today)
+                .filter((s) => dayOf(s.startedAt) !== today)
                 .slice(0, 10)
                 .map((session) => {
-                  const dateStr = new Date(session.startedAt).toLocaleDateString([], {
-                    weekday: "short",
-                    month: "short",
-                    day: "numeric",
-                  });
-                  const durationMin = Math.max(1, Math.round(session.seconds / 60));
+                  const durationMin = Math.max(1, Math.round((Number(session.seconds) || 60) / 60));
                   return (
                     <div
                       key={session.id}
                       className="flex items-center justify-between rounded-xl border border-white/5 bg-surface/40 px-3 py-2"
                     >
                       <div>
-                        <p className="text-xs font-medium text-slate-200">{session.subjectName}</p>
-                        <p className="text-[11px] text-mute">{dateStr}</p>
+                        <p className="text-xs font-medium text-slate-200">
+                          {session.subjectName || "Free study"}
+                        </p>
+                        <p className="text-[11px] text-mute">{safeDate(session.startedAt)}</p>
                       </div>
                       <span className="font-mono text-xs text-mute">{durationMin}m</span>
                     </div>

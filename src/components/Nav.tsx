@@ -21,8 +21,10 @@ export default function Nav() {
   // Show a pulse indicator on the Pomodoro nav item when timer is active
   useEffect(() => {
     const read = () => {
-      const s = loadState();
-      setTimerRunning(s.timer.status === "running");
+      try {
+        const s = loadState();
+        setTimerRunning(s.timer?.status === "running");
+      } catch { /* localStorage unavailable */ }
     };
     read();
     return subscribe(read);

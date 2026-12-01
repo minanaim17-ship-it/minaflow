@@ -3,10 +3,16 @@
 import { useEffect } from "react";
 import { pump } from "@/lib/study";
 
-/** Keeps a running pomodoro alive on every page, including when the phone locks briefly. */
+/**
+ * Keeps a running Pomodoro timer alive on every page, including when the
+ * phone locks briefly. Wrapped in try/catch so a localStorage failure on any
+ * tick never propagates to the React tree.
+ */
 export default function StudyEngine() {
   useEffect(() => {
-    const tick = () => pump();
+    const tick = () => {
+      try { pump(); } catch { /* localStorage unavailable or corrupt — no-op */ }
+    };
     tick();
     const id = window.setInterval(tick, 500);
     const onVis = () => {

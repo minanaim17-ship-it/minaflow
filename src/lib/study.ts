@@ -35,14 +35,14 @@ export type StudyState = {
 
 const KEY = "minaflow.study.v1";
 const COLORS = ["#8B5CF6", "#10B981", "#06B6D4", "#F59E0B", "#EC4899", "#3B82F6", "#F43F5E", "#6366F1"];
+const VALID_MODES = new Set<Mode>(["focus", "short_break", "long_break"]);
+const VALID_STATUSES = new Set(["idle", "running", "paused"]);
 
 const listeners = new Set<() => void>();
 
 export function subscribe(fn: () => void) {
   listeners.add(fn);
-  return () => {
-    listeners.delete(fn);
-  };
+  return () => { listeners.delete(fn); };
 }
 
 function emit() {
@@ -51,11 +51,7 @@ function emit() {
 
 function uid() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    try {
-      return crypto.randomUUID();
-    } catch {
-      /* insecure context */
-    }
+    try { return crypto.randomUUID(); } catch { /* insecure context */ }
   }
   return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
     const r = (Math.random() * 16) | 0;
@@ -64,6 +60,7 @@ function uid() {
   });
 }
 
+/** Returns a guaranteed-valid fresh state. Never throws. */
 function fresh(): StudyState {
   return {
     subjects: [],
@@ -80,32 +77,131 @@ function fresh(): StudyState {
   };
 }
 
+/** Coerce a raw value into a valid Mode, falling back to "focus". */
+function safeMode(raw: unknown): Mode {
+  return VALID_MODES.has(raw as Mode) ? (raw as Mode) : "focus";
+}
+
+/** Coerce a raw value into a valid timer status. */
+function safeStatus(raw: unknown): "idle" | "running" | "paused" {
+  return VALID_STATUSES.has(raw as string) ? (raw as "idle" | "running" | "paused") : "idle";
+}
+
+/** Coerce a raw value into a safe positive integer, with a fallback. */
+function safeInt(raw: unknown, fallback: number): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : fallback;
+}
+
+/** Sanitise a single Subject from deserialized data. Returns null if too broken to keep. */
+function sanitiseSubject(raw: unknown): Subject | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== "string" || !r.id) return null;
+  return {
+    id: r.id,
+    name: typeof r.name === "string" && r.name.trim() ? r.name.trim() : "Unnamed",
+    color: typeof r.color === "string" && r.color ? r.color : "#8B5CF6",
+    target: safeInt(r.target, 60),
+    synced: Boolean(r.synced),
+  };
+}
+
+/** Sanitise a single Session. Returns null if too broken to keep. */
+function sanitiseSession(raw: unknown): Session | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== "string" || !r.id) return null;
+  // startedAt must be a non-empty string we can parse as a date
+  const startedAt = typeof r.startedAt === "string" && r.startedAt
+    ? r.startedAt
+    : new Date().toISOString();
+  if (isNaN(Date.parse(startedAt))) return null;
+  const kind = safeMode(r.kind);
+  return {
+    id: r.id,
+    subjectId: typeof r.subjectId === "string" ? r.subjectId : null,
+    subjectName: typeof r.subjectName === "string" && r.subjectName ? r.subjectName : "Free study",
+    kind,
+    seconds: safeInt(r.seconds, 60),
+    startedAt,
+  };
+}
+
+/** Read from localStorage, returning null on any failure (SSR, quota, corrupt). */
+function lsGet(key: string): string | null {
+  if (typeof window === "undefined") return null;
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+/** Write to localStorage, silently swallowing quota / private-mode errors. */
+function lsSet(key: string, value: string): void {
+  if (typeof window === "undefined") return;
+  try { localStorage.setItem(key, value); } catch { /* quota or private mode */ }
+}
+
 export function loadState(): StudyState {
   const base = fresh();
-  if (typeof window === "undefined") return base;
+  const raw = lsGet(KEY);
+  if (!raw) return base;
+
+  let saved: Partial<StudyState>;
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return base;
-    const saved = JSON.parse(raw) as Partial<StudyState>;
-    return {
-      ...base,
-      ...saved,
-      durations: { ...base.durations, ...saved.durations },
-      timer: { ...base.timer, ...saved.timer },
-      subjects: Array.isArray(saved.subjects) ? saved.subjects : [],
-      sessions: Array.isArray(saved.sessions) ? saved.sessions : [],
-    };
+    saved = JSON.parse(raw) as Partial<StudyState>;
   } catch {
+    // Corrupt JSON — wipe and start fresh so the page never crashes
+    lsSet(KEY, JSON.stringify(base));
     return base;
   }
+
+  if (!saved || typeof saved !== "object") return base;
+
+  // ── Durations: each value must be a sane positive integer ─────────────────
+  const durations: Record<Mode, number> = {
+    focus:       safeInt((saved.durations ?? {})["focus"],       25),
+    short_break: safeInt((saved.durations ?? {})["short_break"], 5),
+    long_break:  safeInt((saved.durations ?? {})["long_break"],  15),
+  };
+
+  // ── Timer: validate every field individually ───────────────────────────────
+  const rawTimer: Record<string, unknown> = (saved.timer as Record<string, unknown>) ?? {};
+  const mode = safeMode(rawTimer.mode);
+  const status = safeStatus(rawTimer.status);
+  // remaining must be non-negative; if status is idle, pin to full duration
+  const rawRemaining = Number(rawTimer.remaining);
+  const remaining =
+    Number.isFinite(rawRemaining) && rawRemaining >= 0
+      ? Math.round(rawRemaining)
+      : durations[mode] * 60;
+  // endsAt must be a future-ish timestamp or null
+  const rawEndsAt = Number(rawTimer.endsAt);
+  const endsAt =
+    Number.isFinite(rawEndsAt) && rawEndsAt > 0 ? rawEndsAt : null;
+
+  const timer: StudyState["timer"] = {
+    mode,
+    status: status === "running" && endsAt === null ? "idle" : status,
+    remaining,
+    endsAt,
+    subjectId: typeof rawTimer.subjectId === "string" ? rawTimer.subjectId : null,
+    focusCount: safeInt(rawTimer.focusCount, 0),
+  };
+
+  // ── Subjects: filter out any entries that fail sanitisation ───────────────
+  const subjects: Subject[] = Array.isArray(saved.subjects)
+    ? (saved.subjects.map(sanitiseSubject).filter(Boolean) as Subject[])
+    : [];
+
+  // ── Sessions: filter corrupt entries, cap at 400 ─────────────────────────
+  const sessions: Session[] = Array.isArray(saved.sessions)
+    ? (saved.sessions.map(sanitiseSession).filter(Boolean) as Session[]).slice(0, 400)
+    : [];
+
+  return { subjects, sessions, durations, timer };
 }
 
 function saveState(state: StudyState) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(state));
-  } catch {
-    /* ignore quota */
-  }
+  lsSet(KEY, JSON.stringify(state));
   emit();
 }
 
@@ -115,30 +211,37 @@ function update(mutator: (state: StudyState) => StudyState) {
   return next;
 }
 
-export function formatClock(sec: number) {
-  const s = Math.max(0, Math.floor(sec));
+export function formatClock(sec: unknown): string {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
   const m = Math.floor(s / 60);
   const r = s % 60;
   return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
 }
 
-export function todayKey(d = new Date()) {
-  return d.toLocaleDateString("en-CA");
+export function todayKey(d = new Date()): string {
+  try {
+    return d.toLocaleDateString("en-CA");
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
 }
 
-export function focusMinutesOn(state: StudyState, day = todayKey()) {
+export function focusMinutesOn(state: StudyState, day = todayKey()): number {
+  if (!state?.sessions) return 0;
   return Math.round(
     state.sessions
-      .filter((s) => s.kind === "focus" && s.startedAt.slice(0, 10) === day)
-      .reduce((sum, s) => sum + s.seconds, 0) / 60
+      .filter((s) => s?.kind === "focus" && typeof s?.startedAt === "string" && s.startedAt.slice(0, 10) === day)
+      .reduce((sum, s) => sum + (Number(s.seconds) || 0), 0) / 60
   );
 }
 
-function durationSeconds(state: StudyState, mode: Mode) {
-  return Math.max(1, state.durations[mode]) * 60;
+function durationSeconds(state: StudyState, mode: Mode): number {
+  const mins = Number(state?.durations?.[mode]);
+  return Math.max(1, Number.isFinite(mins) ? mins : 25) * 60;
 }
 
 export function setMode(mode: Mode) {
+  if (!VALID_MODES.has(mode)) return;
   update((s) => ({
     ...s,
     timer: {
@@ -156,7 +259,8 @@ export function setSubject(subjectId: string | null) {
 }
 
 export function setDuration(mode: Mode, minutes: number) {
-  const mins = Math.min(180, Math.max(1, Math.round(minutes)));
+  if (!VALID_MODES.has(mode)) return;
+  const mins = Math.min(180, Math.max(1, Math.round(Number(minutes) || 1)));
   update((s) => {
     const durations = { ...s.durations, [mode]: mins };
     const timer =
@@ -201,12 +305,14 @@ export function resetTimer() {
   }));
 }
 
-function nextAfter(state: StudyState, finishedMode: Mode, focusCount: number) {
+function nextAfter(state: StudyState, finishedMode: Mode, focusCount: number): StudyState["timer"] {
   const mode: Mode =
-    finishedMode === "focus" ? (focusCount % 4 === 0 ? "long_break" : "short_break") : "focus";
+    finishedMode === "focus"
+      ? (focusCount % 4 === 0 ? "long_break" : "short_break")
+      : "focus";
   return {
     mode,
-    status: "idle" as const,
+    status: "idle",
     endsAt: null,
     remaining: durationSeconds(state, mode),
     subjectId: state.timer.subjectId,
@@ -221,14 +327,14 @@ function finishInto(state: StudyState, seconds: number): StudyState {
   const session: Session = {
     id: uid(),
     subjectId: subject?.synced ? subject.id : null,
-    subjectName: subject?.name ?? "مذاكرة حرة",
+    subjectName: subject?.name ?? "Free study",
     kind: state.timer.mode,
-    seconds,
+    seconds: Math.max(1, Math.round(seconds)),
     startedAt,
   };
   const focusCount = state.timer.focusCount + (state.timer.mode === "focus" ? 1 : 0);
   const sessions = [session, ...state.sessions].slice(0, 400);
-  const next = {
+  const next: StudyState = {
     ...state,
     sessions,
     timer: nextAfter(state, state.timer.mode, focusCount),
@@ -240,7 +346,7 @@ function finishInto(state: StudyState, seconds: number): StudyState {
   return next;
 }
 
-/** Advance a running timer. Safe to call often; does nothing when nothing changed. */
+/** Advance a running timer. Safe to call very frequently. */
 export function pump() {
   const state = loadState();
   if (state.timer.status !== "running" || !state.timer.endsAt) return;
@@ -262,14 +368,13 @@ export function skipTimer() {
       ? planned - Math.max(0, Math.ceil((state.timer.endsAt - Date.now()) / 1000))
       : planned - state.timer.remaining;
   if (state.timer.mode === "focus" && elapsed >= 30) {
-    saveState(finishInto({ ...state, timer: { ...state.timer, status: "running", endsAt: Date.now() } }, elapsed));
+    saveState(finishInto(
+      { ...state, timer: { ...state.timer, status: "running", endsAt: Date.now() } },
+      elapsed
+    ));
     return;
   }
-  const focusCount = state.timer.focusCount;
-  saveState({
-    ...state,
-    timer: nextAfter(state, state.timer.mode, focusCount),
-  });
+  saveState({ ...state, timer: nextAfter(state, state.timer.mode, state.timer.focusCount) });
 }
 
 export async function addSubject(name: string) {
@@ -302,9 +407,7 @@ export async function addSubject(name: string) {
         subjects: s.subjects.map((x) => (x.id === subject.id ? { ...x, synced: true } : x)),
       }));
     }
-  } catch {
-    /* stays on this phone */
-  }
+  } catch { /* stays local */ }
 }
 
 export async function removeSubject(id: string) {
@@ -316,9 +419,7 @@ export async function removeSubject(id: string) {
   try {
     const sb = supabaseBrowser();
     await sb.from("study_subjects").delete().eq("id", id);
-  } catch {
-    /* local removal is enough */
-  }
+  } catch { /* local removal is enough */ }
 }
 
 export async function pullRemote() {
@@ -328,8 +429,7 @@ export async function pullRemote() {
     since.setDate(since.getDate() - 30);
     const [subjectsRes, sessionsRes] = await Promise.all([
       sb.from("study_subjects").select("id,name,color,target_minutes").eq("archived", false).order("created_at"),
-      sb
-        .from("study_sessions")
+      sb.from("study_sessions")
         .select("id,subject_id,subject_name,kind,seconds,started_at")
         .gte("started_at", since.toISOString())
         .order("started_at", { ascending: false })
@@ -338,27 +438,31 @@ export async function pullRemote() {
     if (subjectsRes.error && sessionsRes.error) return;
     update((s) => {
       let subjects = s.subjects;
-      if (!subjectsRes.error && subjectsRes.data) {
-        const remote: Subject[] = subjectsRes.data.map((row) => ({
-          id: row.id as string,
-          name: row.name as string,
-          color: (row.color as string) || "#8B5CF6",
-          target: (row.target_minutes as number) ?? 60,
-          synced: true,
-        }));
+      if (!subjectsRes.error && Array.isArray(subjectsRes.data)) {
+        const remote: Subject[] = subjectsRes.data
+          .map((row) => sanitiseSubject({
+            id: row.id,
+            name: row.name,
+            color: row.color,
+            target: row.target_minutes,
+            synced: true,
+          }))
+          .filter(Boolean) as Subject[];
         const ids = new Set(remote.map((x) => x.id));
         subjects = [...remote, ...s.subjects.filter((x) => !x.synced && !ids.has(x.id))];
       }
       let sessions = s.sessions;
-      if (!sessionsRes.error && sessionsRes.data) {
-        const remote: Session[] = sessionsRes.data.map((row) => ({
-          id: row.id as string,
-          subjectId: (row.subject_id as string) ?? null,
-          subjectName: (row.subject_name as string) || "مذاكرة حرة",
-          kind: row.kind as Mode,
-          seconds: row.seconds as number,
-          startedAt: row.started_at as string,
-        }));
+      if (!sessionsRes.error && Array.isArray(sessionsRes.data)) {
+        const remote: Session[] = sessionsRes.data
+          .map((row) => sanitiseSession({
+            id: row.id,
+            subjectId: row.subject_id,
+            subjectName: row.subject_name,
+            kind: row.kind,
+            seconds: row.seconds,
+            startedAt: row.started_at,
+          }))
+          .filter(Boolean) as Session[];
         const ids = new Set(remote.map((x) => x.id));
         sessions = [...remote, ...s.sessions.filter((x) => !ids.has(x.id))]
           .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
@@ -366,9 +470,7 @@ export async function pullRemote() {
       }
       return { ...s, subjects, sessions };
     });
-  } catch {
-    /* offline */
-  }
+  } catch { /* offline — no-op */ }
 }
 
 async function pushSession(session: Session) {
@@ -389,34 +491,26 @@ async function pushSession(session: Session) {
         started_at: session.startedAt,
       });
     }
-  } catch {
-    /* kept locally */
-  }
+  } catch { /* kept locally */ }
 }
 
 function celebrate(session: Session) {
-  try {
-    navigator.vibrate?.([180, 80, 180, 80, 280]);
-  } catch {
-    /* ignore */
-  }
+  try { navigator.vibrate?.([180, 80, 180, 80, 280]); } catch { /* ignore */ }
   beep();
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-  const title = session.kind === "focus" ? "خلّصتي جلسة التركيز" : "الاستراحة خلّصت";
+  const title = session.kind === "focus" ? "Focus session complete" : "Break's over";
   const body =
     session.kind === "focus"
-      ? `${session.subjectName} · ${Math.round(session.seconds / 60)} دقيقة. وقت استراحة قصيرة.`
-      : "يلا نرجّع المذاكرة.";
-  try {
-    new Notification(title, { body, silent: false });
-  } catch {
-    /* notifications blocked */
-  }
+      ? `${session.subjectName} · ${Math.round(session.seconds / 60)} min. Time for a short break.`
+      : "Ready to focus again?";
+  try { new Notification(title, { body, silent: false }); } catch { /* blocked */ }
 }
 
 function beep() {
   try {
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const Ctx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const ctx = new Ctx();
     [0, 0.28].forEach((at) => {
       const osc = ctx.createOscillator();
@@ -433,7 +527,5 @@ function beep() {
       osc.stop(t + 0.24);
     });
     window.setTimeout(() => ctx.close().catch(() => {}), 1200);
-  } catch {
-    /* no audio */
-  }
+  } catch { /* no audio context */ }
 }

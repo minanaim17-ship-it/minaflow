@@ -12,11 +12,23 @@ export default function StudyToday() {
 
   useEffect(() => {
     const read = () => {
-      const state = loadState();
-      const today = new Date().toLocaleDateString("en-CA");
-      setMins(focusMinutesOn(state));
-      setRunning(state.timer.status === "running" && state.timer.mode === "focus");
-      setSessions(state.sessions.filter((s) => s.kind === "focus" && s.startedAt.slice(0, 10) === today).length);
+      try {
+        const state = loadState();
+        const today = new Date().toLocaleDateString("en-CA");
+        setMins(focusMinutesOn(state));
+        setRunning(state.timer?.status === "running" && state.timer?.mode === "focus");
+        // Guard startedAt access — loadState already sanitises, but be safe
+        setSessions(
+          (state.sessions ?? []).filter(
+            (s) =>
+              s?.kind === "focus" &&
+              typeof s?.startedAt === "string" &&
+              s.startedAt.slice(0, 10) === today
+          ).length
+        );
+      } catch {
+        // localStorage unavailable or corrupt — show zeroed state, never crash
+      }
     };
     read();
     return subscribe(read);
@@ -29,7 +41,9 @@ export default function StudyToday() {
     >
       <div>
         <div className="flex items-center gap-2">
-          <div className="text-xs font-medium uppercase tracking-wider text-mute">Pomodoro Today</div>
+          <div className="text-xs font-medium uppercase tracking-wider text-mute">
+            Pomodoro Today
+          </div>
           {running && (
             <span className="inline-flex items-center gap-1 rounded-full bg-accent/20 px-2 py-0.5 text-[10px] font-medium text-accentLight animate-pulse">
               <span className="h-1.5 w-1.5 rounded-full bg-accentLight" />

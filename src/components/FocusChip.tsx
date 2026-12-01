@@ -16,14 +16,19 @@ export default function FocusChip() {
   const [state, setState] = useState<StudyState | null>(null);
 
   useEffect(() => {
-    setState(loadState());
-    return subscribe(() => setState(loadState()));
+    const read = () => {
+      try { setState(loadState()); } catch { /* localStorage unavailable */ }
+    };
+    read();
+    return subscribe(read);
   }, []);
 
-  if (!state || state.timer.status === "idle" || pathname === "/study") return null;
+  // Don't render on /study itself, or when idle, or before state loads
+  if (!state || state.timer?.status === "idle" || pathname === "/study") return null;
 
-  const subject = state.subjects.find((s) => s.id === state.timer.subjectId);
-  const label = MODE_LABELS[state.timer.mode] ?? "Timer";
+  const subject = (state.subjects ?? []).find((s) => s?.id === state.timer.subjectId);
+  const label = MODE_LABELS[state.timer?.mode ?? "focus"] ?? "Timer";
+  const remaining = Number.isFinite(state.timer?.remaining) ? state.timer.remaining : 0;
 
   return (
     <Link
@@ -36,8 +41,8 @@ export default function FocusChip() {
         }`}
       />
       <span className="font-medium text-white">{label}</span>
-      <span className="font-mono text-accentLight">{formatClock(state.timer.remaining)}</span>
-      {subject && (
+      <span className="font-mono text-accentLight">{formatClock(remaining)}</span>
+      {subject?.name && (
         <span className="max-w-[8rem] truncate text-xs text-mute">{subject.name}</span>
       )}
     </Link>
