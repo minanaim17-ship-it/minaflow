@@ -21,7 +21,8 @@ import {
   type StudyState,
 } from "@/lib/study";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// ─── Constants ────────────────────────────────────────────────────────────────
+
 type TabId = "timer" | "stats" | "sessions";
 
 const MODES: { id: Mode; labelEn: string }[] = [
@@ -42,38 +43,33 @@ const TAB_LABELS: { id: TabId; label: string }[] = [
   { id: "sessions", label: "Sessions" },
 ];
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// ─── Pure helpers (no hooks) ──────────────────────────────────────────────────
 
-/** Safe date string → "HH:MM", never throws. */
 function safeTime(iso: string): string {
   try {
     const d = new Date(iso);
     if (isNaN(d.getTime())) return "--:--";
     return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  } catch {
-    return "--:--";
-  }
+  } catch { return "--:--"; }
 }
 
-/** Safe date string → localeDateString, never throws. */
 function safeDate(iso: string): string {
   try {
     const d = new Date(iso);
     if (isNaN(d.getTime())) return "Unknown date";
     return d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
-  } catch {
-    return "Unknown date";
-  }
+  } catch { return "Unknown date"; }
 }
 
-/** Safe startedAt.slice(0,10) — never throws even on null/undefined. */
 function dayOf(startedAt: unknown): string {
   if (typeof startedAt !== "string" || !startedAt) return "";
   try { return startedAt.slice(0, 10); } catch { return ""; }
 }
 
-// ─── Week bar chart ───────────────────────────────────────────────────────────
+// ─── Sub-components (each has its own hooks at the very top) ──────────────────
+
 function WeekBar({ state }: { state: StudyState }) {
+  // ← only hook in this component, at the top
   const days = useMemo(() => {
     return Array.from({ length: 7 }, (_, i) => {
       const d = new Date();
@@ -129,7 +125,8 @@ function WeekBar({ state }: { state: StudyState }) {
         <div className="rounded-xl border border-white/5 bg-surface/60 p-2">
           <div className="text-[11px] text-mute">Active Days</div>
           <div className="text-lg font-bold text-white">
-            {days.filter((d) => d.mins > 0).length}<span className="text-xs text-mute ml-0.5">/7</span>
+            {days.filter((d) => d.mins > 0).length}
+            <span className="text-xs text-mute ml-0.5">/7</span>
           </div>
         </div>
       </div>
@@ -137,7 +134,6 @@ function WeekBar({ state }: { state: StudyState }) {
   );
 }
 
-// ─── Circular progress ring ───────────────────────────────────────────────────
 function ProgressRing({
   progress,
   color,
@@ -149,6 +145,7 @@ function ProgressRing({
   size?: number;
   children: React.ReactNode;
 }) {
+  // No hooks — pure geometry
   const r = (size - 16) / 2;
   const circ = 2 * Math.PI * r;
   const safePct = Number.isFinite(progress) ? Math.min(100, Math.max(0, progress)) : 0;
@@ -182,7 +179,14 @@ function ProgressRing({
 }
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
+
 export default function StudyPage() {
+  // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  // ALL hooks FIRST — before any conditional return. React error #310 is caused
+  // by hooks that appear after an early return, changing the hook count between
+  // renders. Every hook in this component must be unconditional.
+  // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
   const [state, setState] = useState<StudyState | null>(null);
   const [name, setName] = useState("");
   const [notify, setNotify] = useState<"unknown" | NotificationPermission>("unknown");
@@ -204,21 +208,35 @@ export default function StudyPage() {
     });
   }, []);
 
+  // today is a stable string per calendar day — safe as a useMemo dep
   const today = todayKey();
 
+  // todayFocus — depends on state (may be null on first render, produces [] safely)
   const todayFocus = useMemo(
     () =>
-      state
-        ? state.sessions.filter(
-            (s) => s?.kind === "focus" && dayOf(s.startedAt) === today
-          )
-        : [],
+      (state?.sessions ?? []).filter(
+        (s) => s?.kind === "focus" && dayOf(s.startedAt) === today
+      ),
     [state, today]
   );
 
-  const minutes = state ? focusMinutesOn(state, today) : 0;
+  // sessionsThisWeek — was incorrectly placed AFTER the early returns previously;
+  // now lives here unconditionally. state?.sessions ?? [] keeps it safe when null.
+  const sessionsThisWeek = useMemo(() => {
+    const week = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      return todayKey(d);
+    });
+    return (state?.sessions ?? []).filter(
+      (s) => s?.kind === "focus" && week.includes(dayOf(s.startedAt))
+    );
+  }, [state]);
 
-  // ── Loading / error states ────────────────────────────────────────────────
+  // ── All hooks are now above this line ──────────────────────────────────────
+
+  // ── Error / loading guards (early returns are safe here — all hooks done) ──
+
   if (initError) {
     return (
       <div className="card flex flex-col items-center justify-center gap-3 py-16 text-center">
@@ -249,7 +267,8 @@ export default function StudyPage() {
     );
   }
 
-  // ── Derived values (all guarded) ──────────────────────────────────────────
+  // ── Derived values (state is non-null from here on) ───────────────────────
+
   const timer = state.timer;
   const subjects = state.subjects ?? [];
   const sessions = state.sessions ?? [];
@@ -264,17 +283,7 @@ export default function StudyPage() {
   const target = Number(subject?.target) > 0 ? subject!.target : 60;
   const ringColor = MODE_RING[timer.mode] ?? "#A78BFA";
   const modeLabel = MODES.find((m) => m.id === timer.mode)?.labelEn ?? "Focus";
-
-  const sessionsThisWeek = useMemo(() => {
-    const week = Array.from({ length: 7 }, (_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      return todayKey(d);
-    });
-    return sessions.filter(
-      (s) => s?.kind === "focus" && week.includes(dayOf(s.startedAt))
-    );
-  }, [sessions]);
+  const minutes = focusMinutesOn(state, today);
 
   const allTimeFocusSessions = sessions.filter((s) => s?.kind === "focus");
   const allTimeFocusMinutes = Math.round(
@@ -294,6 +303,8 @@ export default function StudyPage() {
       setNotify(perm);
     } catch { /* permission API unavailable */ }
   }
+
+  // ── Render ────────────────────────────────────────────────────────────────
 
   return (
     <div className="space-y-5">
@@ -324,7 +335,7 @@ export default function StudyPage() {
         ))}
       </div>
 
-      {/* ── TIMER TAB ────────────────────────────────────────────────────── */}
+      {/* ── TIMER TAB ──────────────────────────────────────────────────── */}
       {tab === "timer" && (
         <>
           <section className="card space-y-5">
@@ -530,7 +541,10 @@ export default function StudyPage() {
                   <div key={sub.id} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
                       <div className="flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: sub.color ?? "#8B5CF6" }} />
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: sub.color ?? "#8B5CF6" }}
+                        />
                         <span className="text-slate-200 font-medium">{sub.name}</span>
                       </div>
                       <span className="font-mono text-mute">{subMins}m / {subTarget}m</span>
@@ -618,7 +632,6 @@ export default function StudyPage() {
             </div>
           )}
 
-          {/* This-week history */}
           {sessionsThisWeek.length > todayFocus.length && (
             <div className="space-y-2 border-t border-white/5 pt-3">
               <h3 className="text-xs font-semibold text-slate-300">This week</h3>
