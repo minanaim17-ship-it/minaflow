@@ -20,9 +20,17 @@ export async function middleware(req: NextRequest) {
       },
     },
   });
-  const { data: { user } } = await sb.auth.getUser();
-  if (!user && !req.nextUrl.pathname.startsWith("/login")) return NextResponse.redirect(new URL("/login", req.url));
-  if (user && req.nextUrl.pathname.startsWith("/login")) return NextResponse.redirect(new URL("/", req.url));
+  // Read the session from the cookie. getUser() calls Supabase on every tap and
+  // is what made page changes feel slow. Data access is still protected by RLS.
+  let userId: string | null = null;
+  try {
+    const { data } = await sb.auth.getSession();
+    userId = data.session?.user?.id ?? null;
+  } catch {
+    return res;
+  }
+  if (!userId && !req.nextUrl.pathname.startsWith("/login")) return NextResponse.redirect(new URL("/login", req.url));
+  if (userId && req.nextUrl.pathname.startsWith("/login")) return NextResponse.redirect(new URL("/", req.url));
   return res;
 }
 

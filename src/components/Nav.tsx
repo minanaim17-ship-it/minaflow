@@ -2,17 +2,31 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SunIcon, CheckCircleIcon, FlameIcon, SparklesIcon, LogOutIcon } from "@/components/Icons";
+import { SunIcon, CheckCircleIcon, FlameIcon, SparklesIcon, LogOutIcon, ClockIcon } from "@/components/Icons";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { useEffect, useState } from "react";
+import { loadState, subscribe } from "@/lib/study";
 
 const items = [
-  { href: "/", label: "Today", icon: SunIcon },
-  { href: "/tasks", label: "Tasks", icon: CheckCircleIcon },
-  { href: "/habits", label: "Habits", icon: FlameIcon },
+  { href: "/",       label: "Today",    icon: SunIcon },
+  { href: "/tasks",  label: "Tasks",    icon: CheckCircleIcon },
+  { href: "/habits", label: "Habits",   icon: FlameIcon },
+  { href: "/study",  label: "Pomodoro", icon: ClockIcon },
 ];
 
 export default function Nav() {
   const pathname = usePathname();
+  const [timerRunning, setTimerRunning] = useState(false);
+
+  // Show a pulse indicator on the Pomodoro nav item when timer is active
+  useEffect(() => {
+    const read = () => {
+      const s = loadState();
+      setTimerRunning(s.timer.status === "running");
+    };
+    read();
+    return subscribe(read);
+  }, []);
 
   async function handleSignOut() {
     const sb = supabaseBrowser();
@@ -44,6 +58,7 @@ export default function Nav() {
             {items.map((item) => {
               const active = pathname === item.href;
               const Icon = item.icon;
+              const isPomodoro = item.href === "/study";
               return (
                 <Link
                   key={item.href}
@@ -54,14 +69,23 @@ export default function Nav() {
                       : "text-mute hover:bg-white/5 hover:text-slate-100"
                   }`}
                 >
-                  <Icon
-                    className={`h-4 w-4 transition-transform group-hover:scale-110 ${
-                      active ? "text-accentLight" : "text-mute group-hover:text-slate-300"
-                    }`}
-                  />
+                  <div className="relative">
+                    <Icon
+                      className={`h-4 w-4 transition-transform group-hover:scale-110 ${
+                        active ? "text-accentLight" : "text-mute group-hover:text-slate-300"
+                      }`}
+                    />
+                    {/* Timer-running pulse badge */}
+                    {isPomodoro && timerRunning && !active && (
+                      <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-accentLight animate-pulse" />
+                    )}
+                  </div>
                   <span>{item.label}</span>
                   {active && (
                     <span className="ml-auto h-1.5 w-1.5 rounded-full bg-accent animate-pulse" />
+                  )}
+                  {isPomodoro && timerRunning && active && (
+                    <span className="ml-auto text-[10px] font-medium text-accentLight animate-pulse">●</span>
                   )}
                 </Link>
               );
@@ -69,7 +93,7 @@ export default function Nav() {
           </nav>
         </div>
 
-        {/* User / Sign Out Footer */}
+        {/* Sign Out */}
         <div className="border-t border-white/5 pt-4">
           <button
             onClick={handleSignOut}
@@ -82,24 +106,28 @@ export default function Nav() {
       </aside>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-white/10 bg-surface/90 px-4 py-2 backdrop-blur-xl pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-white/10 bg-surface/95 backdrop-blur-sm px-2 py-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
         {items.map((item) => {
           const active = pathname === item.href;
           const Icon = item.icon;
+          const isPomodoro = item.href === "/study";
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center gap-1 rounded-xl px-6 py-1.5 text-xs font-medium transition ${
+              className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-medium transition ${
                 active ? "text-accentLight" : "text-mute hover:text-slate-200"
               }`}
             >
               <div
-                className={`flex h-8 w-12 items-center justify-center rounded-full transition ${
+                className={`relative flex h-9 w-12 items-center justify-center rounded-full transition ${
                   active ? "bg-accent/20" : ""
                 }`}
               >
-                <Icon className={`h-4 w-4 ${active ? "text-accentLight" : "text-mute"}`} />
+                <Icon className={`h-4.5 w-4.5 ${active ? "text-accentLight" : "text-mute"}`} style={{ width: 18, height: 18 }} />
+                {isPomodoro && timerRunning && !active && (
+                  <span className="absolute top-1 right-2 h-2 w-2 rounded-full bg-accentLight animate-pulse" />
+                )}
               </div>
               <span>{item.label}</span>
             </Link>

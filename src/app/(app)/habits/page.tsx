@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { readCache, writeCache } from "@/lib/cache";
 import {
   FlameIcon,
   PlusIcon,
@@ -110,7 +111,6 @@ export default function HabitsPage() {
 
   // Load Habits & Logs from Supabase
   const loadData = useCallback(async () => {
-    setLoading(true);
     setErr("");
     const earliestDate = new Date();
     earliestDate.setDate(earliestDate.getDate() - 35);
@@ -127,10 +127,20 @@ export default function HabitsPage() {
     if (lRes.error) setErr(lRes.error.message);
     else setLogs(lRes.data as HabitLog[]);
 
+    if (!hRes.error && !lRes.error) {
+      writeCache("habits", { habits: hRes.data, logs: lRes.data });
+    }
+
     setLoading(false);
   }, [sb]);
 
   useEffect(() => {
+    const cached = readCache<{ habits: Habit[]; logs: HabitLog[] }>("habits");
+    if (cached) {
+      setHabits(cached.habits);
+      setLogs(cached.logs);
+      setLoading(false);
+    }
     loadData();
   }, [loadData]);
 
@@ -161,20 +171,38 @@ export default function HabitsPage() {
     }
   }
 
-  // Create new habit
+  // Create new habit — optimistic insert, swap temp id on confirmation
   async function handleAddHabit(e: React.FormEvent) {
     e.preventDefault();
     if (!newTitle.trim()) return;
     setAdding(true);
-    const { error } = await sb.from("habits").insert({
+    const tempId = `temp-habit-${Date.now()}`;
+    const optimistic: Habit = {
+      id: tempId,
       name: newTitle.trim(),
       frequency: newFreq,
-    });
-    setAdding(false);
-    if (error) return setErr(error.message);
+      archived: false,
+      created_at: new Date().toISOString(),
+    };
+    setHabits((prev) => [...(prev ?? []), optimistic]);
     setNewTitle("");
     setShowAddModal(false);
-    loadData();
+    setAdding(false);
+    const { data, error } = await sb
+      .from("habits")
+      .insert({ name: optimistic.name, frequency: newFreq })
+      .select("id,name,frequency,archived,created_at")
+      .single();
+    if (error) {
+      setErr(error.message);
+      setHabits((prev) => prev?.filter((h) => h.id !== tempId) ?? null);
+      return;
+    }
+    if (data) {
+      setHabits((prev) =>
+        prev?.map((h) => (h.id === tempId ? (data as Habit) : h)) ?? null
+      );
+    }
   }
 
   // Delete habit

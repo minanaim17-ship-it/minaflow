@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { readCache, writeCache } from "@/lib/cache";
+import StudyToday from "@/components/StudyToday";
 import {
   CalendarIcon,
   CheckCircleIcon,
@@ -63,14 +65,12 @@ export default function TodayDashboard() {
   // Quick Add Task State
   const [quickTaskTitle, setQuickTaskTitle] = useState("");
   const [quickTaskPrio, setQuickTaskPrio] = useState<"low" | "medium" | "high" | "urgent">("medium");
-  const [addingTask, setAddingTask] = useState(false);
 
   // Time Block Modal State
   const [showBlockModal, setShowBlockModal] = useState(false);
   const [blockTitle, setBlockTitle] = useState("");
   const [blockStart, setBlockStart] = useState("09:00");
   const [blockEnd, setBlockEnd] = useState("10:00");
-  const [addingBlock, setAddingBlock] = useState(false);
 
   // Task Filter Tab for Today: "all" | "pending" | "done"
   const [taskFilter, setTaskFilter] = useState<"all" | "pending" | "done">("all");
@@ -79,34 +79,66 @@ export default function TodayDashboard() {
   const loadDay = useCallback(async () => {
     setErr("");
     const [userRes, tasksRes, blocksRes, habitsRes, logsRes] = await Promise.all([
-      sb.auth.getUser(),
+      sb.auth.getSession(),
       sb.from("tasks").select("id,title,status,priority,due_date").lte("due_date", today).order("due_date"),
       sb.from("time_blocks").select("id,title,start_time,end_time,day").eq("day", today).order("start_time"),
       sb.from("habits").select("id,name,frequency").eq("archived", false).order("created_at"),
       sb.from("habit_logs").select("habit_id").eq("day", today),
     ]);
 
-    if (userRes.data?.user) {
-      const u = userRes.data.user;
+    let nextName = "Mina";
+    const u = userRes.data.session?.user;
+    if (u) {
       const raw = u.user_metadata?.full_name || u.user_metadata?.name || u.email?.split("@")[0] || "Mina";
-      setUserName(raw.charAt(0).toUpperCase() + raw.slice(1));
+      nextName = raw.charAt(0).toUpperCase() + raw.slice(1);
+      setUserName(nextName);
     }
 
+    const nextTasks = (tasksRes.data as Task[]) ?? [];
+    const nextBlocks = (blocksRes.data as TimeBlock[]) ?? [];
+    const nextHabits = (habitsRes.data as Habit[]) ?? [];
+    const nextLogs = logsRes.data ? logsRes.data.map((l: { habit_id: string }) => l.habit_id) : [];
+
     if (tasksRes.error) setErr(tasksRes.error.message);
-    else setTasks((tasksRes.data as Task[]) ?? []);
+    else setTasks(nextTasks);
 
     if (blocksRes.error) setErr(blocksRes.error.message);
-    else setTimeBlocks((blocksRes.data as TimeBlock[]) ?? []);
+    else setTimeBlocks(nextBlocks);
 
-    if (habitsRes.data) setHabits(habitsRes.data as Habit[]);
-    if (logsRes.data) setHabitCompletedIds(logsRes.data.map((l: { habit_id: string }) => l.habit_id));
+    if (habitsRes.data) setHabits(nextHabits);
+    if (logsRes.data) setHabitCompletedIds(nextLogs);
+
+    if (!tasksRes.error && !blocksRes.error) {
+      writeCache("today:" + today, {
+        tasks: nextTasks,
+        blocks: nextBlocks,
+        habits: nextHabits,
+        logs: nextLogs,
+        userName: nextName,
+      });
+    }
 
     setLoading(false);
   }, [sb, today]);
 
   useEffect(() => {
+    const cached = readCache<{
+      tasks: Task[];
+      blocks: TimeBlock[];
+      habits: Habit[];
+      logs: string[];
+      userName?: string;
+    }>("today:" + today);
+    if (cached) {
+      setTasks(cached.tasks);
+      setTimeBlocks(cached.blocks);
+      setHabits(cached.habits);
+      setHabitCompletedIds(cached.logs);
+      if (cached.userName) setUserName(cached.userName);
+      setLoading(false);
+    }
     loadDay();
-  }, [loadDay]);
+  }, [loadDay, today]);
 
   // Derived tasks lists
   const todaysTasks = useMemo(
@@ -128,23 +160,33 @@ export default function TodayDashboard() {
     return todaysTasks;
   }, [todaysTasks, taskFilter]);
 
-  // Quick Add Task for Today
+  // Quick Add Task for Today — fully optimistic
   async function handleQuickAddTask(e: React.FormEvent) {
     e.preventDefault();
     if (!quickTaskTitle.trim()) return;
-    setAddingTask(true);
-    const newTask = {
+    const tempId = `temp-${Date.now()}`;
+    const optimistic: Task = {
+      id: tempId,
       title: quickTaskTitle.trim(),
       due_date: today,
       priority: quickTaskPrio,
-      status: "todo" as const,
+      status: "todo",
     };
-    const { data, error } = await sb.from("tasks").insert(newTask).select("id,title,status,priority,due_date").single();
-    setAddingTask(false);
-    if (error) return setErr(error.message);
+    setTasks((prev) => [optimistic, ...prev]);
+    setQuickTaskTitle("");
+    const { data, error } = await sb
+      .from("tasks")
+      .insert({ title: optimistic.title, due_date: today, priority: quickTaskPrio, status: "todo" })
+      .select("id,title,status,priority,due_date")
+      .single();
+    if (error) {
+      setErr(error.message);
+      setTasks((prev) => prev.filter((t) => t.id !== tempId));
+      setQuickTaskTitle(optimistic.title);
+      return;
+    }
     if (data) {
-      setTasks((prev) => [data as Task, ...prev]);
-      setQuickTaskTitle("");
+      setTasks((prev) => prev.map((t) => (t.id === tempId ? (data as Task) : t)));
     }
   }
 
@@ -167,10 +209,15 @@ export default function TodayDashboard() {
     }
   }
 
-  // Delete Task
+  // Delete Task — optimistic with rollback
   async function deleteTask(id: string) {
+    const removed = tasks.find((x) => x.id === id);
     setTasks((prev) => prev.filter((x) => x.id !== id));
-    await sb.from("tasks").delete().eq("id", id);
+    const { error } = await sb.from("tasks").delete().eq("id", id);
+    if (error) {
+      setErr(error.message);
+      if (removed) setTasks((prev) => [removed, ...prev]);
+    }
   }
 
   // Move Overdue Task to Today
@@ -193,34 +240,52 @@ export default function TodayDashboard() {
     }
   }
 
-  // Add Time Block
+  // Add Time Block — optimistic with temp ID, swap on confirmation
   async function handleAddTimeBlock(e: React.FormEvent) {
     e.preventDefault();
     if (!blockTitle.trim()) return;
     if (blockEnd <= blockStart) {
       return setErr("End time must be after start time.");
     }
-    setAddingBlock(true);
-    const newBlock = {
+    const tempId = `temp-block-${Date.now()}`;
+    const optimistic: TimeBlock = {
+      id: tempId,
       title: blockTitle.trim(),
       day: today,
       start_time: blockStart,
       end_time: blockEnd,
     };
-    const { data, error } = await sb.from("time_blocks").insert(newBlock).select("id,title,start_time,end_time,day").single();
-    setAddingBlock(false);
-    if (error) return setErr(error.message);
+    setTimeBlocks((prev) =>
+      [...prev, optimistic].sort((a, b) => a.start_time.localeCompare(b.start_time))
+    );
+    setBlockTitle("");
+    setShowBlockModal(false);
+    const { data, error } = await sb
+      .from("time_blocks")
+      .insert({ title: optimistic.title, day: today, start_time: blockStart, end_time: blockEnd })
+      .select("id,title,start_time,end_time,day")
+      .single();
+    if (error) {
+      setErr(error.message);
+      setTimeBlocks((prev) => prev.filter((b) => b.id !== tempId));
+      return;
+    }
     if (data) {
-      setTimeBlocks((prev) => [...prev, data as TimeBlock].sort((a, b) => a.start_time.localeCompare(b.start_time)));
-      setBlockTitle("");
-      setShowBlockModal(false);
+      setTimeBlocks((prev) =>
+        prev.map((b) => (b.id === tempId ? (data as TimeBlock) : b))
+      );
     }
   }
 
-  // Delete Time Block
+  // Delete Time Block — optimistic with rollback
   async function deleteTimeBlock(id: string) {
+    const removed = timeBlocks.find((b) => b.id === id);
     setTimeBlocks((prev) => prev.filter((b) => b.id !== id));
-    await sb.from("time_blocks").delete().eq("id", id);
+    const { error } = await sb.from("time_blocks").delete().eq("id", id);
+    if (error) {
+      setErr(error.message);
+      if (removed) setTimeBlocks((prev) => [...prev, removed].sort((a, b) => a.start_time.localeCompare(b.start_time)));
+    }
   }
 
   const currentHour = new Date().getHours();
@@ -306,8 +371,8 @@ export default function TodayDashboard() {
               <option value="urgent">Urgent</option>
             </select>
 
-            <button type="submit" disabled={addingTask || !quickTaskTitle.trim()} className="btn py-2 px-4 text-xs shadow-glow">
-              {addingTask ? "Adding..." : "Add to Today"}
+            <button type="submit" disabled={!quickTaskTitle.trim()} className="btn py-2 px-4 text-xs shadow-glow">
+              Add to Today
             </button>
           </div>
         </div>
@@ -336,6 +401,8 @@ export default function TodayDashboard() {
           </p>
         </div>
       )}
+
+      <StudyToday />
 
       {/* 3 Metric Cards */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -722,8 +789,8 @@ export default function TodayDashboard() {
             </div>
 
             <div className="flex items-center gap-2 pt-2 border-t border-white/5">
-              <button className="btn flex-1 shadow-glow" disabled={addingBlock}>
-                {addingBlock ? "Scheduling..." : "Save Time Block"}
+              <button className="btn flex-1 shadow-glow">
+                Save Time Block
               </button>
               <button
                 type="button"

@@ -1,19 +1,60 @@
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
+
 export const metadata: Metadata = {
   title: "MinaFlow",
+  description: "مهام، عادات، وبومودورو — Tasks, Habits & Pomodoro",
   manifest: "/manifest.json",
-  icons: { icon: "/icon.svg", apple: "/icon.svg" },
+  icons: {
+    icon: [
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+    ],
+    apple: "/icon-192.png",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
     title: "MinaFlow",
   },
+  formatDetection: { telephone: false },
 };
-export const viewport: Viewport = { themeColor: "#0B0F19", width: "device-width", initialScale: 1 };
+
+export const viewport: Viewport = {
+  themeColor: "#0B0F19",
+  width: "device-width",
+  initialScale: 1,
+  minimumScale: 1,
+  maximumScale: 5,
+  userScalable: true,
+  viewportFit: "cover",
+};
+
 export default function Root({ children }: { children: React.ReactNode }) {
-  return (<html lang="en"><body>{children}
-    <Script id="sw" strategy="afterInteractive">{`if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js')`}</Script>
-  </body></html>);
+  return (
+    <html lang="ar" dir="auto">
+      <head>
+        {/* Mobile web-app meta */}
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-touch-fullscreen" content="yes" />
+        {/* Splash screen / status bar */}
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        {/* Prevent iOS tap callout / highlight */}
+        <style>{`
+          * { -webkit-tap-highlight-color: transparent; }
+          html { -webkit-text-size-adjust: 100%; }
+        `}</style>
+      </head>
+      <body>
+        {children}
+        <Script id="sw-reg" strategy="afterInteractive">{`
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+              .catch(function(){});
+          }
+        `}</Script>
+      </body>
+    </html>
+  );
 }

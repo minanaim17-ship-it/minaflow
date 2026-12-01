@@ -1,0 +1,556 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  addSubject,
+  focusMinutesOn,
+  formatClock,
+  loadState,
+  pauseTimer,
+  pullRemote,
+  removeSubject,
+  resetTimer,
+  setDuration,
+  setMode,
+  setSubject,
+  skipTimer,
+  startTimer,
+  subscribe,
+  todayKey,
+  type Mode,
+  type StudyState,
+} from "@/lib/study";
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+type TabId = "timer" | "stats" | "sessions";
+
+const MODES: { id: Mode; labelAr: string; labelEn: string }[] = [
+  { id: "focus",       labelAr: "تركيز",        labelEn: "Focus" },
+  { id: "short_break", labelAr: "استراحة قصيرة", labelEn: "Short Break" },
+  { id: "long_break",  labelAr: "استراحة طويلة", labelEn: "Long Break" },
+];
+
+const MODE_RING: Record<Mode, string> = {
+  focus:       "#A78BFA",
+  short_break: "#10B981",
+  long_break:  "#06B6D4",
+};
+
+const TAB_LABELS: { id: TabId; label: string }[] = [
+  { id: "timer",    label: "Timer" },
+  { id: "stats",    label: "Stats" },
+  { id: "sessions", label: "Sessions" },
+];
+
+// ─── Week bar chart helper ────────────────────────────────────────────────────
+function WeekBar({ state }: { state: StudyState }) {
+  const days = useMemo(() => {
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - (6 - i));
+      const key = todayKey(d);
+      return {
+        key,
+        label: d.toLocaleDateString("en-US", { weekday: "narrow" }),
+        mins: focusMinutesOn(state, key),
+        isToday: key === todayKey(),
+      };
+    });
+  }, [state]);
+
+  const max = Math.max(30, ...days.map((d) => d.mins));
+  const totalWeek = days.reduce((s, d) => s + d.mins, 0);
+  const avgWeek = Math.round(totalWeek / 7);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-end gap-1.5 h-24">
+        {days.map((day) => (
+          <div key={day.key} className="flex flex-1 flex-col items-center gap-1">
+            <span className="text-[9px] font-mono text-mute">{day.mins > 0 ? day.mins : ""}</span>
+            <div className="flex h-16 w-full items-end">
+              <div
+                className={`w-full rounded-t-lg transition-all duration-500 ${
+                  day.isToday ? "bg-accent" : "bg-accent/40"
+                }`}
+                style={{ height: `${Math.max(4, (day.mins / max) * 100)}%` }}
+                title={`${day.mins} min`}
+              />
+            </div>
+            <span className={`text-[10px] font-medium ${day.isToday ? "text-accentLight" : "text-mute"}`}>
+              {day.label}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-xl border border-white/5 bg-surface/60 p-2">
+          <div className="text-[11px] text-mute">Week Total</div>
+          <div className="text-lg font-bold text-white">{totalWeek}<span className="text-xs text-mute ml-0.5">m</span></div>
+        </div>
+        <div className="rounded-xl border border-white/5 bg-surface/60 p-2">
+          <div className="text-[11px] text-mute">Daily Avg</div>
+          <div className="text-lg font-bold text-white">{avgWeek}<span className="text-xs text-mute ml-0.5">m</span></div>
+        </div>
+        <div className="rounded-xl border border-white/5 bg-surface/60 p-2">
+          <div className="text-[11px] text-mute">Active Days</div>
+          <div className="text-lg font-bold text-white">{days.filter((d) => d.mins > 0).length}<span className="text-xs text-mute ml-0.5">/7</span></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Circular progress ring ───────────────────────────────────────────────────
+function ProgressRing({
+  progress,
+  color,
+  size = 208,
+  children,
+}: {
+  progress: number;
+  color: string;
+  size?: number;
+  children: React.ReactNode;
+}) {
+  const r = (size - 16) / 2;
+  const circ = 2 * Math.PI * r;
+  const offset = circ * (1 - Math.min(1, progress / 100));
+  return (
+    <div className="relative" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="absolute inset-0 -rotate-90" style={{ transform: "rotate(-90deg)" }}>
+        {/* Track */}
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={8} />
+        {/* Progress */}
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth={8}
+          strokeLinecap="round"
+          strokeDasharray={circ}
+          strokeDashoffset={offset}
+          className="transition-all duration-500 ease-out"
+          style={{ filter: `drop-shadow(0 0 8px ${color}80)` }}
+        />
+      </svg>
+      <div className="absolute inset-0 flex items-center justify-center">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// ─── Main Page ────────────────────────────────────────────────────────────────
+export default function StudyPage() {
+  const [state, setState] = useState<StudyState | null>(null);
+  const [name, setName] = useState("");
+  const [notify, setNotify] = useState<"unknown" | NotificationPermission>("unknown");
+  const [tab, setTab] = useState<TabId>("timer");
+
+  useEffect(() => {
+    setState(loadState());
+    void pullRemote();
+    if (typeof Notification !== "undefined") setNotify(Notification.permission);
+    return subscribe(() => setState(loadState()));
+  }, []);
+
+  const today = todayKey();
+
+  const todayFocus = useMemo(
+    () =>
+      state
+        ? state.sessions.filter((s) => s.kind === "focus" && s.startedAt.slice(0, 10) === today)
+        : [],
+    [state, today]
+  );
+
+  const minutes = state ? focusMinutesOn(state, today) : 0;
+
+  if (!state) {
+    return (
+      <div className="space-y-4">
+        <div className="card flex flex-col items-center justify-center py-20 gap-3">
+          <div className="h-8 w-8 rounded-full border-2 border-accent border-t-transparent animate-spin" />
+          <p className="text-sm text-mute">Loading Pomodoro...</p>
+        </div>
+      </div>
+    );
+  }
+
+  const timer = state.timer;
+  const subject = state.subjects.find((s) => s.id === timer.subjectId) ?? null;
+  const planned = state.durations[timer.mode] * 60;
+  const progress = planned > 0 ? Math.min(100, Math.round(((planned - timer.remaining) / planned) * 100)) : 0;
+  const target = subject?.target ?? 60;
+  const ringColor = MODE_RING[timer.mode];
+
+  const modeLabel = MODES.find((m) => m.id === timer.mode);
+
+  async function onAdd(e: React.FormEvent) {
+    e.preventDefault();
+    await addSubject(name);
+    setName("");
+  }
+
+  async function enableNotify() {
+    if (typeof Notification === "undefined") return;
+    const perm = await Notification.requestPermission();
+    setNotify(perm);
+  }
+
+  const sessionsThisWeek = useMemo(() => {
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      return todayKey(d);
+    }).flatMap((day) =>
+      state.sessions.filter((s) => s.kind === "focus" && s.startedAt.slice(0, 10) === day)
+    );
+  }, [state.sessions]);
+
+  return (
+    <div className="space-y-5">
+      {/* Page Header */}
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-3">
+          Pomodoro & Study
+          <span className="text-sm font-normal text-mute">مذاكرة</span>
+        </h1>
+        <p className="mt-0.5 text-xs text-mute">
+          25-min focus · 5-min break · long break after 4 sessions. Timer runs in the background.
+        </p>
+      </div>
+
+      {/* Tab Navigation */}
+      <div className="flex rounded-xl border border-white/10 bg-surface p-1 text-xs">
+        {TAB_LABELS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
+            className={`flex-1 rounded-lg py-2 font-semibold transition ${
+              tab === t.id ? "bg-accent text-white shadow-sm" : "text-mute hover:text-white"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* ── TIMER TAB ── */}
+      {tab === "timer" && (
+        <>
+          {/* Mode selector */}
+          <section className="card space-y-5">
+            <div className="flex rounded-xl border border-white/10 bg-surface p-1 text-xs">
+              {MODES.map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => setMode(mode.id)}
+                  className={`flex-1 rounded-lg py-2 font-semibold transition ${
+                    timer.mode === mode.id ? "text-white" : "text-mute"
+                  }`}
+                  style={timer.mode === mode.id ? { backgroundColor: MODE_RING[mode.id] + "33", color: MODE_RING[mode.id] } : {}}
+                >
+                  {mode.labelEn}
+                  <span className="mt-0.5 block font-mono text-[10px] opacity-70">{state.durations[mode.id]}m</span>
+                </button>
+              ))}
+            </div>
+
+            {/* Circular timer */}
+            <div className="flex flex-col items-center gap-3 py-2">
+              <ProgressRing progress={progress} color={ringColor} size={212}>
+                <div className="text-center px-2">
+                  <div className="font-mono text-5xl font-bold tabular-nums text-white leading-none">
+                    {formatClock(timer.remaining)}
+                  </div>
+                  <div className="mt-2 text-xs font-medium" style={{ color: ringColor }}>
+                    {modeLabel?.labelEn}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-mute truncate max-w-[140px]">
+                    {subject?.name ?? "Free study"}
+                  </div>
+                </div>
+              </ProgressRing>
+
+              <p className="text-xs text-mute text-center">
+                {timer.status === "running"
+                  ? "Timer runs even when you switch pages"
+                  : timer.status === "paused"
+                  ? "Paused — tap Start to continue"
+                  : "Ready to focus"}
+                {" · "}
+                <span className="font-medium text-accentLight">{timer.focusCount % 4} / 4</span>
+                {" before long break"}
+              </p>
+            </div>
+
+            {/* Controls */}
+            <div className="grid grid-cols-3 gap-2">
+              {timer.status === "running" ? (
+                <button type="button" onClick={pauseTimer} className="btn" style={{ backgroundColor: ringColor + "30", borderColor: ringColor, color: ringColor }}>
+                  Pause
+                </button>
+              ) : (
+                <button type="button" onClick={startTimer} className="btn shadow-glow">
+                  Start
+                </button>
+              )}
+              <button type="button" onClick={resetTimer} className="btn-secondary">Reset</button>
+              <button type="button" onClick={skipTimer} className="btn-secondary">Skip</button>
+            </div>
+
+            {/* Duration customization */}
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              {MODES.map((mode) => (
+                <label key={mode.id} className="space-y-1">
+                  <span className="text-mute">{mode.labelEn}</span>
+                  <input
+                    className="input py-2 text-center font-mono"
+                    inputMode="numeric"
+                    value={state.durations[mode.id]}
+                    onChange={(e) => setDuration(mode.id, Number(e.target.value) || 1)}
+                    aria-label={`${mode.labelEn} duration`}
+                  />
+                </label>
+              ))}
+            </div>
+
+            {notify === "default" && (
+              <button type="button" onClick={enableNotify} className="btn-secondary w-full text-xs">
+                🔔 Enable session-end notifications
+              </button>
+            )}
+          </section>
+
+          {/* Quick stats */}
+          <section className="grid grid-cols-3 gap-3">
+            <div className="card text-center">
+              <div className="text-[11px] text-mute mb-1">Today</div>
+              <div className="text-2xl font-bold text-white">{minutes}</div>
+              <div className="text-[11px] text-mute">min focus</div>
+            </div>
+            <div className="card text-center">
+              <div className="text-[11px] text-mute mb-1">Sessions</div>
+              <div className="text-2xl font-bold text-white">{todayFocus.length}</div>
+              <div className="text-[11px] text-mute">today</div>
+            </div>
+            <div className="card text-center">
+              <div className="text-[11px] text-mute mb-1">Subject goal</div>
+              <div className="text-2xl font-bold text-white">
+                {Math.min(100, Math.round((minutes / target) * 100))}%
+              </div>
+              <div className="text-[11px] text-mute">{target}m target</div>
+            </div>
+          </section>
+
+          {/* Subject selector */}
+          <section className="card space-y-3">
+            <div>
+              <h2 className="text-sm font-semibold text-white">Subject / Topic</h2>
+              <p className="text-[11px] text-mute">Select before you start to track per-subject time</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setSubject(null)}
+                className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                  !timer.subjectId
+                    ? "border-accent bg-accent/20 text-white"
+                    : "border-white/10 text-mute hover:border-white/20"
+                }`}
+              >
+                Free study
+              </button>
+              {state.subjects.map((item) => (
+                <span key={item.id} className="inline-flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => setSubject(item.id)}
+                    className={`rounded-r-none rounded-l-full border px-3 py-1.5 text-xs font-medium transition ${
+                      timer.subjectId === item.id
+                        ? "border-accent bg-accent/20 text-white"
+                        : "border-white/10 text-slate-200 hover:border-white/20"
+                    }`}
+                  >
+                    <span
+                      className="inline-block h-2 w-2 rounded-full mr-1.5"
+                      style={{ background: item.color }}
+                    />
+                    {item.name}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeSubject(item.id)}
+                    className="rounded-r-full rounded-l-none border border-l-0 border-white/10 px-2 py-1.5 text-xs text-mute hover:text-bad hover:border-bad/30 transition"
+                    aria-label={`Remove ${item.name}`}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+            <form onSubmit={onAdd} className="flex gap-2">
+              <input
+                className="input"
+                placeholder="New subject — e.g. Biology, Math, History"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              <button className="btn shrink-0" disabled={!name.trim()}>
+                Add
+              </button>
+            </form>
+          </section>
+        </>
+      )}
+
+      {/* ── STATS TAB ── */}
+      {tab === "stats" && (
+        <section className="card space-y-5">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Focus Statistics</h2>
+            <p className="text-[11px] text-mute">Last 7 days of Pomodoro sessions</p>
+          </div>
+
+          <WeekBar state={state} />
+
+          {/* Per-subject breakdown */}
+          {state.subjects.length > 0 && (
+            <div className="space-y-2 border-t border-white/5 pt-4">
+              <h3 className="text-xs font-semibold text-slate-300">Per-Subject (last 7 days)</h3>
+              {state.subjects.map((sub) => {
+                const subMins = sessionsThisWeek
+                  .filter((s) => s.subjectId === sub.id)
+                  .reduce((acc, s) => acc + Math.round(s.seconds / 60), 0);
+                const pct = Math.min(100, Math.round((subMins / (sub.target || 60)) * 100));
+                return (
+                  <div key={sub.id} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: sub.color }} />
+                        <span className="text-slate-200 font-medium">{sub.name}</span>
+                      </div>
+                      <span className="font-mono text-mute">{subMins}m / {sub.target}m</span>
+                    </div>
+                    <div className="h-2 rounded-full bg-surface/80 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-500"
+                        style={{ width: `${pct}%`, backgroundColor: sub.color }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Summary facts */}
+          <div className="grid grid-cols-2 gap-3 border-t border-white/5 pt-4 text-center">
+            <div className="rounded-xl border border-white/5 bg-surface/50 p-3">
+              <div className="text-[11px] text-mute">Total sessions</div>
+              <div className="text-2xl font-bold text-white">{state.sessions.filter((s) => s.kind === "focus").length}</div>
+              <div className="text-[11px] text-mute">all time</div>
+            </div>
+            <div className="rounded-xl border border-white/5 bg-surface/50 p-3">
+              <div className="text-[11px] text-mute">Focus time</div>
+              <div className="text-2xl font-bold text-white">
+                {Math.round(state.sessions.filter((s) => s.kind === "focus").reduce((a, s) => a + s.seconds, 0) / 60)}
+              </div>
+              <div className="text-[11px] text-mute">total minutes</div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ── SESSIONS TAB ── */}
+      {tab === "sessions" && (
+        <section className="card space-y-3">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Today's Sessions</h2>
+            <p className="text-[11px] text-mute">Focus blocks completed today</p>
+          </div>
+
+          {todayFocus.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-10 text-center space-y-2">
+              <div className="text-3xl">🍅</div>
+              <p className="text-sm font-medium text-slate-300">No sessions yet today</p>
+              <p className="text-xs text-mute">Start a focus timer to log your first session.</p>
+              <button
+                type="button"
+                onClick={() => setTab("timer")}
+                className="btn mt-2 py-1.5 px-4 text-xs shadow-glow"
+              >
+                Go to Timer
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {todayFocus.map((session) => {
+                const startTime = new Date(session.startedAt).toLocaleTimeString([], {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                });
+                const durationMin = Math.max(1, Math.round(session.seconds / 60));
+                return (
+                  <div
+                    key={session.id}
+                    className="flex items-center justify-between rounded-xl border border-white/5 bg-surface/60 px-3 py-2.5"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent/15 text-sm">🍅</div>
+                      <div>
+                        <p className="text-sm font-medium text-slate-100">{session.subjectName}</p>
+                        <p className="text-[11px] text-mute">{startTime}</p>
+                      </div>
+                    </div>
+                    <span className="font-mono text-xs font-semibold text-accentLight">{durationMin}m</span>
+                  </div>
+                );
+              })}
+              <div className="rounded-xl border border-accent/20 bg-accent/5 p-3 text-center">
+                <span className="text-sm font-semibold text-accentLight">{minutes} min</span>
+                <span className="text-xs text-mute ml-1">total focus today · {todayFocus.length} pomodoros</span>
+              </div>
+            </div>
+          )}
+
+          {/* Recent history (past 7 days) */}
+          {sessionsThisWeek.length > todayFocus.length && (
+            <div className="space-y-2 border-t border-white/5 pt-3">
+              <h3 className="text-xs font-semibold text-slate-300">This week</h3>
+              {sessionsThisWeek
+                .filter((s) => s.startedAt.slice(0, 10) !== today)
+                .slice(0, 10)
+                .map((session) => {
+                  const dateStr = new Date(session.startedAt).toLocaleDateString([], {
+                    weekday: "short",
+                    month: "short",
+                    day: "numeric",
+                  });
+                  const durationMin = Math.max(1, Math.round(session.seconds / 60));
+                  return (
+                    <div
+                      key={session.id}
+                      className="flex items-center justify-between rounded-xl border border-white/5 bg-surface/40 px-3 py-2"
+                    >
+                      <div>
+                        <p className="text-xs font-medium text-slate-200">{session.subjectName}</p>
+                        <p className="text-[11px] text-mute">{dateStr}</p>
+                      </div>
+                      <span className="font-mono text-xs text-mute">{durationMin}m</span>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

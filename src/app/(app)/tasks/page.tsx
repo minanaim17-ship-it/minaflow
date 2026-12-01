@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { readCache, writeCache } from "@/lib/cache";
 import {
   PlusIcon,
   SearchIcon,
@@ -61,7 +62,6 @@ const STATUS: { id: Status; label: string; color: string }[] = [
   { id: "in_progress", label: "In Progress", color: "bg-accentLight" },
   { id: "completed", label: "Completed", color: "bg-ok" },
 ];
-
 const PRIO_STYLES: Record<Prio, { label: string; badge: string }> = {
   low: { label: "Low", badge: "bg-slate-800/60 text-slate-400 border-white/5" },
   medium: { label: "Medium", badge: "bg-ok/10 text-ok border-ok/20" },
@@ -71,6 +71,13 @@ const PRIO_STYLES: Record<Prio, { label: string; badge: string }> = {
 
 const iso = (d: Date) => d.toLocaleDateString("en-CA");
 const TODAY = () => iso(new Date());
+
+function uid() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    try { return crypto.randomUUID(); } catch { /* ignore */ }
+  }
+  return Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
 
 function nextDue(due: string, rec: string) {
   const d = new Date(due + "T00:00:00");
@@ -95,6 +102,22 @@ const blank = (): Draft => ({
   subtasks: [],
 });
 
+function TaskSkeleton() {
+  return (
+    <div className="space-y-2.5">
+      {[1, 2, 3, 4].map((i) => (
+        <div key={i} className="card p-3.5 flex items-center gap-3">
+          <div className="skeleton h-5 w-5 rounded-lg shrink-0" />
+          <div className="flex-1 space-y-2">
+            <div className="skeleton h-4 w-3/4 rounded" />
+            <div className="skeleton h-3 w-1/3 rounded" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function Tasks() {
   const sb = useMemo(() => supabaseBrowser(), []);
   const [tasks, setTasks] = useState<Task[] | null>(null);
@@ -111,39 +134,84 @@ export default function Tasks() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [newSub, setNewSub] = useState("");
   const [saving, setSaving] = useState(false);
+  const [, startTransition] = useTransition();
 
+  // Load once; mutations update state optimistically instead of re-fetching
   const load = useCallback(async () => {
     const [t, p] = await Promise.all([
       sb.from("tasks").select("*, subtasks(title,done)").order("created_at", { ascending: false }),
       sb.from("projects").select("id,name").order("name"),
     ]);
-    if (t.error) setErr(t.error.message);
-    else setTasks(t.data as Task[]);
+    if (t.error) { setErr(t.error.message); return; }
+    setTasks(t.data as Task[]);
+    writeCache("tasks", t.data);
     if (p.data) setProjects(p.data);
   }, [sb]);
 
   useEffect(() => {
+    const cached = readCache<Task[]>("tasks");
+    if (cached) setTasks(cached);
     load();
   }, [load]);
 
+  // ── Quick Add ─────────────────────────────────────────────────────────────
   async function quickAdd(e: React.FormEvent) {
     e.preventDefault();
     if (!quick.trim()) return;
-    const { error } = await sb.from("tasks").insert({ title: quick.trim() });
-    if (error) return setErr(error.message);
+    const tempId = uid();
+    const optimistic: Task = {
+      id: tempId,
+      title: quick.trim(),
+      description: null,
+      notes: null,
+      category: null,
+      due_date: null,
+      priority: "medium",
+      status: "todo",
+      estimated_minutes: null,
+      actual_minutes: null,
+      recurrence: null,
+      project_id: null,
+      created_at: new Date().toISOString(),
+      subtasks: [],
+    };
+    startTransition(() => setTasks((prev) => [optimistic, ...(prev ?? [])]));
     setQuick("");
-    setErr("");
-    load();
+    const { data, error } = await sb
+      .from("tasks")
+      .insert({ title: optimistic.title })
+      .select("id,created_at")
+      .single();
+    if (error) {
+      setErr(error.message);
+      setTasks((prev) => prev?.filter((t) => t.id !== tempId) ?? null);
+      return;
+    }
+    setTasks((prev) =>
+      prev?.map((t) => (t.id === tempId ? { ...t, id: data.id, created_at: data.created_at } : t)) ?? null
+    );
   }
 
+  // ── Status toggle ─────────────────────────────────────────────────────────
   async function setStatus(t: Task, s: Status) {
     if (t.status === s) return;
     const done = s === "completed";
+    // Optimistic
+    setTasks((prev) =>
+      prev?.map((x) => (x.id === t.id ? { ...x, status: s } : x)) ?? null
+    );
     const { error } = await sb
       .from("tasks")
       .update({ status: s, completed_at: done ? new Date().toISOString() : null })
       .eq("id", t.id);
-    if (error) return setErr(error.message);
+    if (error) {
+      setErr(error.message);
+      setTasks((prev) =>
+        prev?.map((x) => (x.id === t.id ? { ...x, status: t.status } : x)) ?? null
+      );
+      return;
+    }
+    // Create next recurrence if needed
     if (done && t.recurrence && t.due_date) {
       const { data } = await sb
         .from("tasks")
@@ -158,25 +226,30 @@ export default function Tasks() {
           recurrence: t.recurrence,
           due_date: nextDue(t.due_date, t.recurrence),
         })
-        .select("id")
+        .select("*, subtasks(title,done)")
         .single();
-      if (data && t.subtasks.length) {
-        await sb.from("subtasks").insert(t.subtasks.map((s) => ({ task_id: data.id, title: s.title })));
+      if (data) {
+        if (t.subtasks.length) {
+          await sb.from("subtasks").insert(t.subtasks.map((sub) => ({ task_id: data.id, title: sub.title })));
+        }
+        setTasks((prev) => [data as Task, ...(prev ?? [])]);
       }
     }
-    load();
   }
 
+  // ── Delete ────────────────────────────────────────────────────────────────
   async function remove(t: Task) {
     if (!confirm(`Delete "${t.title}" and its subtasks? This cannot be undone.`)) return;
+    setTasks((prev) => prev?.filter((x) => x.id !== t.id) ?? null);
+    setDraft(null);
     const { error } = await sb.from("tasks").delete().eq("id", t.id);
-    if (error) setErr(error.message);
-    else {
-      setDraft(null);
-      load();
+    if (error) {
+      setErr(error.message);
+      load(); // restore on failure
     }
   }
 
+  // ── Edit modal ────────────────────────────────────────────────────────────
   function edit(t: Task) {
     setDraft({
       id: t.id,
@@ -195,6 +268,7 @@ export default function Tasks() {
     });
   }
 
+  // ── Save (create or update) ───────────────────────────────────────────────
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!draft) return;
@@ -220,28 +294,66 @@ export default function Tasks() {
       project_id: draft.project_id || null,
       completed_at: draft.status === "completed" ? new Date().toISOString() : null,
     };
+
     let id = draft.id;
     let error;
+
+    // Optimistic update for edits
     if (id) {
+      setTasks((prev) =>
+        prev?.map((t) =>
+          t.id === id
+            ? { ...t, ...row, subtasks: draft.subtasks }
+            : t
+        ) ?? null
+      );
       ({ error } = await sb.from("tasks").update(row).eq("id", id));
     } else {
-      const r = await sb.from("tasks").insert(row).select("id").single();
+      // For new tasks, insert first then patch in real id
+      const tempId = uid();
+      const optimistic: Task = {
+        id: tempId,
+        ...row,
+        project_id: row.project_id ?? null,
+        created_at: new Date().toISOString(),
+        subtasks: draft.subtasks,
+      };
+      setTasks((prev) => [optimistic, ...(prev ?? [])]);
+      setDraft(null);
+      setSaving(false);
+      setErr("");
+
+      const r = await sb.from("tasks").insert(row).select("id,created_at").single();
       error = r.error;
-      id = r.data?.id;
-    }
-    if (!error && id) {
-      ({ error } = await sb.from("subtasks").delete().eq("task_id", id));
-      if (!error && draft.subtasks.length) {
-        ({ error } = await sb
-          .from("subtasks")
-          .insert(draft.subtasks.map((s) => ({ task_id: id, title: s.title, done: s.done }))));
+      const realId: string | undefined = r.data?.id;
+      id = realId;
+      if (!error && realId) {
+        setTasks((prev) =>
+          prev?.map((t) =>
+            t.id === tempId ? { ...t, id: realId, created_at: r.data!.created_at } : t
+          ) ?? null
+        );
+      } else if (error) {
+        setTasks((prev) => prev?.filter((t) => t.id !== tempId) ?? null);
+        setErr(error.message);
+        setSaving(false);
+        return;
       }
     }
+
+    if (!error && id) {
+      await sb.from("subtasks").delete().eq("task_id", id);
+      if (draft.subtasks.length) {
+        await sb
+          .from("subtasks")
+          .insert(draft.subtasks.map((s) => ({ task_id: id, title: s.title, done: s.done })));
+      }
+    }
+
     setSaving(false);
-    if (error) return setErr(error.message);
+    if (error) { setErr(error.message); return; }
     setErr("");
     setDraft(null);
-    load();
   }
 
   const cats = useMemo(
@@ -293,7 +405,6 @@ export default function Tasks() {
         }`}
       >
         <div className="flex items-start gap-3">
-          {/* Custom Checkbox */}
           <button
             type="button"
             onClick={() => setStatus(t, t.status === "completed" ? "todo" : "completed")}
@@ -307,7 +418,6 @@ export default function Tasks() {
             {t.status === "completed" && <CheckIcon className="h-3.5 w-3.5" />}
           </button>
 
-          {/* Title & Description */}
           <div className="flex-1 cursor-pointer" onClick={() => edit(t)}>
             <p
               className={`font-medium text-sm text-slate-100 transition ${
@@ -321,7 +431,6 @@ export default function Tasks() {
             )}
           </div>
 
-          {/* Quick Edit button */}
           <button
             onClick={() => edit(t)}
             className="opacity-0 group-hover:opacity-100 transition-opacity p-1 text-mute hover:text-white rounded-lg hover:bg-white/5"
@@ -331,14 +440,9 @@ export default function Tasks() {
           </button>
         </div>
 
-        {/* Badges / Metadata row */}
         <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
-          {/* Priority */}
-          <span className={`badge ${prioInfo.badge}`}>
-            {prioInfo.label}
-          </span>
+          <span className={`badge ${prioInfo.badge}`}>{prioInfo.label}</span>
 
-          {/* Due date */}
           {t.due_date && (
             <span
               className={`badge ${
@@ -354,7 +458,6 @@ export default function Tasks() {
             </span>
           )}
 
-          {/* Category */}
           {t.category && (
             <span className="badge bg-surface text-slate-300 border-white/5">
               <TagIcon className="h-3 w-3 text-mute" />
@@ -362,17 +465,13 @@ export default function Tasks() {
             </span>
           )}
 
-          {/* Subtasks */}
           {t.subtasks.length > 0 && (
             <span className="badge bg-surface text-mute border-white/5">
               <CheckIcon className="h-3 w-3" />
-              <span>
-                {subDone}/{t.subtasks.length}
-              </span>
+              <span>{subDone}/{t.subtasks.length}</span>
             </span>
           )}
 
-          {/* Estimated minutes */}
           {t.estimated_minutes && (
             <span className="badge bg-surface text-mute border-white/5">
               <ClockIcon className="h-3 w-3" />
@@ -380,7 +479,6 @@ export default function Tasks() {
             </span>
           )}
 
-          {/* Recurrence */}
           {t.recurrence && (
             <span className="badge bg-surface text-accentLight border-accent/20">
               <RepeatIcon className="h-3 w-3" />
@@ -388,7 +486,6 @@ export default function Tasks() {
             </span>
           )}
 
-          {/* Status selector (Compact) */}
           <div className="ml-auto">
             <select
               aria-label="Status"
@@ -397,9 +494,7 @@ export default function Tasks() {
               onChange={(e) => setStatus(t, e.target.value as Status)}
             >
               {STATUS.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
+                <option key={s.id} value={s.id}>{s.label}</option>
               ))}
             </select>
           </div>
@@ -412,7 +507,7 @@ export default function Tasks() {
 
   return (
     <div className="space-y-5">
-      {/* Page Title & Actions */}
+      {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-3">
@@ -427,7 +522,6 @@ export default function Tasks() {
         </div>
 
         <div className="flex items-center gap-2">
-          {/* View Mode Toggle */}
           <div className="flex rounded-xl border border-white/10 bg-surface p-1">
             <button
               onClick={() => setView("list")}
@@ -456,7 +550,7 @@ export default function Tasks() {
         </div>
       </div>
 
-      {/* Quick Add Form */}
+      {/* Quick Add */}
       <form onSubmit={quickAdd} className="relative flex items-center">
         <div className="pointer-events-none absolute left-3.5 text-mute">
           <PlusIcon className="h-4 w-4 text-accentLight" />
@@ -468,16 +562,12 @@ export default function Tasks() {
           onChange={(e) => setQuick(e.target.value)}
         />
         <div className="absolute right-2 flex items-center gap-1">
-          <kbd className="hidden sm:inline-block rounded border border-white/10 bg-card px-2 py-0.5 text-[10px] font-mono text-mute">
-            ↵ Enter
-          </kbd>
-          <button type="submit" className="btn py-1.5 px-3 text-xs">
-            Add
-          </button>
+          <kbd className="hidden sm:inline-block rounded border border-white/10 bg-card px-2 py-0.5 text-[10px] font-mono text-mute">↵ Enter</kbd>
+          <button type="submit" className="btn py-1.5 px-3 text-xs">Add</button>
         </div>
       </form>
 
-      {/* Filters & Search Bar */}
+      {/* Filters */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
         <div className="relative col-span-2">
           <div className="pointer-events-none absolute left-3 top-3 text-mute">
@@ -490,78 +580,43 @@ export default function Tasks() {
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-
-        <select
-          className="input"
-          value={fStatus}
-          onChange={(e) => setFStatus(e.target.value)}
-          aria-label="Filter status"
-        >
+        <select className="input" value={fStatus} onChange={(e) => setFStatus(e.target.value)} aria-label="Filter status">
           <option value="">Status: All</option>
-          {STATUS.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
-            </option>
-          ))}
+          {STATUS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
         </select>
-
-        <select
-          className="input"
-          value={fPrio}
-          onChange={(e) => setFPrio(e.target.value)}
-          aria-label="Filter priority"
-        >
+        <select className="input" value={fPrio} onChange={(e) => setFPrio(e.target.value)} aria-label="Filter priority">
           <option value="">Priority: All</option>
-          {PRIO.map((p) => (
-            <option key={p} value={p}>
-              {p.charAt(0).toUpperCase() + p.slice(1)}
-            </option>
-          ))}
+          {PRIO.map((p) => <option key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</option>)}
         </select>
-
-        <select
-          className="input"
-          value={fCat}
-          onChange={(e) => setFCat(e.target.value)}
-          aria-label="Filter category"
-        >
+        <select className="input" value={fCat} onChange={(e) => setFCat(e.target.value)} aria-label="Filter category">
           <option value="">Category: All</option>
-          {cats.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
+          {cats.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
-
-        <select
-          className="input"
-          value={sort}
-          onChange={(e) => setSort(e.target.value)}
-          aria-label="Sort"
-        >
+        <select className="input" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
           <option value="due">Sort: Due date</option>
           <option value="priority">Sort: Priority</option>
           <option value="created">Sort: Newest</option>
         </select>
       </div>
 
-      {/* Error Message */}
       {err && (
-        <div className="rounded-xl border border-bad/30 bg-bad/10 p-3 text-sm text-bad flex items-center gap-2">
-          <AlertTriangleIcon className="h-4 w-4 shrink-0" />
-          <span>{err}</span>
+        <div className="rounded-xl border border-bad/30 bg-bad/10 p-3 text-sm text-bad flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertTriangleIcon className="h-4 w-4 shrink-0" />
+            <span>{err}</span>
+          </div>
+          <button onClick={() => setErr("")} className="text-bad hover:opacity-75">
+            <XIcon className="h-4 w-4" />
+          </button>
         </div>
       )}
 
-      {/* Main Task List / Board */}
+      {/* Task list / board */}
       {tasks === null ? (
-        <div className="flex flex-col items-center justify-center py-12 text-mute space-y-2">
-          <div className="h-6 w-6 animate-spin rounded-full border-2 border-accent border-t-transparent" />
-          <p className="text-xs">Loading tasks...</p>
-        </div>
+        <TaskSkeleton />
       ) : tasks.length === 0 ? (
         <div className="card flex flex-col items-center justify-center py-12 text-center text-mute space-y-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-surface border border-white/5 text-mute">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-surface border border-white/5">
             <CheckIcon className="h-6 w-6" />
           </div>
           <div>
@@ -573,13 +628,7 @@ export default function Tasks() {
         <div className="card py-8 text-center text-mute space-y-2">
           <p className="text-sm font-medium text-slate-300">No tasks match your filters</p>
           <button
-            onClick={() => {
-              setQ("");
-              setFPrio("");
-              setFStatus("");
-              setFCat("");
-              setFDate("");
-            }}
+            onClick={() => { setQ(""); setFPrio(""); setFStatus(""); setFCat(""); setFDate(""); }}
             className="text-xs text-accentLight hover:underline"
           >
             Clear all filters
@@ -587,12 +636,9 @@ export default function Tasks() {
         </div>
       ) : view === "list" ? (
         <div className="space-y-2.5">
-          {shown.map((t) => (
-            <Card key={t.id} t={t} />
-          ))}
+          {shown.map((t) => <Card key={t.id} t={t} />)}
         </div>
       ) : (
-        /* Board / Kanban View */
         <div className="grid gap-4 md:grid-cols-3">
           {STATUS.map((col) => {
             const colTasks = shown.filter((t) => t.status === col.id);
@@ -607,26 +653,17 @@ export default function Tasks() {
                 }}
                 className="flex flex-col rounded-2xl border border-white/5 bg-surface/50 p-3 min-h-[350px]"
               >
-                {/* Column Header */}
                 <div className="flex items-center justify-between pb-3 px-1 border-b border-white/5 mb-3">
                   <div className="flex items-center gap-2">
                     <span className={`h-2.5 w-2.5 rounded-full ${col.color}`} />
                     <h2 className="text-sm font-semibold text-slate-200">{col.label}</h2>
                   </div>
-                  <span className="rounded-full bg-card px-2 py-0.5 text-xs font-medium text-mute border border-white/5">
-                    {colTasks.length}
-                  </span>
+                  <span className="rounded-full bg-card px-2 py-0.5 text-xs font-medium text-mute border border-white/5">{colTasks.length}</span>
                 </div>
-
-                {/* Column Cards */}
                 <div className="flex-1 space-y-2.5 overflow-y-auto">
-                  {colTasks.map((t) => (
-                    <Card key={t.id} t={t} />
-                  ))}
+                  {colTasks.map((t) => <Card key={t.id} t={t} />)}
                   {colTasks.length === 0 && (
-                    <div className="rounded-xl border border-dashed border-white/10 p-6 text-center text-xs text-mute/60">
-                      Drop tasks here
-                    </div>
+                    <div className="rounded-xl border border-dashed border-white/10 p-6 text-center text-xs text-mute/60">Drop tasks here</div>
                   )}
                 </div>
               </div>
@@ -646,21 +683,15 @@ export default function Tasks() {
             onClick={(e) => e.stopPropagation()}
             className="max-h-[90vh] w-full max-w-xl space-y-4 overflow-y-auto rounded-t-3xl border border-white/10 bg-card p-6 shadow-2xl md:rounded-3xl"
           >
-            {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-white/5 pb-3">
               <h2 className="text-lg font-bold text-white">
                 {draft.id ? "Edit Task" : "Create New Task"}
               </h2>
-              <button
-                type="button"
-                onClick={() => setDraft(null)}
-                className="rounded-lg p-1 text-mute hover:bg-white/5 hover:text-white"
-              >
+              <button type="button" onClick={() => setDraft(null)} className="rounded-lg p-1 text-mute hover:bg-white/5 hover:text-white">
                 <XIcon className="h-5 w-5" />
               </button>
             </div>
 
-            {/* Title & Description */}
             <div className="space-y-3">
               <div>
                 <label className="text-xs font-medium text-mute block mb-1">Title *</label>
@@ -672,7 +703,6 @@ export default function Tasks() {
                   autoFocus
                 />
               </div>
-
               <div>
                 <label className="text-xs font-medium text-mute block mb-1">Description</label>
                 <textarea
@@ -685,48 +715,23 @@ export default function Tasks() {
               </div>
             </div>
 
-            {/* Key Task Properties Grid */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-medium text-mute block mb-1">Due Date</label>
-                <input
-                  type="date"
-                  className="input"
-                  value={draft.due_date}
-                  onChange={(e) => set({ due_date: e.target.value })}
-                />
+                <input type="date" className="input" value={draft.due_date} onChange={(e) => set({ due_date: e.target.value })} />
               </div>
-
               <div>
                 <label className="text-xs font-medium text-mute block mb-1">Priority</label>
-                <select
-                  className="input"
-                  value={draft.priority}
-                  onChange={(e) => set({ priority: e.target.value as Prio })}
-                >
-                  {PRIO.map((p) => (
-                    <option key={p} value={p}>
-                      {p.charAt(0).toUpperCase() + p.slice(1)}
-                    </option>
-                  ))}
+                <select className="input" value={draft.priority} onChange={(e) => set({ priority: e.target.value as Prio })}>
+                  {PRIO.map((p) => <option key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</option>)}
                 </select>
               </div>
-
               <div>
                 <label className="text-xs font-medium text-mute block mb-1">Status</label>
-                <select
-                  className="input"
-                  value={draft.status}
-                  onChange={(e) => set({ status: e.target.value as Status })}
-                >
-                  {STATUS.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.label}
-                    </option>
-                  ))}
+                <select className="input" value={draft.status} onChange={(e) => set({ status: e.target.value as Status })}>
+                  {STATUS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
                 </select>
               </div>
-
               <div>
                 <label className="text-xs font-medium text-mute block mb-1">Category</label>
                 <input
@@ -737,123 +742,65 @@ export default function Tasks() {
                   onChange={(e) => set({ category: e.target.value })}
                 />
                 <datalist id="modal-cats">
-                  {cats.map((c) => (
-                    <option key={c} value={c} />
-                  ))}
+                  {cats.map((c) => <option key={c} value={c} />)}
                 </datalist>
               </div>
-
               <div>
                 <label className="text-xs font-medium text-mute block mb-1">Project</label>
-                <select
-                  className="input"
-                  value={draft.project_id}
-                  onChange={(e) => set({ project_id: e.target.value })}
-                >
+                <select className="input" value={draft.project_id} onChange={(e) => set({ project_id: e.target.value })}>
                   <option value="">No Project</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
+                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </div>
-
               <div>
                 <label className="text-xs font-medium text-mute block mb-1">Repeat</label>
-                <select
-                  className="input"
-                  value={draft.recurrence}
-                  onChange={(e) => set({ recurrence: e.target.value })}
-                >
+                <select className="input" value={draft.recurrence} onChange={(e) => set({ recurrence: e.target.value })}>
                   <option value="">Does not repeat</option>
                   <option value="daily">Daily</option>
                   <option value="weekly">Weekly</option>
                   <option value="monthly">Monthly</option>
                 </select>
               </div>
-
               <div>
                 <label className="text-xs font-medium text-mute block mb-1">Estimated (min)</label>
-                <input
-                  className="input"
-                  inputMode="numeric"
-                  placeholder="30"
-                  value={draft.est}
-                  onChange={(e) => set({ est: e.target.value })}
-                />
+                <input className="input" inputMode="numeric" placeholder="30" value={draft.est} onChange={(e) => set({ est: e.target.value })} />
               </div>
-
               <div>
                 <label className="text-xs font-medium text-mute block mb-1">Actual (min)</label>
-                <input
-                  className="input"
-                  inputMode="numeric"
-                  placeholder="45"
-                  value={draft.act}
-                  onChange={(e) => set({ act: e.target.value })}
-                />
+                <input className="input" inputMode="numeric" placeholder="45" value={draft.act} onChange={(e) => set({ act: e.target.value })} />
               </div>
             </div>
 
-            {/* Notes */}
             <div>
               <label className="text-xs font-medium text-mute block mb-1">Notes</label>
-              <textarea
-                className="input resize-none"
-                rows={2}
-                placeholder="Personal notes..."
-                value={draft.notes}
-                onChange={(e) => set({ notes: e.target.value })}
-              />
+              <textarea className="input resize-none" rows={2} placeholder="Personal notes..." value={draft.notes} onChange={(e) => set({ notes: e.target.value })} />
             </div>
 
-            {/* Subtasks Section */}
+            {/* Subtasks */}
             <div className="space-y-2 rounded-2xl border border-white/5 bg-surface/50 p-4">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-200">Subtasks</span>
                 <span className="text-[11px] text-mute">{draft.subtasks.length} items</span>
               </div>
-
               <div className="space-y-1.5 max-h-36 overflow-y-auto">
                 {draft.subtasks.map((s, i) => (
-                  <div
-                    key={i}
-                    className="flex items-center gap-2 rounded-lg bg-card px-3 py-2 border border-white/5"
-                  >
+                  <div key={i} className="flex items-center gap-2 rounded-lg bg-card px-3 py-2 border border-white/5">
                     <input
                       type="checkbox"
                       className="h-4 w-4 rounded accent-accent"
                       checked={s.done}
                       onChange={() =>
-                        set({
-                          subtasks: draft.subtasks.map((x, j) =>
-                            j === i ? { ...x, done: !x.done } : x
-                          ),
-                        })
+                        set({ subtasks: draft.subtasks.map((x, j) => j === i ? { ...x, done: !x.done } : x) })
                       }
                       aria-label={`Done: ${s.title}`}
                     />
-                    <span
-                      className={`flex-1 text-xs text-slate-200 ${
-                        s.done ? "line-through text-mute" : ""
-                      }`}
-                    >
-                      {s.title}
-                    </span>
-                    <button
-                      type="button"
-                      className="text-mute hover:text-bad p-0.5 rounded"
-                      onClick={() =>
-                        set({ subtasks: draft.subtasks.filter((_, j) => j !== i) })
-                      }
-                    >
+                    <span className={`flex-1 text-xs text-slate-200 ${s.done ? "line-through text-mute" : ""}`}>{s.title}</span>
+                    <button type="button" className="text-mute hover:text-bad p-0.5 rounded" onClick={() => set({ subtasks: draft.subtasks.filter((_, j) => j !== i) })}>
                       <TrashIcon className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 ))}
               </div>
-
               <div className="flex gap-2 pt-1">
                 <input
                   className="input py-2 text-xs"
@@ -864,9 +811,7 @@ export default function Tasks() {
                     if (e.key === "Enter") {
                       e.preventDefault();
                       if (newSub.trim()) {
-                        set({
-                          subtasks: [...draft.subtasks, { title: newSub.trim(), done: false }],
-                        });
+                        set({ subtasks: [...draft.subtasks, { title: newSub.trim(), done: false }] });
                         setNewSub("");
                       }
                     }
@@ -877,9 +822,7 @@ export default function Tasks() {
                   className="btn-secondary py-2 px-3 text-xs"
                   onClick={() => {
                     if (newSub.trim()) {
-                      set({
-                        subtasks: [...draft.subtasks, { title: newSub.trim(), done: false }],
-                      });
+                      set({ subtasks: [...draft.subtasks, { title: newSub.trim(), done: false }] });
                       setNewSub("");
                     }
                   }}
@@ -891,27 +834,15 @@ export default function Tasks() {
 
             {err && <p role="alert" className="text-xs text-bad">{err}</p>}
 
-            {/* Modal Footer Actions */}
             <div className="flex items-center gap-2 pt-2 border-t border-white/5">
               <button className="btn flex-1 shadow-glow" disabled={saving}>
                 {saving ? "Saving..." : "Save Task"}
               </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => {
-                  setDraft(null);
-                  setErr("");
-                }}
-              >
+              <button type="button" className="btn-secondary" onClick={() => { setDraft(null); setErr(""); }}>
                 Cancel
               </button>
               {draft.id && (
-                <button
-                  type="button"
-                  className="btn-danger"
-                  onClick={() => remove(tasks!.find((t) => t.id === draft.id)!)}
-                >
+                <button type="button" className="btn-danger" onClick={() => remove(tasks!.find((t) => t.id === draft.id)!)}>
                   <TrashIcon className="h-4 w-4" />
                 </button>
               )}

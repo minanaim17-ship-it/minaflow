@@ -1,0 +1,45 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { formatClock, loadState, subscribe, type StudyState } from "@/lib/study";
+
+const MODE_LABELS: Record<string, string> = {
+  focus:       "Focus",
+  short_break: "Break",
+  long_break:  "Long Break",
+};
+
+export default function FocusChip() {
+  const pathname = usePathname();
+  const [state, setState] = useState<StudyState | null>(null);
+
+  useEffect(() => {
+    setState(loadState());
+    return subscribe(() => setState(loadState()));
+  }, []);
+
+  if (!state || state.timer.status === "idle" || pathname === "/study") return null;
+
+  const subject = state.subjects.find((s) => s.id === state.timer.subjectId);
+  const label = MODE_LABELS[state.timer.mode] ?? "Timer";
+
+  return (
+    <Link
+      href="/study"
+      className="fixed bottom-[4.75rem] left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full border border-accent/40 bg-card px-4 py-2 text-sm shadow-glow md:bottom-6"
+    >
+      <span
+        className={`h-2 w-2 rounded-full ${
+          state.timer.status === "running" ? "animate-pulse bg-accentLight" : "bg-warn"
+        }`}
+      />
+      <span className="font-medium text-white">{label}</span>
+      <span className="font-mono text-accentLight">{formatClock(state.timer.remaining)}</span>
+      {subject && (
+        <span className="max-w-[8rem] truncate text-xs text-mute">{subject.name}</span>
+      )}
+    </Link>
+  );
+}
