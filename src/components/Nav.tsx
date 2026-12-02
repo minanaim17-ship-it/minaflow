@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SunIcon, CheckCircleIcon, FlameIcon, SparklesIcon, LogOutIcon, ClockIcon } from "@/components/Icons";
+import { SunIcon, CheckCircleIcon, FlameIcon, SparklesIcon, LogOutIcon, ClockIcon, BarChartIcon } from "@/components/Icons";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useEffect, useState } from "react";
 import { loadState, subscribe } from "@/lib/study";
@@ -12,6 +12,7 @@ const items = [
   { href: "/tasks",  label: "Tasks",    icon: CheckCircleIcon },
   { href: "/habits", label: "Habits",   icon: FlameIcon },
   { href: "/study",  label: "Pomodoro", icon: ClockIcon },
+  { href: "/report", label: "Report",   icon: BarChartIcon },
 ];
 
 export default function Nav() {

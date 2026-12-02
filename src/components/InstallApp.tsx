@@ -50,7 +50,7 @@ export default function InstallApp() {
   }
 
   return (
-    <div className="px-4 pt-[max(0.75rem,env(safe-area-inset-top))] md:px-8 md:pt-6">
+    <div className="px-4 pt-3 md:px-8 md:pt-6">
       <div className="mx-auto flex max-w-4xl flex-col gap-2 rounded-2xl border border-accent/30 bg-card px-4 py-3 shadow-card sm:flex-row sm:items-center">
         <div className="min-w-0 flex-1 text-sm">
           <p className="font-semibold text-white">حمّلي MinaFlow على الموبايل</p>

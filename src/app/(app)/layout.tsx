@@ -5,7 +5,7 @@ import FocusChip from "@/components/FocusChip";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen md:pl-64">
+    <div className="min-h-screen pt-[env(safe-area-inset-top)] md:pl-64">
       <Nav />
       <InstallApp />
       <StudyEngine />

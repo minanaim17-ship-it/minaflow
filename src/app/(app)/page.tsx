@@ -354,7 +354,6 @@ export default function TodayDashboard() {
               placeholder="What do you need to do today? Type here and press Enter ↵"
               value={quickTaskTitle}
               onChange={(e) => setQuickTaskTitle(e.target.value)}
-              autoFocus
             />
           </div>
 

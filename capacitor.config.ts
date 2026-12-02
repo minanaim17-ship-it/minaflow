@@ -31,9 +31,9 @@ const config: CapacitorConfig = {
       showSpinner: false,
     },
     StatusBar: {
-      style: "Dark",         // white icons on dark background
+      style: "Dark",          // white icons on dark background
       backgroundColor: "#0B0F19",
-      overlaysWebView: true, // let the app draw behind the status bar
+      overlaysWebView: false, // WebView lays out below the status bar — no overlap
     },
   },
 };
