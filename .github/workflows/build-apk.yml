@@ -25,6 +25,7 @@ jobs:
 
       - name: Install dependencies and sync Capacitor
         run: |
+          mkdir -p android/app/src/main/assets
           npm install
           npx cap sync android
 
