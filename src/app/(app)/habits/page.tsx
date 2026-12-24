@@ -551,197 +551,242 @@ export default function HabitsPage() {
             <div className="w-full overflow-x-auto pb-2">
               <div className="min-w-[620px]">
                 <div className="relative">
-                  <svg
-                    viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-                    className="w-full h-auto overflow-visible select-none"
-                  >
-                    <defs>
-                      {habitSeries.map((s) => (
-                        <filter
-                          key={`glow-${s.habit.id}`}
-                          id={`glow-${s.habit.id}`}
-                          x="-20%"
-                          y="-20%"
-                          width="140%"
-                          height="140%"
-                        >
-                          <feDropShadow
-                            dx="0"
-                            dy="0"
-                            stdDeviation="2.5"
-                            floodColor={s.color}
-                            floodOpacity="0.6"
-                          />
-                        </filter>
-                      ))}
-                    </defs>
+                  {(() => {
+                    // Bar+Dot chart constants
+                    const SVG_W = 840;
+                    const SVG_H = 320;
+                    const BAR_PAD_LEFT = 50;
+                    const BAR_PAD_RIGHT = 20;
+                    const BAR_PAD_TOP = 20;
+                    const BAR_AREA_H = 160; // bar chart area height (top layer)
+                    const GAP = 10;
+                    const DOT_AREA_Y = BAR_PAD_TOP + BAR_AREA_H + GAP + 20; // start of dot rows (after x-axis labels)
+                    const DOT_AREA_H = SVG_H - DOT_AREA_Y - 10;
+                    const BAR_CHART_W = SVG_W - BAR_PAD_LEFT - BAR_PAD_RIGHT;
 
-                    {/* Horizontal Gridlines & Y-Axis Labels */}
-                    {[0, 0.25, 0.5, 0.75, 1].map((pct) => {
-                      const yPos = padTop + chartH - pct * chartH;
-                      const labelVal =
-                        chartMetric === "cumulative"
-                          ? Math.round(pct * maxY)
-                          : `${Math.round(pct * 100)}%`;
+                    const visibleSeries = habitSeries.filter(
+                      (s) => !hiddenHabitIds.includes(s.habit.id)
+                    );
+                    const numHabits = Math.max(visibleSeries.length, 1);
+                    const rowH = Math.max(16, Math.floor(DOT_AREA_H / numHabits));
+                    const colW = daysCount > 1 ? BAR_CHART_W / daysCount : BAR_CHART_W;
+                    const barW = Math.max(2, colW / numHabits - 1);
 
-                      return (
-                        <g key={pct}>
-                          <line
-                            x1={padLeft}
-                            y1={yPos}
-                            x2={padLeft + chartW}
-                            y2={yPos}
-                            stroke="rgba(255, 255, 255, 0.07)"
-                            strokeDasharray={pct === 0 ? "none" : "3,3"}
-                          />
-                          <text
-                            x={padLeft - 8}
-                            y={yPos + 4}
-                            textAnchor="end"
-                            fontSize="10"
-                            fill="#64748B"
-                            fontFamily="monospace"
-                          >
-                            {labelVal}
-                          </text>
-                        </g>
-                      );
-                    })}
+                    return (
+                      <svg
+                        viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+                        className="w-full h-auto overflow-visible select-none"
+                      >
+                        <defs>
+                          {habitSeries.map((s) => (
+                            <filter
+                              key={`glow-${s.habit.id}`}
+                              id={`glow-${s.habit.id}`}
+                              x="-20%"
+                              y="-20%"
+                              width="140%"
+                              height="140%"
+                            >
+                              <feDropShadow
+                                dx="0"
+                                dy="0"
+                                stdDeviation="2.5"
+                                floodColor={s.color}
+                                floodOpacity="0.6"
+                              />
+                            </filter>
+                          ))}
+                        </defs>
 
-                    {/* X-Axis Date Labels & Vertical Guideline on Hover */}
-                    {chartDays.map((d, dIdx) => {
-                      const xPos =
-                        padLeft + (daysCount > 1 ? (dIdx / (daysCount - 1)) * chartW : chartW / 2);
-                      const isHoveredCol = hoveredPoint?.dateStr === d.dateStr;
+                        {/* Y-axis gridlines for bar area */}
+                        {[0, 0.25, 0.5, 0.75, 1].map((pct) => {
+                          const yPos = BAR_PAD_TOP + BAR_AREA_H - pct * BAR_AREA_H;
+                          const labelVal =
+                            chartMetric === "cumulative"
+                              ? Math.round(pct * maxY)
+                              : `${Math.round(pct * 100)}%`;
+                          return (
+                            <g key={pct}>
+                              <line
+                                x1={BAR_PAD_LEFT}
+                                y1={yPos}
+                                x2={BAR_PAD_LEFT + BAR_CHART_W}
+                                y2={yPos}
+                                stroke="rgba(255,255,255,0.07)"
+                                strokeDasharray={pct === 0 ? "none" : "3,3"}
+                              />
+                              <text
+                                x={BAR_PAD_LEFT - 6}
+                                y={yPos + 4}
+                                textAnchor="end"
+                                fontSize="10"
+                                fill="#64748B"
+                                fontFamily="monospace"
+                              >
+                                {labelVal}
+                              </text>
+                            </g>
+                          );
+                        })}
 
-                      return (
-                        <g key={d.dateStr}>
-                          {isHoveredCol && (
-                            <line
-                              x1={xPos}
-                              y1={padTop}
-                              x2={xPos}
-                              y2={padTop + chartH}
-                              stroke="rgba(255, 255, 255, 0.15)"
-                              strokeDasharray="2,2"
-                            />
-                          )}
-                          <text
-                            x={xPos}
-                            y={padTop + chartH + 16}
-                            textAnchor="middle"
-                            fontSize="10"
-                            fill={d.isToday ? "#A78BFA" : "#64748B"}
-                            fontWeight={d.isToday ? "bold" : "normal"}
-                            fontFamily="sans-serif"
-                          >
-                            {d.dayName}
-                          </text>
-                          <text
-                            x={xPos}
-                            y={padTop + chartH + 28}
-                            textAnchor="middle"
-                            fontSize="9"
-                            fill={d.isToday ? "#A78BFA" : "#475569"}
-                            fontFamily="monospace"
-                          >
-                            {d.dayNum}
-                          </text>
-                        </g>
-                      );
-                    })}
-
-                    {/* Multi-series Habit Lines */}
-                    {habitSeries.map((s) => {
-                      if (hiddenHabitIds.includes(s.habit.id)) return null;
-                      const isFocused = focusedHabitId === s.habit.id;
-                      const isDimmed = focusedHabitId !== null && !isFocused;
-
-                      return (
-                        <path
-                          key={`line-${s.habit.id}`}
-                          d={s.pathD}
-                          fill="none"
-                          stroke={s.color}
-                          strokeWidth={isFocused ? 3.5 : 2.2}
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          filter={isFocused ? `url(#glow-${s.habit.id})` : undefined}
-                          opacity={isDimmed ? 0.2 : 0.9}
-                          className="transition-all duration-200"
-                        />
-                      );
-                    })}
-
-                    {/* Visible Points (Dots) for Every Habit on Every Day */}
-                    {habitSeries.map((s) => {
-                      if (hiddenHabitIds.includes(s.habit.id)) return null;
-                      const isFocused = focusedHabitId === s.habit.id;
-                      const isDimmed = focusedHabitId !== null && !isFocused;
-
-                      return (
-                        <g key={`points-${s.habit.id}`} opacity={isDimmed ? 0.2 : 1}>
-                          {s.points.map((p) => {
-                            const isPointHovered =
-                              hoveredPoint?.habitId === s.habit.id &&
-                              hoveredPoint?.dateStr === p.dateStr;
-
-                            return (
-                              <g key={`${s.habit.id}-${p.dateStr}`}>
-                                {/* Clickable & Hoverable target */}
-                                <circle
-                                  cx={p.x}
-                                  cy={p.y}
-                                  r={isPointHovered ? 8 : p.isDone ? 5.5 : 3.5}
-                                  fill={p.isDone ? s.color : "#0B0F19"}
-                                  stroke={s.color}
-                                  strokeWidth={p.isDone ? 2 : 1.5}
-                                  filter={
-                                    p.isDone || isPointHovered
-                                      ? `url(#glow-${s.habit.id})`
-                                      : undefined
-                                  }
-                                  className="cursor-pointer transition-all duration-150"
-                                  onMouseEnter={() =>
-                                    setHoveredPoint({
-                                      habitId: s.habit.id,
-                                      habitName: s.habit.name,
-                                      color: s.color,
-                                      dateStr: p.dateStr,
-                                      isDone: p.isDone,
-                                      valText: p.valText,
-                                      x: p.x,
-                                      y: p.y,
-                                    })
-                                  }
-                                  onMouseLeave={() => setHoveredPoint(null)}
-                                  onClick={() => toggleHabitDay(s.habit.id, p.dateStr)}
-                                />
-
-                                {/* Little checkmark inside dot if completed and large enough */}
-                                {p.isDone && daysCount <= 14 && (
-                                  <circle
-                                    cx={p.x}
-                                    cy={p.y}
-                                    r={1.8}
-                                    fill="#ffffff"
-                                    className="pointer-events-none"
+                        {/* Bar columns — grouped per day, one bar per visible habit */}
+                        {chartDays.map((day, dIdx) => {
+                          const colX = BAR_PAD_LEFT + dIdx * colW;
+                          return (
+                            <g key={`bars-${day.dateStr}`}>
+                              {visibleSeries.map((s, sIdx) => {
+                                const point = s.points.find((p) => p.dateStr === day.dateStr);
+                                if (!point) return null;
+                                const isFocused = focusedHabitId === s.habit.id;
+                                const isDimmed = focusedHabitId !== null && !isFocused;
+                                const barH = Math.max(1, (point.metricVal / Math.max(1, maxY)) * BAR_AREA_H);
+                                const bx = colX + sIdx * (barW + 1) + (colW - numHabits * (barW + 1)) / 2;
+                                const by = BAR_PAD_TOP + BAR_AREA_H - barH;
+                                const isHovered =
+                                  hoveredPoint?.habitId === s.habit.id &&
+                                  hoveredPoint?.dateStr === day.dateStr;
+                                return (
+                                  <rect
+                                    key={`bar-${s.habit.id}-${day.dateStr}`}
+                                    x={bx}
+                                    y={by}
+                                    width={barW}
+                                    height={barH}
+                                    rx="2"
+                                    fill={s.color}
+                                    opacity={isDimmed ? 0.2 : isHovered ? 1 : 0.75}
+                                    filter={isFocused ? `url(#glow-${s.habit.id})` : undefined}
+                                    className="cursor-pointer transition-all duration-150"
+                                    onMouseEnter={() =>
+                                      setHoveredPoint({
+                                        habitId: s.habit.id,
+                                        habitName: s.habit.name,
+                                        color: s.color,
+                                        dateStr: day.dateStr,
+                                        isDone: point.isDone,
+                                        valText: point.valText,
+                                        x: bx + barW / 2,
+                                        y: by,
+                                      })
+                                    }
+                                    onMouseLeave={() => setHoveredPoint(null)}
                                   />
-                                )}
-                              </g>
-                            );
-                          })}
-                        </g>
-                      );
-                    })}
-                  </svg>
+                                );
+                              })}
+                            </g>
+                          );
+                        })}
+
+                        {/* X-axis date labels (between bar area and dot area) */}
+                        {chartDays.map((d, dIdx) => {
+                          const xPos = BAR_PAD_LEFT + dIdx * colW + colW / 2;
+                          return (
+                            <g key={`xlabel-${d.dateStr}`}>
+                              <text
+                                x={xPos}
+                                y={BAR_PAD_TOP + BAR_AREA_H + 12}
+                                textAnchor="middle"
+                                fontSize="10"
+                                fill={d.isToday ? "#A78BFA" : "#64748B"}
+                                fontWeight={d.isToday ? "bold" : "normal"}
+                                fontFamily="sans-serif"
+                              >
+                                {d.dayName}
+                              </text>
+                              <text
+                                x={xPos}
+                                y={BAR_PAD_TOP + BAR_AREA_H + 23}
+                                textAnchor="middle"
+                                fontSize="9"
+                                fill={d.isToday ? "#A78BFA" : "#475569"}
+                                fontFamily="monospace"
+                              >
+                                {d.dayNum}
+                              </text>
+                            </g>
+                          );
+                        })}
+
+                        {/* Dot matrix separator line */}
+                        <line
+                          x1={BAR_PAD_LEFT}
+                          y1={DOT_AREA_Y - 4}
+                          x2={BAR_PAD_LEFT + BAR_CHART_W}
+                          y2={DOT_AREA_Y - 4}
+                          stroke="rgba(255,255,255,0.06)"
+                        />
+
+                        {/* Dot matrix: habit rows × day columns */}
+                        {visibleSeries.map((s, sIdx) => {
+                          const isFocused = focusedHabitId === s.habit.id;
+                          const isDimmed = focusedHabitId !== null && !isFocused;
+                          const rowY = DOT_AREA_Y + sIdx * rowH + rowH / 2;
+                          const truncName =
+                            s.habit.name.length > 12
+                              ? s.habit.name.slice(0, 12) + "…"
+                              : s.habit.name;
+                          return (
+                            <g key={`dotrow-${s.habit.id}`} opacity={isDimmed ? 0.2 : 1}>
+                              {/* Habit name label on the left */}
+                              <text
+                                x={BAR_PAD_LEFT - 6}
+                                y={rowY + 4}
+                                textAnchor="end"
+                                fontSize="9"
+                                fill={s.color}
+                                fontFamily="sans-serif"
+                              >
+                                {truncName}
+                              </text>
+
+                              {/* Dots for each day */}
+                              {chartDays.map((day, dIdx) => {
+                                const point = s.points.find((p) => p.dateStr === day.dateStr);
+                                const isDone = point?.isDone ?? false;
+                                const cx = BAR_PAD_LEFT + dIdx * colW + colW / 2;
+                                return (
+                                  <circle
+                                    key={`dot-${s.habit.id}-${day.dateStr}`}
+                                    cx={cx}
+                                    cy={rowY}
+                                    r={isDone ? 5 : 4}
+                                    fill={isDone ? s.color : "none"}
+                                    stroke={s.color}
+                                    strokeWidth={isDone ? 0 : 1.5}
+                                    opacity={isDone ? 0.9 : 0.35}
+                                    filter={isDone && isFocused ? `url(#glow-${s.habit.id})` : undefined}
+                                    className="cursor-pointer transition-all duration-150 hover:opacity-100"
+                                    onClick={() => toggleHabitDay(s.habit.id, day.dateStr)}
+                                    onMouseEnter={() => {
+                                      if (point)
+                                        setHoveredPoint({
+                                          habitId: s.habit.id,
+                                          habitName: s.habit.name,
+                                          color: s.color,
+                                          dateStr: day.dateStr,
+                                          isDone,
+                                          valText: point.valText,
+                                          x: cx,
+                                          y: rowY,
+                                        });
+                                    }}
+                                    onMouseLeave={() => setHoveredPoint(null)}
+                                  />
+                                );
+                              })}
+                            </g>
+                          );
+                        })}
+                      </svg>
+                    );
+                  })()}
 
                   {/* Floating Interactive Tooltip */}
                   {hoveredPoint && (
                     <div
                       style={{
-                        left: `${(hoveredPoint.x / svgWidth) * 100}%`,
-                        top: `${(hoveredPoint.y / svgHeight) * 100}%`,
+                        left: `${(hoveredPoint.x / 840) * 100}%`,
+                        top: `${(hoveredPoint.y / 320) * 100}%`,
                         transform: "translate(-50%, -125%)",
                       }}
                       className="pointer-events-none absolute z-30 rounded-xl border border-white/10 bg-card/95 px-3 py-2 text-xs shadow-2xl backdrop-blur-md whitespace-nowrap animate-in fade-in zoom-in-95 duration-100"

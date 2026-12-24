@@ -17,6 +17,7 @@ import {
   CheckIcon,
   TrashIcon,
   XIcon,
+  EditIcon,
 } from "@/components/Icons";
 
 type Task = {
@@ -48,6 +49,8 @@ const PRIO_STYLES = {
   urgent: { label: "Urgent", badge: "bg-bad/10 text-bad border-bad/20" },
 };
 
+const PRIO_RANK: Record<string, number> = { low: 0, medium: 1, high: 2, urgent: 3 };
+
 const iso = (d: Date) => d.toLocaleDateString("en-CA");
 
 export default function TodayDashboard() {
@@ -56,6 +59,8 @@ export default function TodayDashboard() {
 
   const [loading, setLoading] = useState(true);
   const [userName, setUserName] = useState("Mina");
+  const [editingName, setEditingName] = useState(false);
+  const [nameInput, setNameInput] = useState("");
   const [tasks, setTasks] = useState<Task[]>([]);
   const [timeBlocks, setTimeBlocks] = useState<TimeBlock[]>([]);
   const [habits, setHabits] = useState<Habit[]>([]);
@@ -153,12 +158,33 @@ export default function TodayDashboard() {
   const remainingCount = Math.max(0, todaysTasks.length - doneCount);
   const progressPercent = todaysTasks.length > 0 ? Math.round((doneCount / todaysTasks.length) * 100) : 0;
 
-  // Filtered Today tasks to display
   const displayedTasks = useMemo(() => {
-    if (taskFilter === "pending") return todaysTasks.filter((t) => t.status !== "completed");
-    if (taskFilter === "done") return todaysTasks.filter((t) => t.status === "completed");
-    return todaysTasks;
+    let list: Task[];
+    if (taskFilter === "pending") list = todaysTasks.filter((t) => t.status !== "completed");
+    else if (taskFilter === "done") list = todaysTasks.filter((t) => t.status === "completed");
+    else list = [...todaysTasks];
+    return list.sort((a, b) => PRIO_RANK[b.priority] - PRIO_RANK[a.priority]);
   }, [todaysTasks, taskFilter]);
+
+  // Save edited name to Supabase and cache
+  async function saveName() {
+    const trimmed = nameInput.trim();
+    setEditingName(false);
+    if (!trimmed || trimmed === userName) return;
+    const { error } = await sb.auth.updateUser({ data: { full_name: trimmed } });
+    if (error) {
+      setErr(error.message);
+      return;
+    }
+    setUserName(trimmed);
+    writeCache("today:" + today, {
+      tasks,
+      blocks: timeBlocks,
+      habits,
+      logs: habitCompletedIds,
+      userName: trimmed,
+    });
+  }
 
   // Quick Add Task for Today — fully optimistic
   async function handleQuickAddTask(e: React.FormEvent) {
@@ -308,9 +334,28 @@ export default function TodayDashboard() {
           </div>
           <h1 className="text-3xl font-bold tracking-tight text-white">
             {greeting},{" "}
-            <span className="bg-gradient-to-r from-accentLight via-purple-300 to-indigo-200 bg-clip-text text-transparent">
-              {userName}
-            </span>
+            {editingName ? (
+              <input
+                className="bg-transparent border-b border-accentLight/50 outline-none text-transparent bg-gradient-to-r from-accentLight via-purple-300 to-indigo-200 bg-clip-text text-3xl font-bold tracking-tight w-40"
+                value={nameInput}
+                autoFocus
+                onChange={(e) => setNameInput(e.target.value)}
+                onBlur={saveName}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") { e.currentTarget.blur(); }
+                  if (e.key === "Escape") { setEditingName(false); }
+                }}
+              />
+            ) : (
+              <span
+                className="group/name relative cursor-pointer bg-gradient-to-r from-accentLight via-purple-300 to-indigo-200 bg-clip-text text-transparent"
+                onClick={() => { setNameInput(userName); setEditingName(true); }}
+                title="Click to edit your name"
+              >
+                {userName}
+                <EditIcon className="inline-block ml-1.5 h-4 w-4 text-accentLight opacity-0 group-hover/name:opacity-60 transition align-middle" />
+              </span>
+            )}
           </h1>
           <p className="mt-1 text-sm text-mute">Your live daily cockpit for tasks, habits, and schedule.</p>
         </div>

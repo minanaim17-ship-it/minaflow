@@ -130,7 +130,7 @@ export default function Tasks() {
   const [fStatus, setFStatus] = useState("");
   const [fCat, setFCat] = useState("");
   const [fDate, setFDate] = useState("");
-  const [sort, setSort] = useState("due");
+  const [sort, setSort] = useState("created");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [newSub, setNewSub] = useState("");
   const [saving, setSaving] = useState(false);
@@ -249,9 +249,30 @@ export default function Tasks() {
     }
   }
 
+  // ── Toggle subtask done ───────────────────────────────────────────────────
+  async function toggleSubtask(task: Task, subIndex: number) {
+    const updatedSubs = task.subtasks.map((s, i) =>
+      i === subIndex ? { ...s, done: !s.done } : s
+    );
+    // Optimistic update
+    setTasks((prev) =>
+      prev?.map((t) => (t.id === task.id ? { ...t, subtasks: updatedSubs } : t)) ?? null
+    );
+    const { data: subRows } = await sb
+      .from("subtasks")
+      .select("id, done")
+      .eq("task_id", task.id)
+      .order("id");
+    if (subRows && subRows[subIndex]) {
+      await sb
+        .from("subtasks")
+        .update({ done: !task.subtasks[subIndex].done })
+        .eq("id", subRows[subIndex].id);
+    }
+  }
+
   // ── Edit modal ────────────────────────────────────────────────────────────
-  function edit(t: Task) {
-    setDraft({
+  function edit(t: Task) {    setDraft({
       id: t.id,
       title: t.title,
       description: t.description ?? "",
@@ -499,6 +520,33 @@ export default function Tasks() {
             </select>
           </div>
         </div>
+
+        {t.subtasks.length > 0 && (
+          <div className="mt-2 space-y-1 border-t border-white/5 pt-2">
+            {t.subtasks.map((sub, idx) => (
+              <div
+                key={idx}
+                className="flex items-center gap-2 group/sub"
+                onClick={(e) => { e.stopPropagation(); toggleSubtask(t, idx); }}
+              >
+                <button
+                  type="button"
+                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-all ${
+                    sub.done
+                      ? "border-accent bg-accent text-white"
+                      : "border-white/20 bg-surface hover:border-accent"
+                  }`}
+                  aria-label={`Toggle subtask: ${sub.title}`}
+                >
+                  {sub.done && <CheckIcon className="h-2.5 w-2.5" />}
+                </button>
+                <span className={`text-xs transition ${sub.done ? "line-through text-mute" : "text-slate-300"}`}>
+                  {sub.title}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     );
   };
