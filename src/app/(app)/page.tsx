@@ -108,7 +108,14 @@ export default function TodayDashboard() {
     setErr("");
     const [userRes, tasksRes, blocksRes, habitsRes, logsRes] = await Promise.all([
       sb.auth.getSession(),
-      sb.from("tasks").select("id,title,status,priority,due_date").lte("due_date", today).order("due_date"),
+      // Fetch tasks that are:
+      //   (a) due today or overdue  — due_date <= today
+      //   (b) have no due_date yet and are not completed  — null due_date, still active
+      // Using or() because .lte() on a nullable column excludes NULL rows in PostgreSQL.
+      sb.from("tasks")
+        .select("id,title,status,priority,due_date")
+        .or(`due_date.lte.${today},and(due_date.is.null,status.neq.completed)`)
+        .order("due_date", { ascending: true, nullsFirst: false }),
       sb.from("time_blocks").select("id,title,start_time,end_time,day").eq("day", today).order("start_time"),
       sb.from("habits").select("id,name,frequency").eq("archived", false).order("created_at"),
       sb.from("habit_logs").select("habit_id").eq("day", today),
@@ -168,13 +175,24 @@ export default function TodayDashboard() {
     loadDay();
   }, [loadDay, today]);
 
-  // Derived tasks lists
+  // todaysTasks: due today, overdue (already filtered server-side), OR no due_date + not completed
+  // The server query already excludes completed null-due_date tasks, so this is a client-side mirror.
   const todaysTasks = useMemo(
-    () => tasks.filter((t) => t.due_date === today || t.status !== "completed"),
+    () =>
+      tasks.filter(
+        (t) =>
+          t.due_date === today ||          // due exactly today
+          t.due_date === null ||            // no due date yet (always show if not completed)
+          (t.due_date !== null && t.due_date < today && t.status !== "completed") // overdue
+      ),
     [tasks, today]
   );
+  // overdueTasks: not completed, has a due_date, and that date is before today
   const overdueTasks = useMemo(
-    () => tasks.filter((t) => t.status !== "completed" && t.due_date && t.due_date < today),
+    () =>
+      tasks.filter(
+        (t) => t.status !== "completed" && t.due_date !== null && t.due_date < today
+      ),
     [tasks, today]
   );
   const doneCount = todaysTasks.filter((t) => t.status === "completed").length;
@@ -186,7 +204,11 @@ export default function TodayDashboard() {
     if (taskFilter === "pending") list = todaysTasks.filter((t) => t.status !== "completed");
     else if (taskFilter === "done") list = todaysTasks.filter((t) => t.status === "completed");
     else list = [...todaysTasks];
-    return list.sort((a, b) => PRIO_RANK[b.priority] - PRIO_RANK[a.priority]);
+    // Guard: use 0 as fallback so null/undefined priority never produces NaN in sort
+    return list.sort(
+      (a, b) =>
+        (PRIO_RANK[b.priority] ?? 0) - (PRIO_RANK[a.priority] ?? 0)
+    );
   }, [todaysTasks, taskFilter]);
 
   // Save edited name to Supabase and cache (inline edit)
