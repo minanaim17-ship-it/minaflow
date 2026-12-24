@@ -85,6 +85,24 @@ export default function TodayDashboard() {
   // Task Filter Tab for Today: "all" | "pending" | "done"
   const [taskFilter, setTaskFilter] = useState<"all" | "pending" | "done">("all");
 
+  // ── Username prompt: runs once on mount, uses getUser() for fresh metadata ──
+  // getSession() returns stale cached metadata from sign-in time and would miss
+  // username_updated_v2 for existing users. getUser() hits the Supabase Auth
+  // server and always returns the current metadata.
+  useEffect(() => {
+    (async () => {
+      const { data, error } = await sb.auth.getUser();
+      if (error || !data.user) return;
+      const meta = data.user.user_metadata ?? {};
+      // Strict check: flag must be boolean true — missing or any other value triggers modal
+      if (meta.username_updated_v2 === true) return;
+      const existing = (meta.full_name || meta.name || data.user.email?.split("@")[0] || "") as string;
+      setModalInput(existing.charAt(0).toUpperCase() + existing.slice(1));
+      setModalErr("");
+      setShowNameModal(true);
+    })();
+  }, [sb]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Load Today's Data
   const loadDay = useCallback(async () => {
     setErr("");
@@ -102,11 +120,6 @@ export default function TodayDashboard() {
       const raw = u.user_metadata?.full_name || u.user_metadata?.name || u.email?.split("@")[0] || "Mina";
       nextName = raw.charAt(0).toUpperCase() + raw.slice(1);
       setUserName(nextName);
-      // Show the one-time name prompt if the user hasn't confirmed their display name yet
-      if (!u.user_metadata?.username_updated_v2) {
-        setModalInput(nextName !== "Mina" ? nextName : "");
-        setShowNameModal(true);
-      }
     }
 
     const nextTasks = (tasksRes.data as Task[]) ?? [];
