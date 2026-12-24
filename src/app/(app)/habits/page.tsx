@@ -598,6 +598,8 @@ export default function HabitsPage() {
   const donutR = 48;
   const donutC = 2 * Math.PI * donutR;
   const donutDash = (overallPct / 100) * donutC;
+  const fillerRows =
+    activeHabits.length > 0 ? Math.max(0, 10 - activeHabits.length) : 0;
 
   return (
     <div className="space-y-4 pb-8 sm:space-y-5">
@@ -1148,37 +1150,53 @@ export default function HabitsPage() {
               <div className="py-8 text-center text-xs text-mute">
                 Loading habits...
               </div>
-            ) : topHabits.length === 0 ? (
+            ) : activeHabits.length === 0 ? (
               <div className="py-8 text-center text-xs text-mute">
                 No habits yet. Add one to see the ranking.
               </div>
             ) : (
-              topHabits.map((s, i) => (
-                <div
-                  key={s.habit.id}
-                  className="flex items-center gap-2.5 rounded-xl border border-white/5 bg-surface/40 px-2.5 py-2 transition hover:border-white/10"
-                >
-                  <span
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold ${
-                      i < 3
-                        ? "bg-accent text-white"
-                        : "border border-white/5 bg-surface text-mute"
-                    }`}
+              Array.from({ length: 10 }).map((_, i) => {
+                const s = topHabits[i];
+                if (!s) {
+                  return (
+                    <div
+                      key={`top-empty-${i}`}
+                      className="flex items-center gap-2.5 rounded-xl border border-white/5 bg-surface/15 px-2.5 py-2"
+                    >
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-white/5 bg-surface text-[11px] font-bold text-mute/60">
+                        {i + 1}
+                      </span>
+                      <span className="text-xs text-mute/40">—</span>
+                    </div>
+                  );
+                }
+                return (
+                  <div
+                    key={s.habit.id}
+                    className="flex items-center gap-2.5 rounded-xl border border-white/5 bg-surface/40 px-2.5 py-2 transition hover:border-white/10"
                   >
-                    {i + 1}
-                  </span>
-                  <span
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: s.color }}
-                  />
-                  <span className="flex-1 truncate text-xs font-medium text-slate-200">
-                    {s.habit.name}
-                  </span>
-                  <span className="text-xs font-bold text-accentLight">
-                    {s.pct}%
-                  </span>
-                </div>
-              ))
+                    <span
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold ${
+                        i < 3
+                          ? "bg-accent text-white"
+                          : "border border-white/5 bg-surface text-mute"
+                      }`}
+                    >
+                      {i + 1}
+                    </span>
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: s.color }}
+                    />
+                    <span className="flex-1 truncate text-xs font-medium text-slate-200">
+                      {s.habit.name}
+                    </span>
+                    <span className="text-xs font-bold text-accentLight">
+                      {s.pct}%
+                    </span>
+                  </div>
+                );
+              })
             )}
           </div>
         </div>
@@ -1314,7 +1332,7 @@ export default function HabitsPage() {
                       return (
                         <tr key={h.id} className="group">
                           <td
-                            className="sticky left-0 z-20 h-11 border-b border-r border-white/5 bg-card px-2 transition-colors group-hover:bg-[#151E30]"
+                            className="sticky left-0 z-20 h-9 border-b border-r border-white/5 bg-card px-2 transition-colors group-hover:bg-[#151E30]"
                             style={{ width: HABIT_COL_W, minWidth: HABIT_COL_W }}
                           >
                             <div className="flex items-center gap-1.5">
@@ -1344,7 +1362,7 @@ export default function HabitsPage() {
                             </div>
                           </td>
                           <td
-                            className="sticky z-20 h-11 border-b border-r border-white/5 bg-card px-1 text-center font-mono text-xs text-slate-300 transition-colors group-hover:bg-[#151E30]"
+                            className="sticky z-20 h-9 border-b border-r border-white/5 bg-card px-1 text-center font-mono text-xs text-slate-300 transition-colors group-hover:bg-[#151E30]"
                             style={{
                               left: HABIT_COL_W,
                               width: GOAL_COL_W,
@@ -1358,7 +1376,7 @@ export default function HabitsPage() {
                             return (
                               <td
                                 key={`${h.id}-${d.dateStr}`}
-                                className={`h-11 border-b border-white/5 px-0 text-center ${
+                                className={`h-9 border-b border-white/5 px-0 text-center ${
                                   d.index % 7 === 0 ? "border-l border-white/5" : ""
                                 } ${d.isToday ? "bg-accent/[0.04]" : ""}`}
                                 style={{ width: DAY_COL_W, minWidth: DAY_COL_W }}
@@ -1384,6 +1402,31 @@ export default function HabitsPage() {
                         </tr>
                       );
                     })}
+                    {Array.from({ length: fillerRows }).map((_, r) => (
+                      <tr key={`filler-${r}`}>
+                        <td
+                          className="sticky left-0 z-20 h-9 border-b border-r border-white/5 bg-card px-2"
+                          style={{ width: HABIT_COL_W, minWidth: HABIT_COL_W }}
+                        />
+                        <td
+                          className="sticky z-20 h-9 border-b border-r border-white/5 bg-card px-1"
+                          style={{
+                            left: HABIT_COL_W,
+                            width: GOAL_COL_W,
+                            minWidth: GOAL_COL_W,
+                          }}
+                        />
+                        {days.map((d) => (
+                          <td
+                            key={`filler-${r}-${d.dateStr}`}
+                            className={`h-9 border-b border-white/5 px-0 ${
+                              d.index % 7 === 0 ? "border-l border-white/5" : ""
+                            }`}
+                            style={{ width: DAY_COL_W, minWidth: DAY_COL_W }}
+                          />
+                        ))}
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
@@ -1403,13 +1446,13 @@ export default function HabitsPage() {
             </div>
           </div>
 
-          <div className="mt-3">
+          <div className="mt-3 overflow-x-auto overscroll-x-contain pb-1">
             {habits === null || activeHabits.length === 0 ? (
               <div className="flex h-[56px] items-center justify-center text-xs text-mute">
                 No habit data
               </div>
             ) : (
-              <>
+              <div className="min-w-[300px]">
                 <div className="grid h-[56px] grid-cols-[minmax(34px,0.7fr)_minmax(26px,0.55fr)_minmax(84px,1.6fr)_minmax(44px,0.9fr)_minmax(44px,0.9fr)] items-center gap-1 border-b border-white/10 px-1 pb-1 text-[8px] font-semibold uppercase leading-tight tracking-wider text-mute">
                   <span>Completed</span>
                   <span>Left</span>
@@ -1420,7 +1463,7 @@ export default function HabitsPage() {
                 {habitStats.map((s) => (
                   <div
                     key={s.habit.id}
-                    className="grid h-11 grid-cols-[minmax(34px,0.7fr)_minmax(26px,0.55fr)_minmax(84px,1.6fr)_minmax(44px,0.9fr)_minmax(44px,0.9fr)] items-center gap-1 border-b border-white/5 px-1 text-xs"
+                    className="grid h-9 grid-cols-[minmax(34px,0.7fr)_minmax(26px,0.55fr)_minmax(84px,1.6fr)_minmax(44px,0.9fr)_minmax(44px,0.9fr)] items-center gap-1 border-b border-white/5 px-1 text-xs"
                   >
                     <span className="font-semibold text-white">{s.completed}</span>
                     <span className="font-mono text-mute">{s.left}</span>
@@ -1448,7 +1491,22 @@ export default function HabitsPage() {
                     </span>
                   </div>
                 ))}
-              </>
+                {Array.from({ length: fillerRows }).map((_, r) => (
+                  <div
+                    key={`pfiller-${r}`}
+                    className="grid h-9 grid-cols-[minmax(34px,0.7fr)_minmax(26px,0.55fr)_minmax(84px,1.6fr)_minmax(44px,0.9fr)_minmax(44px,0.9fr)] items-center gap-1 border-b border-white/5 px-1"
+                  >
+                    {Array.from({ length: 5 }).map((_, c) => (
+                      <span
+                        key={c}
+                        className="font-mono text-[10px] text-mute/20"
+                      >
+                        —
+                      </span>
+                    ))}
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         </div>
