@@ -61,6 +61,11 @@ export default function TodayDashboard() {
   const [userName, setUserName] = useState("Mina");
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState("");
+  // One-time username prompt: shown until username_updated_v2 flag is set
+  const [showNameModal, setShowNameModal] = useState(false);
+  const [modalInput, setModalInput] = useState("");
+  const [modalSaving, setModalSaving] = useState(false);
+  const [modalErr, setModalErr] = useState("");
   const [tasks, setTasks] = useState<Task[]>([]);
   const [timeBlocks, setTimeBlocks] = useState<TimeBlock[]>([]);
   const [habits, setHabits] = useState<Habit[]>([]);
@@ -97,6 +102,11 @@ export default function TodayDashboard() {
       const raw = u.user_metadata?.full_name || u.user_metadata?.name || u.email?.split("@")[0] || "Mina";
       nextName = raw.charAt(0).toUpperCase() + raw.slice(1);
       setUserName(nextName);
+      // Show the one-time name prompt if the user hasn't confirmed their display name yet
+      if (!u.user_metadata?.username_updated_v2) {
+        setModalInput(nextName !== "Mina" ? nextName : "");
+        setShowNameModal(true);
+      }
     }
 
     const nextTasks = (tasksRes.data as Task[]) ?? [];
@@ -166,7 +176,7 @@ export default function TodayDashboard() {
     return list.sort((a, b) => PRIO_RANK[b.priority] - PRIO_RANK[a.priority]);
   }, [todaysTasks, taskFilter]);
 
-  // Save edited name to Supabase and cache
+  // Save edited name to Supabase and cache (inline edit)
   async function saveName() {
     const trimmed = nameInput.trim();
     setEditingName(false);
@@ -183,6 +193,30 @@ export default function TodayDashboard() {
       habits,
       logs: habitCompletedIds,
       userName: trimmed,
+    });
+  }
+
+  // Save name from one-time modal — also sets username_updated_v2 flag
+  async function saveNameModal(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = modalInput.trim();
+    if (!trimmed) { setModalErr("Please enter a display name."); return; }
+    setModalSaving(true);
+    setModalErr("");
+    const { error } = await sb.auth.updateUser({
+      data: { full_name: trimmed, username_updated_v2: true },
+    });
+    setModalSaving(false);
+    if (error) { setModalErr(error.message); return; }
+    const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+    setUserName(capitalized);
+    setShowNameModal(false);
+    writeCache("today:" + today, {
+      tasks,
+      blocks: timeBlocks,
+      habits,
+      logs: habitCompletedIds,
+      userName: capitalized,
     });
   }
 
@@ -325,6 +359,58 @@ export default function TodayDashboard() {
 
   return (
     <div className="space-y-6">
+      {/* ── One-time username prompt modal ─────────────────────────────────── */}
+      {showNameModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <form
+            onSubmit={saveNameModal}
+            className="w-full max-w-sm space-y-5 rounded-3xl border border-white/10 bg-card p-7 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Icon + heading */}
+            <div className="flex flex-col items-center gap-3 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-accent via-purple-500 to-indigo-400 shadow-glow">
+                <SparklesIcon className="h-7 w-7 text-white" />
+              </div>
+              <div>
+                <h2 className="text-xl font-bold text-white">What should we call you?</h2>
+                <p className="mt-1 text-xs text-mute">
+                  Set your display name. You can change it anytime from the dashboard.
+                </p>
+              </div>
+            </div>
+
+            {/* Input */}
+            <div>
+              <label className="block text-xs font-medium text-mute mb-1.5">Your display name</label>
+              <input
+                className="input text-base text-center tracking-wide"
+                placeholder="e.g. Mina, Alex, Sarah…"
+                value={modalInput}
+                onChange={(e) => { setModalInput(e.target.value); setModalErr(""); }}
+                autoFocus
+                maxLength={40}
+              />
+              {modalErr && (
+                <p className="mt-1.5 text-xs text-bad flex items-center gap-1">
+                  <AlertTriangleIcon className="h-3.5 w-3.5 shrink-0" />
+                  {modalErr}
+                </p>
+              )}
+            </div>
+
+            {/* Actions */}
+            <button
+              type="submit"
+              disabled={modalSaving || !modalInput.trim()}
+              className="btn w-full shadow-glow py-3 text-sm"
+            >
+              {modalSaving ? "Saving…" : "Save & Continue →"}
+            </button>
+          </form>
+        </div>
+      )}
+
       {/* Welcome Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -361,6 +447,14 @@ export default function TodayDashboard() {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => { setModalInput(userName); setModalErr(""); setShowNameModal(true); }}
+            className="btn-secondary py-2 text-xs"
+            title="Change display name"
+          >
+            <EditIcon className="h-3.5 w-3.5" />
+            <span>Edit Name</span>
+          </button>
           <Link href="/tasks" className="btn-secondary py-2 text-xs">
             <span>All Tasks</span>
             <ArrowRightIcon className="h-3.5 w-3.5" />
