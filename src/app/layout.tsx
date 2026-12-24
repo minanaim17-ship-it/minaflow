@@ -50,6 +50,15 @@ export default function Root({ children }: { children: React.ReactNode }) {
         {children}
         <Script id="sw-reg" strategy="afterInteractive">{`
           if ('serviceWorker' in navigator) {
+            var hadController = !!navigator.serviceWorker.controller;
+            var reloaded = false;
+            navigator.serviceWorker.addEventListener('controllerchange', function() {
+              // Reload once when a newer SW takes over an already-controlled page,
+              // so users do not stay on stale cached HTML/chunks.
+              if (!hadController || reloaded) return;
+              reloaded = true;
+              window.location.reload();
+            });
             window.addEventListener('load', function() {
               navigator.serviceWorker.register('/sw.js', {
                 scope: '/',

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { readCache, writeCache } from "@/lib/cache";
 import StudyToday from "@/components/StudyToday";
+import SubtaskList, { type Subtask } from "@/components/SubtaskList";
 import {
   CalendarIcon,
   CheckCircleIcon,
@@ -26,8 +27,18 @@ type Task = {
   status: "todo" | "in_progress" | "completed";
   priority: "low" | "medium" | "high" | "urgent";
   due_date: string | null;
-  subtasks: { id: string; title: string; done: boolean }[];
+  subtasks: Subtask[];
 };
+
+function normalizeSubtasks(raw: unknown): Subtask[] {
+  if (Array.isArray(raw)) {
+    return raw
+      .filter((s): s is Subtask => !!s && typeof s === "object" && typeof (s as Subtask).title === "string")
+      .map((s) => ({ ...s, done: Boolean(s.done) }));
+  }
+  if (raw && typeof raw === "object") return [raw as Subtask];
+  return [];
+}
 
 type TimeBlock = {
   id: string;
@@ -114,7 +125,7 @@ export default function TodayDashboard() {
       //   (b) have no due_date yet and are not completed  — null due_date, still active
       // Using or() because .lte() on a nullable column excludes NULL rows in PostgreSQL.
       sb.from("tasks")
-        .select("id,title,status,priority,due_date,subtasks(id,title,done)")
+        .select("*, subtasks(id,title,done)")
         .or(`due_date.lte.${today},and(due_date.is.null,status.neq.completed)`)
         .order("due_date", { ascending: true, nullsFirst: false }),
       sb.from("time_blocks").select("id,title,start_time,end_time,day").eq("day", today).order("start_time"),
@@ -130,22 +141,33 @@ export default function TodayDashboard() {
       setUserName(nextName);
     }
 
-    const nextTasks = (tasksRes.data as Task[]) ?? [];
+    const nextTasks = ((tasksRes.data as Task[]) ?? []).map((t) => ({
+      ...t,
+      subtasks: normalizeSubtasks(t.subtasks),
+    }));
     const nextBlocks = (blocksRes.data as TimeBlock[]) ?? [];
     const nextHabits = (habitsRes.data as Habit[]) ?? [];
     const nextLogs = logsRes.data ? logsRes.data.map((l: { habit_id: string }) => l.habit_id) : [];
 
-    if (tasksRes.error) setErr(tasksRes.error.message);
-    else setTasks(nextTasks);
+    if (tasksRes.error) {
+      console.error("[Dashboard] Failed to load tasks/subtasks:", tasksRes.error);
+      setErr(tasksRes.error.message);
+    } else {
+      setTasks(nextTasks);
+    }
 
-    if (blocksRes.error) setErr(blocksRes.error.message);
-    else setTimeBlocks(nextBlocks);
+    if (blocksRes.error) {
+      console.error("[Dashboard] Failed to load time blocks:", blocksRes.error);
+      setErr(blocksRes.error.message);
+    } else {
+      setTimeBlocks(nextBlocks);
+    }
 
     if (habitsRes.data) setHabits(nextHabits);
     if (logsRes.data) setHabitCompletedIds(nextLogs);
 
     if (!tasksRes.error && !blocksRes.error) {
-      writeCache("today:" + today, {
+      writeCache("today:v2:" + today, {
         tasks: nextTasks,
         blocks: nextBlocks,
         habits: nextHabits,
@@ -164,9 +186,11 @@ export default function TodayDashboard() {
       habits: Habit[];
       logs: string[];
       userName?: string;
-    }>("today:" + today);
+    }>("today:v2:" + today);
     if (cached) {
-      setTasks(cached.tasks);
+      setTasks(
+        (cached.tasks ?? []).map((t) => ({ ...t, subtasks: normalizeSubtasks(t.subtasks) }))
+      );
       setTimeBlocks(cached.blocks);
       setHabits(cached.habits);
       setHabitCompletedIds(cached.logs);
@@ -223,7 +247,7 @@ export default function TodayDashboard() {
       return;
     }
     setUserName(trimmed);
-    writeCache("today:" + today, {
+    writeCache("today:v2:" + today, {
       tasks,
       blocks: timeBlocks,
       habits,
@@ -247,7 +271,7 @@ export default function TodayDashboard() {
     const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
     setUserName(capitalized);
     setShowNameModal(false);
-    writeCache("today:" + today, {
+    writeCache("today:v2:" + today, {
       tasks,
       blocks: timeBlocks,
       habits,
@@ -274,16 +298,22 @@ export default function TodayDashboard() {
     const { data, error } = await sb
       .from("tasks")
       .insert({ title: optimistic.title, due_date: today, priority: quickTaskPrio, status: "todo" })
-      .select("id,title,status,priority,due_date,subtasks(id,title,done)")
+      .select("*, subtasks(id,title,done)")
       .single();
     if (error) {
+      console.error("[Dashboard] Failed to create task:", error);
       setErr(error.message);
       setTasks((prev) => prev.filter((t) => t.id !== tempId));
       setQuickTaskTitle(optimistic.title);
       return;
     }
     if (data) {
-      setTasks((prev) => prev.map((t) => (t.id === tempId ? (data as Task) : t)));
+      const created = data as Task;
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.id === tempId ? { ...created, subtasks: normalizeSubtasks(created.subtasks) } : t
+        )
+      );
     }
   }
 
@@ -331,6 +361,7 @@ export default function TodayDashboard() {
       .update({ done: !prevDone })
       .eq("id", subId);
     if (error) {
+      console.error("[Dashboard] Failed to update subtask:", error);
       setErr(`Failed to update subtask: ${error.message}`);
       setTasks((prev) =>
         prev.map((t) =>
@@ -671,33 +702,45 @@ export default function TodayDashboard() {
           </div>
 
           <div className="divide-y divide-white/5">
-            {overdueTasks.map((t) => (
-              <div key={t.id} className="flex items-center justify-between py-2.5 text-sm gap-2">
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={() => toggleTask(t)}
-                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-white/20 bg-surface hover:border-accent"
-                    title="Mark done"
-                  >
-                    {t.status === "completed" && <CheckIcon className="h-3.5 w-3.5" />}
-                  </button>
-                  <span className="font-medium text-slate-200">{t.title}</span>
-                </div>
+            {overdueTasks.map((t) => {
+              const subtasks = normalizeSubtasks(t.subtasks);
+              return (
+                <div key={t.id} className="py-2.5 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-3">
+                      <button
+                        onClick={() => toggleTask(t)}
+                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-white/20 bg-surface hover:border-accent"
+                        title="Mark done"
+                      >
+                        {t.status === "completed" && <CheckIcon className="h-3.5 w-3.5" />}
+                      </button>
+                      <span className="font-medium text-slate-200">{t.title}</span>
+                    </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="rounded-md bg-bad/15 px-2 py-0.5 text-xs font-medium text-bad">
-                    Due {t.due_date}
-                  </span>
-                  <button
-                    onClick={() => moveTaskToToday(t)}
-                    className="rounded-lg border border-accent/30 bg-accent/15 px-2 py-1 text-[11px] font-medium text-accentLight hover:bg-accent/25 transition"
-                    title="Reschedule task to today"
-                  >
-                    Move to Today
-                  </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="rounded-md bg-bad/15 px-2 py-0.5 text-xs font-medium text-bad">
+                        Due {t.due_date}
+                      </span>
+                      <button
+                        onClick={() => moveTaskToToday(t)}
+                        className="rounded-lg border border-accent/30 bg-accent/15 px-2 py-1 text-[11px] font-medium text-accentLight hover:bg-accent/25 transition"
+                        title="Reschedule task to today"
+                      >
+                        Move to Today
+                      </button>
+                    </div>
+                  </div>
+                  <SubtaskList
+                    subtasks={subtasks}
+                    onToggle={(sub) => {
+                      if (sub.id) toggleSubtask(t.id, sub.id);
+                    }}
+                    className="ml-8"
+                  />
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
@@ -760,7 +803,7 @@ export default function TodayDashboard() {
             {displayedTasks.map((t) => {
               const isDone = t.status === "completed";
               const prio = PRIO_STYLES[t.priority];
-              const subtasks = t.subtasks ?? [];
+              const subtasks = normalizeSubtasks(t.subtasks);
               const subDone = subtasks.filter((s) => s.done).length;
               return (
                 <div key={t.id} className="py-3 hover:bg-surface/30 px-2 rounded-xl transition">
@@ -806,35 +849,13 @@ export default function TodayDashboard() {
                     </div>
                   </div>
 
-                  {subtasks.length > 0 && (
-                    <div className="mt-2 ml-8 space-y-1 border-t border-white/5 pt-2">
-                      {subtasks.map((sub) => (
-                        <div key={sub.id} className="flex items-center gap-2 group/sub">
-                          <button
-                            type="button"
-                            role="checkbox"
-                            aria-checked={sub.done}
-                            aria-label={`Toggle subtask: ${sub.title}`}
-                            onClick={() => toggleSubtask(t.id, sub.id)}
-                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-all ${
-                              sub.done
-                                ? "border-accent bg-accent text-white"
-                                : "border-white/20 bg-surface hover:border-accent"
-                            }`}
-                          >
-                            {sub.done && <CheckIcon className="h-2.5 w-2.5" />}
-                          </button>
-                          <span
-                            className={`text-xs transition ${
-                              sub.done ? "line-through text-mute" : "text-slate-300"
-                            }`}
-                          >
-                            {sub.title}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  <SubtaskList
+                    subtasks={subtasks}
+                    onToggle={(sub) => {
+                      if (sub.id) toggleSubtask(t.id, sub.id);
+                    }}
+                    className="ml-8"
+                  />
                 </div>
               );
             })}

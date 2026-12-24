@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { readCache, writeCache } from "@/lib/cache";
+import SubtaskList, { type Subtask } from "@/components/SubtaskList";
 import {
   PlusIcon,
   SearchIcon,
@@ -21,7 +22,7 @@ import {
 
 type Status = "todo" | "in_progress" | "completed";
 type Prio = "low" | "medium" | "high" | "urgent";
-type Sub = { title: string; done: boolean };
+type Sub = Subtask;
 type Task = {
   id: string;
   title: string;
@@ -251,6 +252,8 @@ export default function Tasks() {
 
   // ── Toggle subtask done ───────────────────────────────────────────────────
   async function toggleSubtask(task: Task, subIndex: number) {
+    const target = task.subtasks[subIndex];
+    if (!target) return;
     const updatedSubs = task.subtasks.map((s, i) =>
       i === subIndex ? { ...s, done: !s.done } : s
     );
@@ -258,16 +261,30 @@ export default function Tasks() {
     setTasks((prev) =>
       prev?.map((t) => (t.id === task.id ? { ...t, subtasks: updatedSubs } : t)) ?? null
     );
-    const { data: subRows } = await sb
+    const { data: subRows, error: rowsErr } = await sb
       .from("subtasks")
       .select("id, done")
       .eq("task_id", task.id)
       .order("id");
-    if (subRows && subRows[subIndex]) {
-      await sb
-        .from("subtasks")
-        .update({ done: !task.subtasks[subIndex].done })
-        .eq("id", subRows[subIndex].id);
+    const subRow = subRows?.[subIndex];
+    if (rowsErr || !subRow) {
+      console.error("[Tasks] Failed to resolve subtask:", rowsErr ?? "subtask not found");
+      setErr(`Failed to update subtask: ${rowsErr?.message ?? "subtask not found"}`);
+      setTasks((prev) =>
+        prev?.map((t) => (t.id === task.id ? { ...t, subtasks: task.subtasks } : t)) ?? null
+      );
+      return;
+    }
+    const { error } = await sb
+      .from("subtasks")
+      .update({ done: !target.done })
+      .eq("id", subRow.id);
+    if (error) {
+      console.error("[Tasks] Failed to update subtask:", error);
+      setErr(`Failed to update subtask: ${error.message}`);
+      setTasks((prev) =>
+        prev?.map((t) => (t.id === task.id ? { ...t, subtasks: task.subtasks } : t)) ?? null
+      );
     }
   }
 
@@ -521,32 +538,10 @@ export default function Tasks() {
           </div>
         </div>
 
-        {t.subtasks.length > 0 && (
-          <div className="mt-2 space-y-1 border-t border-white/5 pt-2">
-            {t.subtasks.map((sub, idx) => (
-              <div
-                key={idx}
-                className="flex items-center gap-2 group/sub"
-                onClick={(e) => { e.stopPropagation(); toggleSubtask(t, idx); }}
-              >
-                <button
-                  type="button"
-                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-all ${
-                    sub.done
-                      ? "border-accent bg-accent text-white"
-                      : "border-white/20 bg-surface hover:border-accent"
-                  }`}
-                  aria-label={`Toggle subtask: ${sub.title}`}
-                >
-                  {sub.done && <CheckIcon className="h-2.5 w-2.5" />}
-                </button>
-                <span className={`text-xs transition ${sub.done ? "line-through text-mute" : "text-slate-300"}`}>
-                  {sub.title}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
+        <SubtaskList
+          subtasks={t.subtasks}
+          onToggle={(_, idx) => toggleSubtask(t, idx)}
+        />
       </div>
     );
   };
