@@ -26,6 +26,7 @@ type Task = {
   status: "todo" | "in_progress" | "completed";
   priority: "low" | "medium" | "high" | "urgent";
   due_date: string | null;
+  subtasks: { id: string; title: string; done: boolean }[];
 };
 
 type TimeBlock = {
@@ -113,7 +114,7 @@ export default function TodayDashboard() {
       //   (b) have no due_date yet and are not completed  — null due_date, still active
       // Using or() because .lte() on a nullable column excludes NULL rows in PostgreSQL.
       sb.from("tasks")
-        .select("id,title,status,priority,due_date")
+        .select("id,title,status,priority,due_date,subtasks(id,title,done)")
         .or(`due_date.lte.${today},and(due_date.is.null,status.neq.completed)`)
         .order("due_date", { ascending: true, nullsFirst: false }),
       sb.from("time_blocks").select("id,title,start_time,end_time,day").eq("day", today).order("start_time"),
@@ -266,13 +267,14 @@ export default function TodayDashboard() {
       due_date: today,
       priority: quickTaskPrio,
       status: "todo",
+      subtasks: [],
     };
     setTasks((prev) => [optimistic, ...prev]);
     setQuickTaskTitle("");
     const { data, error } = await sb
       .from("tasks")
       .insert({ title: optimistic.title, due_date: today, priority: quickTaskPrio, status: "todo" })
-      .select("id,title,status,priority,due_date")
+      .select("id,title,status,priority,due_date,subtasks(id,title,done)")
       .single();
     if (error) {
       setErr(error.message);
@@ -301,6 +303,47 @@ export default function TodayDashboard() {
     if (error) {
       setErr(error.message);
       loadDay();
+    }
+  }
+
+  // Toggle Subtask — optimistic with rollback on failure
+  async function toggleSubtask(taskId: string, subId: string) {
+    const task = tasks.find((t) => t.id === taskId);
+    const sub = task?.subtasks?.find((s) => s.id === subId);
+    if (!sub) return;
+    const prevDone = sub.done;
+
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id !== taskId
+          ? t
+          : {
+              ...t,
+              subtasks: (t.subtasks ?? []).map((s) =>
+                s.id === subId ? { ...s, done: !prevDone } : s
+              ),
+            }
+      )
+    );
+
+    const { error } = await sb
+      .from("subtasks")
+      .update({ done: !prevDone })
+      .eq("id", subId);
+    if (error) {
+      setErr(`Failed to update subtask: ${error.message}`);
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.id !== taskId
+            ? t
+            : {
+                ...t,
+                subtasks: (t.subtasks ?? []).map((s) =>
+                  s.id === subId ? { ...s, done: prevDone } : s
+                ),
+              }
+        )
+      );
     }
   }
 
@@ -717,42 +760,81 @@ export default function TodayDashboard() {
             {displayedTasks.map((t) => {
               const isDone = t.status === "completed";
               const prio = PRIO_STYLES[t.priority];
+              const subtasks = t.subtasks ?? [];
+              const subDone = subtasks.filter((s) => s.done).length;
               return (
-                <div
-                  key={t.id}
-                  className="group flex items-center justify-between py-3 hover:bg-surface/30 px-2 rounded-xl transition gap-3"
-                >
-                  <div className="flex items-center gap-3 flex-1 min-w-0">
-                    <button
-                      onClick={() => toggleTask(t)}
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-lg border transition-all ${
-                        isDone
-                          ? "border-accent bg-accent text-white shadow-glow"
-                          : "border-white/20 bg-surface hover:border-accent"
-                      }`}
-                      aria-label="Toggle completion"
-                    >
-                      {isDone && <CheckIcon className="h-3.5 w-3.5" />}
-                    </button>
-                    <span
-                      className={`text-sm font-medium truncate transition ${
-                        isDone ? "text-mute line-through" : "text-slate-100"
-                      }`}
-                    >
-                      {t.title}
-                    </span>
+                <div key={t.id} className="py-3 hover:bg-surface/30 px-2 rounded-xl transition">
+                  <div className="group flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                      <button
+                        onClick={() => toggleTask(t)}
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-lg border transition-all ${
+                          isDone
+                            ? "border-accent bg-accent text-white shadow-glow"
+                            : "border-white/20 bg-surface hover:border-accent"
+                        }`}
+                        aria-label="Toggle completion"
+                      >
+                        {isDone && <CheckIcon className="h-3.5 w-3.5" />}
+                      </button>
+                      <span
+                        className={`text-sm font-medium truncate transition ${
+                          isDone ? "text-mute line-through" : "text-slate-100"
+                        }`}
+                      >
+                        {t.title}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {subtasks.length > 0 && (
+                        <span
+                          className="badge bg-surface text-mute border-white/5"
+                          title="Completed subtasks"
+                        >
+                          <span>{subDone}/{subtasks.length}</span>
+                        </span>
+                      )}
+                      <span className={`badge ${prio.badge}`}>{prio.label}</span>
+                      <button
+                        onClick={() => deleteTask(t.id)}
+                        className="opacity-0 group-hover:opacity-100 text-mute hover:text-bad p-1 rounded transition"
+                        title="Delete task"
+                      >
+                        <TrashIcon className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className={`badge ${prio.badge}`}>{prio.label}</span>
-                    <button
-                      onClick={() => deleteTask(t.id)}
-                      className="opacity-0 group-hover:opacity-100 text-mute hover:text-bad p-1 rounded transition"
-                      title="Delete task"
-                    >
-                      <TrashIcon className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  {subtasks.length > 0 && (
+                    <div className="mt-2 ml-8 space-y-1 border-t border-white/5 pt-2">
+                      {subtasks.map((sub) => (
+                        <div key={sub.id} className="flex items-center gap-2 group/sub">
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={sub.done}
+                            aria-label={`Toggle subtask: ${sub.title}`}
+                            onClick={() => toggleSubtask(t.id, sub.id)}
+                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-all ${
+                              sub.done
+                                ? "border-accent bg-accent text-white"
+                                : "border-white/20 bg-surface hover:border-accent"
+                            }`}
+                          >
+                            {sub.done && <CheckIcon className="h-2.5 w-2.5" />}
+                          </button>
+                          <span
+                            className={`text-xs transition ${
+                              sub.done ? "line-through text-mute" : "text-slate-300"
+                            }`}
+                          >
+                            {sub.title}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               );
             })}
