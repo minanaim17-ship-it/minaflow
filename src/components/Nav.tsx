@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SunIcon, CheckCircleIcon, FlameIcon, SparklesIcon, LogOutIcon, ClockIcon, BarChartIcon } from "@/components/Icons";
+import { SunIcon, CheckCircleIcon, FlameIcon, SparklesIcon, LogOutIcon, ClockIcon, BarChartIcon, EditIcon } from "@/components/Icons";
+import Avatar from "@/components/Avatar";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useEffect, useState } from "react";
 import { loadState, subscribe } from "@/lib/study";
+import { openProfileModal, useGamification } from "@/lib/gamification";
 
 const items = [
   { href: "/",       label: "Today",    icon: SunIcon },
@@ -18,6 +20,7 @@ const items = [
 export default function Nav() {
   const pathname = usePathname();
   const [timerRunning, setTimerRunning] = useState(false);
+  const profile = useGamification();
 
   // Show a pulse indicator on the Pomodoro nav item when timer is active
   useEffect(() => {
@@ -96,8 +99,30 @@ export default function Nav() {
           </nav>
         </div>
 
-        {/* Sign Out */}
-        <div className="border-t border-white/5 pt-4">
+        {/* Profile + Sign Out */}
+        <div className="space-y-2.5 border-t border-white/5 pt-4">
+          <button
+            type="button"
+            onClick={openProfileModal}
+            className="group flex w-full items-center gap-3 rounded-xl border border-white/10 bg-card/80 p-2.5 text-left transition hover:border-accent/30 hover:bg-cardHover"
+            aria-label="Edit profile"
+          >
+            <Avatar src={profile.avatarUrl} name={profile.name} size={36} />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-semibold text-white">{profile.name}</div>
+              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-mute">
+                <span className="font-medium text-accentLight">
+                  {profile.currencyEmoji} {profile.points}
+                </span>
+                <span className="text-white/20">•</span>
+                <span className="inline-flex items-center gap-0.5">
+                  <FlameIcon className={`h-3 w-3 ${profile.streak > 0 ? "text-warn" : "text-mute"}`} />
+                  {profile.streak}d
+                </span>
+              </div>
+            </div>
+            <EditIcon className="h-3.5 w-3.5 text-mute transition group-hover:text-accentLight" />
+          </button>
           <button
             onClick={handleSignOut}
             className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-mute transition hover:bg-bad/10 hover:text-bad"

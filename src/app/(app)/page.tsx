@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { readCache, writeCache } from "@/lib/cache";
+import { awardPoints, openProfileModal, syncDisplayName, useGamification } from "@/lib/gamification";
+import Avatar from "@/components/Avatar";
 import StudyToday from "@/components/StudyToday";
 import SubtaskList, { type Subtask } from "@/components/SubtaskList";
 import {
@@ -68,6 +70,7 @@ const iso = (d: Date) => d.toLocaleDateString("en-CA");
 export default function TodayDashboard() {
   const sb = useMemo(() => supabaseBrowser(), []);
   const today = useMemo(() => iso(new Date()), []);
+  const profile = useGamification();
 
   const [loading, setLoading] = useState(true);
   const [userName, setUserName] = useState("Mina");
@@ -236,6 +239,12 @@ export default function TodayDashboard() {
     );
   }, [todaysTasks, taskFilter]);
 
+  // Keep the greeting in sync when the name is changed from the profile modal
+  useEffect(() => {
+    if (!profile.loaded || editingName) return;
+    if (profile.name && profile.name !== userName) setUserName(profile.name);
+  }, [profile.loaded, profile.name, editingName, userName]);
+
   // Save edited name to Supabase and cache (inline edit)
   async function saveName() {
     const trimmed = nameInput.trim();
@@ -247,6 +256,7 @@ export default function TodayDashboard() {
       return;
     }
     setUserName(trimmed);
+    syncDisplayName(trimmed);
     writeCache("today:v2:" + today, {
       tasks,
       blocks: timeBlocks,
@@ -270,6 +280,7 @@ export default function TodayDashboard() {
     if (error) { setModalErr(error.message); return; }
     const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
     setUserName(capitalized);
+    syncDisplayName(capitalized);
     setShowNameModal(false);
     writeCache("today:v2:" + today, {
       tasks,
@@ -331,9 +342,15 @@ export default function TodayDashboard() {
       })
       .eq("id", t.id);
     if (error) {
+      console.error("[Dashboard] Failed to update task:", error);
       setErr(error.message);
       loadDay();
+      return;
     }
+    awardPoints(
+      nextStatus === "completed" ? 1 : -1,
+      nextStatus === "completed" ? "Task completed" : "Task undone"
+    );
   }
 
   // Toggle Subtask — optimistic with rollback on failure
@@ -375,7 +392,12 @@ export default function TodayDashboard() {
               }
         )
       );
+      return;
     }
+    awardPoints(
+      !prevDone ? 1 : -1,
+      !prevDone ? "Subtask completed" : "Subtask undone"
+    );
   }
 
   // Delete Task — optimistic with rollback
@@ -402,10 +424,29 @@ export default function TodayDashboard() {
     const isDone = habitCompletedIds.includes(habitId);
     if (isDone) {
       setHabitCompletedIds((prev) => prev.filter((id) => id !== habitId));
-      await sb.from("habit_logs").delete().match({ habit_id: habitId, day: today });
+      const { error } = await sb
+        .from("habit_logs")
+        .delete()
+        .match({ habit_id: habitId, day: today });
+      if (error) {
+        console.error("[Dashboard] Failed to undo habit:", error);
+        setErr(`Failed to undo habit: ${error.message}`);
+        setHabitCompletedIds((prev) => (prev.includes(habitId) ? prev : [...prev, habitId]));
+        return;
+      }
+      awardPoints(-2, "Habit undone");
     } else {
       setHabitCompletedIds((prev) => [...prev, habitId]);
-      await sb.from("habit_logs").insert({ habit_id: habitId, day: today });
+      const { error } = await sb
+        .from("habit_logs")
+        .insert({ habit_id: habitId, day: today });
+      if (error) {
+        console.error("[Dashboard] Failed to complete habit:", error);
+        setErr(`Failed to complete habit: ${error.message}`);
+        setHabitCompletedIds((prev) => prev.filter((id) => id !== habitId));
+        return;
+      }
+      awardPoints(2, "Habit completed");
     }
   }
 
@@ -522,37 +563,48 @@ export default function TodayDashboard() {
 
       {/* Welcome Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-surface px-3 py-1 text-xs text-mute mb-2">
-            <CalendarIcon className="h-3.5 w-3.5 text-accentLight" />
-            <span>{formattedDate}</span>
+        <div className="flex items-start gap-3.5 sm:gap-4">
+          <button
+            type="button"
+            onClick={openProfileModal}
+            className="mt-0.5 shrink-0 rounded-full transition hover:scale-105 active:scale-95"
+            title="Edit profile photo"
+            aria-label="Edit profile photo"
+          >
+            <Avatar src={profile.avatarUrl} name={profile.name || userName} size={54} />
+          </button>
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-surface px-3 py-1 text-xs text-mute mb-2">
+              <CalendarIcon className="h-3.5 w-3.5 text-accentLight" />
+              <span>{formattedDate}</span>
+            </div>
+            <h1 className="text-3xl font-bold tracking-tight text-white">
+              {greeting},{" "}
+              {editingName ? (
+                <input
+                  className="bg-transparent border-b border-accentLight/50 outline-none text-transparent bg-gradient-to-r from-accentLight via-purple-300 to-indigo-200 bg-clip-text text-3xl font-bold tracking-tight w-40"
+                  value={nameInput}
+                  autoFocus
+                  onChange={(e) => setNameInput(e.target.value)}
+                  onBlur={saveName}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") { e.currentTarget.blur(); }
+                    if (e.key === "Escape") { setEditingName(false); }
+                  }}
+                />
+              ) : (
+                <span
+                  className="group/name relative cursor-pointer bg-gradient-to-r from-accentLight via-purple-300 to-indigo-200 bg-clip-text text-transparent"
+                  onClick={() => { setNameInput(userName); setEditingName(true); }}
+                  title="Click to edit your name"
+                >
+                  {userName}
+                  <EditIcon className="inline-block ml-1.5 h-4 w-4 text-accentLight opacity-0 group-hover/name:opacity-60 transition align-middle" />
+                </span>
+              )}
+            </h1>
+            <p className="mt-1 text-sm text-mute">Your live daily cockpit for tasks, habits, and schedule.</p>
           </div>
-          <h1 className="text-3xl font-bold tracking-tight text-white">
-            {greeting},{" "}
-            {editingName ? (
-              <input
-                className="bg-transparent border-b border-accentLight/50 outline-none text-transparent bg-gradient-to-r from-accentLight via-purple-300 to-indigo-200 bg-clip-text text-3xl font-bold tracking-tight w-40"
-                value={nameInput}
-                autoFocus
-                onChange={(e) => setNameInput(e.target.value)}
-                onBlur={saveName}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") { e.currentTarget.blur(); }
-                  if (e.key === "Escape") { setEditingName(false); }
-                }}
-              />
-            ) : (
-              <span
-                className="group/name relative cursor-pointer bg-gradient-to-r from-accentLight via-purple-300 to-indigo-200 bg-clip-text text-transparent"
-                onClick={() => { setNameInput(userName); setEditingName(true); }}
-                title="Click to edit your name"
-              >
-                {userName}
-                <EditIcon className="inline-block ml-1.5 h-4 w-4 text-accentLight opacity-0 group-hover/name:opacity-60 transition align-middle" />
-              </span>
-            )}
-          </h1>
-          <p className="mt-1 text-sm text-mute">Your live daily cockpit for tasks, habits, and schedule.</p>
         </div>
 
         <div className="flex items-center gap-2">

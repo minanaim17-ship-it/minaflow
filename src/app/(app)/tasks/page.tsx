@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { readCache, writeCache } from "@/lib/cache";
+import { awardPoints } from "@/lib/gamification";
 import SubtaskList, { type Subtask } from "@/components/SubtaskList";
 import {
   PlusIcon,
@@ -212,6 +213,11 @@ export default function Tasks() {
       );
       return;
     }
+    if (done && t.status !== "completed") {
+      awardPoints(1, "Task completed");
+    } else if (!done && t.status === "completed") {
+      awardPoints(-1, "Task undone");
+    }
     // Create next recurrence if needed
     if (done && t.recurrence && t.due_date) {
       const { data } = await sb
@@ -285,7 +291,12 @@ export default function Tasks() {
       setTasks((prev) =>
         prev?.map((t) => (t.id === task.id ? { ...t, subtasks: task.subtasks } : t)) ?? null
       );
+      return;
     }
+    awardPoints(
+      !target.done ? 1 : -1,
+      !target.done ? "Subtask completed" : "Subtask undone"
+    );
   }
 
   // ── Edit modal ────────────────────────────────────────────────────────────
@@ -335,6 +346,7 @@ export default function Tasks() {
 
     let id = draft.id;
     let error;
+    const prevStatus = draft.id ? tasks?.find((t) => t.id === draft.id)?.status ?? null : null;
 
     // Optimistic update for edits
     if (id) {
@@ -390,6 +402,11 @@ export default function Tasks() {
 
     setSaving(false);
     if (error) { setErr(error.message); return; }
+    if (prevStatus === "completed" && row.status !== "completed") {
+      awardPoints(-1, "Task undone");
+    } else if (prevStatus !== "completed" && row.status === "completed") {
+      awardPoints(1, "Task completed");
+    }
     setErr("");
     setDraft(null);
   }

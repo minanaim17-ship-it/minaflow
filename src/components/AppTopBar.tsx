@@ -1,0 +1,108 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Avatar from "@/components/Avatar";
+import { EditIcon, FlameIcon } from "@/components/Icons";
+import {
+  getToasts,
+  openProfileModal,
+  subscribeToasts,
+  useGamification,
+  type PointsToast,
+} from "@/lib/gamification";
+
+export default function AppTopBar() {
+  const state = useGamification();
+  const [toasts, setToasts] = useState<PointsToast[]>(getToasts);
+
+  useEffect(() => {
+    const unsub = subscribeToasts(() => setToasts(getToasts()));
+    setToasts(getToasts());
+    return unsub;
+  }, []);
+
+  const hasStreak = state.streak > 0;
+
+  return (
+    <>
+      <header className="sticky top-0 z-20 border-b border-white/5 bg-bg/80 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-4 py-2.5 md:px-8">
+          {/* Profile */}
+          <button
+            type="button"
+            onClick={openProfileModal}
+            className="group flex min-w-0 items-center gap-2.5 rounded-xl px-1.5 py-1 text-left transition hover:bg-white/5"
+            aria-label="Edit profile"
+          >
+            <Avatar src={state.avatarUrl} name={state.name} size={34} />
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-semibold text-white max-w-[110px] sm:max-w-[180px]">
+                {state.name}
+              </span>
+              <span className="hidden text-[11px] text-mute sm:block">Tap to edit profile</span>
+            </span>
+            <EditIcon className="h-3.5 w-3.5 shrink-0 text-mute transition group-hover:text-accentLight" />
+          </button>
+
+          {/* Gamification chips */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={openProfileModal}
+              title="Your points"
+              className="flex items-center gap-1 rounded-full border border-accent/30 bg-accent/15 px-2.5 py-1.5 text-xs font-semibold text-accentLight transition hover:bg-accent/25 sm:px-3 sm:text-sm"
+            >
+              <span className="text-sm leading-none sm:text-base">{state.currencyEmoji}</span>
+              <span className="tabular-nums">{state.points}</span>
+            </button>
+            <div
+              title={hasStreak ? `${state.streak} day streak` : "Start a streak today"}
+              className={`flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-semibold sm:px-3 sm:text-sm ${
+                hasStreak
+                  ? "border-warn/30 bg-warn/10 text-warn"
+                  : "border-white/10 bg-surface text-mute"
+              }`}
+            >
+              <FlameIcon
+                className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${hasStreak ? "text-warn" : "text-mute"}`}
+              />
+              <span className="tabular-nums">{state.streak}</span>
+              <span className="hidden sm:inline text-[11px] font-medium opacity-80">
+                day{state.streak === 1 ? "" : "s"}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={openProfileModal}
+              className="rounded-full border border-white/10 bg-surface p-2 text-mute transition hover:border-white/20 hover:text-white"
+              aria-label="Profile settings"
+            >
+              <EditIcon className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Points toasts */}
+      <div className="pointer-events-none fixed right-3 top-[calc(env(safe-area-inset-top)+4.25rem)] z-50 flex flex-col items-end gap-2 sm:right-6">
+        {toasts.map((toast) => (
+          <div
+            key={toast.id}
+            className={`mf-toast flex items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-semibold shadow-glow backdrop-blur-md ${
+              toast.amount >= 0
+                ? "border-accent/40 bg-card/95 text-white"
+                : "border-bad/40 bg-card/95 text-bad"
+            }`}
+          >
+            <span className="tabular-nums">{toast.text}</span>
+            {toast.label && (
+              <span className="max-w-[160px] truncate text-[11px] font-medium text-mute">
+                {toast.label}
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}

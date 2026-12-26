@@ -1,0 +1,327 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Avatar from "@/components/Avatar";
+import { EditIcon, TrashIcon, XIcon } from "@/components/Icons";
+import { supabaseBrowser } from "@/lib/supabase/client";
+import {
+  closeProfileModal,
+  saveProfile,
+  useGamification,
+} from "@/lib/gamification";
+
+const EMOJI_PRESETS = ["⭐", "🔥", "💎", "⚡", "🪙", "🏆"];
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+
+function CameraIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2a1 1 0 0 0 .83-.45l.74-1.1A1 1 0 0 1 10.1 4h3.8a1 1 0 0 1 .83.45l.74 1.1a1 1 0 0 0 .83.45h1.2A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" />
+      <circle cx="12" cy="12.5" r="3.2" />
+    </svg>
+  );
+}
+
+function fileExtension(file: File) {
+  const fromName = file.name.split(".").pop()?.toLowerCase();
+  if (fromName && /^[a-z0-9]{2,5}$/.test(fromName)) return fromName;
+  if (file.type === "image/png") return "png";
+  if (file.type === "image/jpeg") return "jpg";
+  if (file.type === "image/webp") return "webp";
+  if (file.type === "image/gif") return "gif";
+  return "jpg";
+}
+
+export default function ProfileModal() {
+  const state = useGamification();
+  const [name, setName] = useState(state.name);
+  const [emoji, setEmoji] = useState(state.currencyEmoji);
+  const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [removeAvatar, setRemoveAvatar] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!state.modalOpen) return;
+    setName(state.name);
+    setEmoji(state.currencyEmoji);
+    setFile(null);
+    setPreviewUrl(null);
+    setRemoveAvatar(false);
+    setError(null);
+    setSaving(false);
+  }, [state.modalOpen, state.name, state.currencyEmoji]);
+
+  useEffect(() => {
+    if (!file) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  useEffect(() => {
+    if (!state.modalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !saving) closeProfileModal();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [state.modalOpen, saving]);
+
+  if (!state.modalOpen) return null;
+
+  function pickFile(next: File | null) {
+    setError(null);
+    if (!next) return;
+    if (!next.type.startsWith("image/")) {
+      setError("Please choose an image file (PNG, JPG, WebP or GIF).");
+      return;
+    }
+    if (next.size > MAX_AVATAR_BYTES) {
+      setError("Image is too large. Please pick a photo under 5 MB.");
+      return;
+    }
+    setRemoveAvatar(false);
+    setFile(next);
+  }
+
+  function clearPhoto() {
+    setFile(null);
+    setRemoveAvatar(true);
+    setError(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (saving) return;
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setError("Display name is required.");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+
+    let nextAvatarUrl: string | null = removeAvatar ? null : state.avatarUrl;
+
+    if (file) {
+      try {
+        const sb = supabaseBrowser();
+        const { data: authData, error: authError } = await sb.auth.getUser();
+        if (authError || !authData.user) {
+          setError("Your session expired. Please sign in again and retry.");
+          setSaving(false);
+          return;
+        }
+        const ext = fileExtension(file);
+        const path = `${authData.user.id}/avatar-${Date.now()}.${ext}`;
+        const { error: uploadError } = await sb.storage.from("avatars").upload(path, file, {
+          upsert: true,
+          cacheControl: "3600",
+          contentType: file.type || undefined,
+        });
+        if (uploadError) {
+          console.error("[ProfileModal] Avatar upload failed:", uploadError);
+          const msg = uploadError.message || "Upload failed";
+          const lower = msg.toLowerCase();
+          const needsBucketSetup =
+            lower.includes("bucket") || lower.includes("policy") || lower.includes("row-level") || lower.includes("not found");
+          setError(
+            needsBucketSetup
+              ? "Could not upload avatar. Make sure the public 'avatars' storage bucket and its policies are created in Supabase."
+              : `Could not upload avatar: ${msg}`
+          );
+          setSaving(false);
+          return;
+        }
+        const { data: publicData } = sb.storage.from("avatars").getPublicUrl(path);
+        if (!publicData?.publicUrl) {
+          setError("Upload succeeded but no public URL was returned for the avatar.");
+          setSaving(false);
+          return;
+        }
+        nextAvatarUrl = `${publicData.publicUrl}?v=${Date.now()}`;
+      } catch (err) {
+        console.error("[ProfileModal] Avatar upload failed:", err);
+        setError(err instanceof Error ? err.message : "Could not upload avatar.");
+        setSaving(false);
+        return;
+      }
+    }
+
+    const saveError = await saveProfile({
+      name: trimmedName,
+      currencyEmoji: emoji,
+      avatarUrl: nextAvatarUrl,
+    });
+    if (saveError) {
+      setError(`Profile saved locally, but syncing failed: ${saveError}`);
+      setSaving(false);
+      return;
+    }
+
+    setSaving(false);
+    closeProfileModal();
+  }
+
+  const currentAvatar = removeAvatar ? null : previewUrl ?? state.avatarUrl;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !saving) closeProfileModal();
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Edit profile"
+    >
+      <form
+        onSubmit={handleSave}
+        className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-white/10 bg-card p-5 shadow-cardHover"
+      >
+        <div className="mb-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <EditIcon className="h-4 w-4 text-accentLight" />
+            <h2 className="text-base font-semibold text-white">Edit Profile</h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => !saving && closeProfileModal()}
+            className="rounded-lg p-2 text-mute transition hover:bg-white/5 hover:text-white"
+            aria-label="Close profile"
+          >
+            <XIcon className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Avatar */}
+        <div className="mb-5 flex items-center gap-4">
+          <div className="relative">
+            <Avatar src={currentAvatar} name={name || state.name} size={72} />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full bg-accent text-white shadow-glow transition hover:bg-accentHover active:scale-95"
+              aria-label="Upload profile picture"
+            >
+              <CameraIcon className="h-3.5 w-3.5" />
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+            />
+          </div>
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="btn-secondary !px-3 !py-2 text-xs"
+                disabled={saving}
+              >
+                <CameraIcon className="h-3.5 w-3.5" />
+                {currentAvatar ? "Change Photo" : "Upload Photo"}
+              </button>
+              {currentAvatar && (
+                <button
+                  type="button"
+                  onClick={clearPhoto}
+                  className="btn-ghost !px-2.5 !py-2 text-xs hover:!text-bad"
+                  disabled={saving}
+                >
+                  <TrashIcon className="h-3.5 w-3.5" />
+                  Remove
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] leading-relaxed text-mute">
+              PNG, JPG, WebP or GIF up to 5 MB. Synced to all your devices.
+            </p>
+          </div>
+        </div>
+
+        {/* Display name */}
+        <label className="mb-4 block">
+          <span className="mb-1.5 block text-xs font-medium text-mute">Display name</span>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={40}
+            placeholder="Your name"
+            className="input"
+            disabled={saving}
+          />
+        </label>
+
+        {/* Currency emoji */}
+        <div className="mb-5">
+          <span className="mb-1.5 block text-xs font-medium text-mute">Points currency emoji</span>
+          <div className="flex flex-wrap items-center gap-2">
+            {EMOJI_PRESETS.map((preset) => {
+              const active = emoji === preset;
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setEmoji(preset)}
+                  disabled={saving}
+                  aria-label={`Use ${preset} as points currency`}
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl border text-lg transition active:scale-95 ${
+                    active
+                      ? "border-accent bg-accent/20 shadow-glow"
+                      : "border-white/10 bg-surface hover:border-white/25 hover:bg-surfaceHover"
+                  }`}
+                >
+                  {preset}
+                </button>
+              );
+            })}
+            <input
+              type="text"
+              value={emoji}
+              onChange={(e) => setEmoji(Array.from(e.target.value).slice(0, 8).join(""))}
+              disabled={saving}
+              aria-label="Custom currency emoji"
+              placeholder="Custom"
+              className="input !w-24 !px-2.5 !py-2 text-center text-lg"
+            />
+          </div>
+          <p className="mt-1.5 text-[11px] text-mute">
+            Used next to your points everywhere, e.g. <span className="text-slate-200">+2 {emoji || "⭐"}</span>
+          </p>
+        </div>
+
+        {error && (
+          <div className="mb-4 rounded-xl border border-bad/30 bg-bad/10 px-3 py-2.5 text-xs leading-relaxed text-bad">
+            {error}
+          </div>
+        )}
+
+        <div className="flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => !saving && closeProfileModal()}
+            className="btn-secondary"
+            disabled={saving}
+          >
+            Cancel
+          </button>
+          <button type="submit" className="btn" disabled={saving}>
+            {saving ? "Saving…" : "Save Profile"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

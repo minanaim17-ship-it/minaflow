@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { readCache, writeCache } from "@/lib/cache";
+import { awardPoints } from "@/lib/gamification";
 import {
   FlameIcon,
   PlusIcon,
@@ -468,7 +469,9 @@ export default function HabitsPage() {
             ? prev
             : [...prev, existing]
         );
+        return;
       }
+      awardPoints(-2, "Habit undone");
       return;
     }
     const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -487,6 +490,7 @@ export default function HabitsPage() {
       setLogs((prev) =>
         prev.map((l) => (l.id === tempId ? { ...l, id: newId } : l))
       );
+      awardPoints(2, "Habit completed");
     }
   }
 

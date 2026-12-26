@@ -1,4 +1,5 @@
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { awardPoints } from "@/lib/gamification";
 
 export type Mode = "focus" | "short_break" | "long_break";
 
@@ -342,6 +343,11 @@ function finishInto(state: StudyState, seconds: number): StudyState {
   queueMicrotask(() => {
     void pushSession(session);
     celebrate(session);
+    if (session.kind === "focus") {
+      const full = Math.max(1, durationSeconds(state, "focus"));
+      const ratio = Math.min(1, session.seconds / full);
+      awardPoints(Math.max(1, Math.round(3 * ratio)), "Focus session");
+    }
   });
   return next;
 }

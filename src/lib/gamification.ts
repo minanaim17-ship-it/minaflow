@@ -1,0 +1,410 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { supabaseBrowser } from "@/lib/supabase/client";
+
+export type GamificationState = {
+  loaded: boolean;
+  name: string;
+  avatarUrl: string | null;
+  currencyEmoji: string;
+  points: number;
+  streak: number;
+  lastActiveDate: string | null;
+  modalOpen: boolean;
+};
+
+export type PointsToast = {
+  id: number;
+  amount: number;
+  text: string;
+  label: string;
+};
+
+const STORAGE_KEY = "minaflow.gamification.v1";
+export const DEFAULT_CURRENCY_EMOJI = "⭐";
+
+const INITIAL: GamificationState = {
+  loaded: false,
+  name: "Mina",
+  avatarUrl: null,
+  currencyEmoji: DEFAULT_CURRENCY_EMOJI,
+  points: 0,
+  streak: 0,
+  lastActiveDate: null,
+  modalOpen: false,
+};
+
+let memoryState: GamificationState = { ...INITIAL };
+let mutationCount = 0;
+const listeners = new Set<() => void>();
+
+export function getState() {
+  return memoryState;
+}
+
+export function subscribe(fn: () => void) {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
+}
+
+function emit() {
+  listeners.forEach((fn) => fn());
+}
+
+function localIso(d = new Date()) {
+  try {
+    return d.toLocaleDateString("en-CA");
+  } catch {
+    return d.toISOString().slice(0, 10);
+  }
+}
+
+function prevDayIso() {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return localIso(d);
+}
+
+function effectiveStreak(rawStreak: number, lastActiveDate: string | null, today: string) {
+  if (!lastActiveDate) return 0;
+  if (lastActiveDate === today || lastActiveDate === prevDayIso()) {
+    return Math.max(0, Math.round(rawStreak));
+  }
+  return 0;
+}
+
+type Cached = Pick<
+  GamificationState,
+  "name" | "avatarUrl" | "currencyEmoji" | "points" | "streak" | "lastActiveDate"
+>;
+
+function readLocal(): Cached | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<Cached>;
+    if (!parsed || typeof parsed !== "object") return null;
+    return {
+      name: typeof parsed.name === "string" && parsed.name.trim() ? parsed.name : INITIAL.name,
+      avatarUrl: typeof parsed.avatarUrl === "string" && parsed.avatarUrl ? parsed.avatarUrl : null,
+      currencyEmoji:
+        typeof parsed.currencyEmoji === "string" && parsed.currencyEmoji.trim()
+          ? parsed.currencyEmoji
+          : DEFAULT_CURRENCY_EMOJI,
+      points:
+        typeof parsed.points === "number" && Number.isFinite(parsed.points)
+          ? Math.max(0, Math.round(parsed.points))
+          : 0,
+      streak:
+        typeof parsed.streak === "number" && Number.isFinite(parsed.streak)
+          ? Math.max(0, Math.round(parsed.streak))
+          : 0,
+      lastActiveDate:
+        typeof parsed.lastActiveDate === "string" && parsed.lastActiveDate
+          ? parsed.lastActiveDate
+          : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveLocal() {
+  if (typeof window === "undefined") return;
+  try {
+    const s = memoryState;
+    const cached: Cached = {
+      name: s.name,
+      avatarUrl: s.avatarUrl,
+      currencyEmoji: s.currencyEmoji,
+      points: s.points,
+      streak: s.streak,
+      lastActiveDate: s.lastActiveDate,
+    };
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cached));
+  } catch {
+    /* quota or private mode */
+  }
+}
+
+// ── Toast queue ───────────────────────────────────────────────────────────────
+let toasts: PointsToast[] = [];
+const toastListeners = new Set<() => void>();
+let toastSeq = 0;
+
+function emitToasts() {
+  toastListeners.forEach((fn) => fn());
+}
+
+export function getToasts() {
+  return toasts;
+}
+
+export function subscribeToasts(fn: () => void) {
+  toastListeners.add(fn);
+  return () => {
+    toastListeners.delete(fn);
+  };
+}
+
+function pushToast(amount: number, label: string) {
+  const toast: PointsToast = {
+    id: ++toastSeq,
+    amount,
+    text: `${amount > 0 ? "+" : ""}${amount} ${memoryState.currencyEmoji}`,
+    label,
+  };
+  toasts = [...toasts, toast];
+  emitToasts();
+  setTimeout(() => {
+    toasts = toasts.filter((t) => t.id !== toast.id);
+    emitToasts();
+  }, 2600);
+}
+
+// ── Supabase metadata persistence ─────────────────────────────────────────────
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingPersist = false;
+let persistChain: Promise<void> = Promise.resolve();
+
+async function pushMetadata(extra?: Record<string, unknown>): Promise<string | null> {
+  const s = memoryState;
+  try {
+    const sb = supabaseBrowser();
+    const { error } = await sb.auth.updateUser({
+      data: {
+        points: s.points,
+        daily_streak: s.streak,
+        last_active_date: s.lastActiveDate,
+        currency_emoji: s.currencyEmoji,
+        avatar_url: s.avatarUrl,
+        ...(extra ?? {}),
+      },
+    });
+    if (error) {
+      console.error("[Gamification] Failed to sync to Supabase:", error);
+      return error.message;
+    }
+    return null;
+  } catch (e) {
+    console.error("[Gamification] Failed to sync to Supabase:", e);
+    return e instanceof Error ? e.message : "Failed to sync profile";
+  }
+}
+
+function schedulePersist() {
+  pendingPersist = true;
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    if (!pendingPersist) return;
+    pendingPersist = false;
+    persistChain = persistChain.then(async () => {
+      await pushMetadata();
+    });
+  }, 500);
+}
+
+async function pushNow(extra?: Record<string, unknown>): Promise<string | null> {
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  pendingPersist = false;
+  const task = persistChain.then(() => pushMetadata(extra));
+  persistChain = task.then(
+    () => undefined,
+    () => undefined
+  );
+  return task;
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+let initPromise: Promise<void> | null = null;
+
+export function initGamification(): Promise<void> {
+  if (initPromise) return initPromise;
+  initPromise = (async () => {
+    const startMutations = mutationCount;
+    const cached = readLocal();
+    if (cached) {
+      memoryState = { ...memoryState, ...cached };
+      emit();
+    }
+    try {
+      const sb = supabaseBrowser();
+      const { data, error } = await sb.auth.getUser();
+      if (error || !data.user) return;
+      if (mutationCount !== startMutations) {
+        // A productive action or profile save happened before remote metadata
+        // finished loading — keep the fresh local state and push it instead.
+        memoryState = { ...memoryState, loaded: true };
+        saveLocal();
+        emit();
+        schedulePersist();
+        return;
+      }
+      const meta = (data.user.user_metadata ?? {}) as Record<string, unknown>;
+      const today = localIso();
+      const emailName = data.user.email?.split("@")[0] ?? "";
+
+      const metaName =
+        typeof meta.full_name === "string" && meta.full_name.trim()
+          ? meta.full_name.trim()
+          : typeof meta.name === "string" && meta.name.trim()
+          ? meta.name.trim()
+          : null;
+      const fallbackName = cached?.name ?? (emailName ? emailName.charAt(0).toUpperCase() + emailName.slice(1) : INITIAL.name);
+      const name = metaName ?? fallbackName;
+
+      const avatarUrl =
+        "avatar_url" in meta
+          ? typeof meta.avatar_url === "string" && meta.avatar_url
+            ? meta.avatar_url
+            : null
+          : cached?.avatarUrl ?? null;
+
+      const currencyEmoji =
+        "currency_emoji" in meta
+          ? typeof meta.currency_emoji === "string" && meta.currency_emoji.trim()
+            ? meta.currency_emoji.trim()
+            : DEFAULT_CURRENCY_EMOJI
+          : cached?.currencyEmoji ?? DEFAULT_CURRENCY_EMOJI;
+
+      const hasPoints = typeof meta.points === "number" && Number.isFinite(meta.points);
+      const points = hasPoints
+        ? Math.max(0, Math.round(meta.points as number))
+        : cached?.points ?? 0;
+
+      const rawStreak =
+        typeof meta.daily_streak === "number" && Number.isFinite(meta.daily_streak)
+          ? Math.max(0, Math.round(meta.daily_streak))
+          : cached?.streak ?? 0;
+      const lastActiveDate =
+        "last_active_date" in meta
+          ? typeof meta.last_active_date === "string" && meta.last_active_date
+            ? meta.last_active_date
+            : null
+          : cached?.lastActiveDate ?? null;
+      const streak = effectiveStreak(rawStreak, lastActiveDate, today);
+
+      memoryState = {
+        ...memoryState,
+        loaded: true,
+        name,
+        avatarUrl,
+        currencyEmoji,
+        points,
+        streak,
+        lastActiveDate,
+      };
+      saveLocal();
+      emit();
+
+      const needsSeed =
+        !hasPoints ||
+        !("daily_streak" in meta) ||
+        !("currency_emoji" in meta) ||
+        !("last_active_date" in meta) ||
+        !("avatar_url" in meta) ||
+        streak !== rawStreak;
+      if (needsSeed) schedulePersist();
+    } catch (e) {
+      console.error("[Gamification] Init failed:", e);
+      memoryState = { ...memoryState, loaded: true };
+      emit();
+    }
+  })();
+  return initPromise;
+}
+
+// ── Actions ───────────────────────────────────────────────────────────────────
+export function awardPoints(delta: number, label: string) {
+  if (!Number.isFinite(delta) || delta === 0) return;
+  mutationCount += 1;
+  const today = localIso();
+  const prev = memoryState;
+  const nextPoints = Math.max(0, prev.points + delta);
+  const applied = nextPoints - prev.points;
+
+  let streak = prev.streak;
+  let lastActiveDate = prev.lastActiveDate;
+  if (delta > 0) {
+    if (lastActiveDate !== today) {
+      streak = lastActiveDate === prevDayIso() ? Math.max(1, streak) + 1 : 1;
+      lastActiveDate = today;
+    } else if (streak < 1) {
+      streak = 1;
+    }
+  }
+
+  memoryState = { ...prev, points: nextPoints, streak, lastActiveDate };
+  saveLocal();
+  emit();
+
+  if (applied !== 0) {
+    pushToast(applied, label);
+    schedulePersist();
+  } else if (delta > 0) {
+    schedulePersist();
+  }
+}
+
+export function openProfileModal() {
+  memoryState = { ...memoryState, modalOpen: true };
+  emit();
+}
+
+export function closeProfileModal() {
+  memoryState = { ...memoryState, modalOpen: false };
+  emit();
+}
+
+/** Keeps the shared header/sidebar name in sync when the dashboard edits it. */
+export function syncDisplayName(name: string) {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed === memoryState.name) return;
+  mutationCount += 1;
+  memoryState = { ...memoryState, name: trimmed };
+  saveLocal();
+  emit();
+}
+
+export async function saveProfile(input: {
+  name: string;
+  currencyEmoji: string;
+  avatarUrl?: string | null;
+}): Promise<string | null> {
+  const name = input.name.trim();
+  if (!name) return "Display name is required.";
+  const rawEmoji = input.currencyEmoji.trim() || DEFAULT_CURRENCY_EMOJI;
+  const currencyEmoji = Array.from(rawEmoji).slice(0, 8).join("");
+  const hasAvatar = Object.prototype.hasOwnProperty.call(input, "avatarUrl");
+  mutationCount += 1;
+
+  memoryState = {
+    ...memoryState,
+    name,
+    currencyEmoji,
+    ...(hasAvatar ? { avatarUrl: input.avatarUrl ?? null } : {}),
+  };
+  saveLocal();
+  emit();
+
+  return pushNow({ full_name: name });
+}
+
+export function useGamification(): GamificationState {
+  const [state, setState] = useState<GamificationState>(getState);
+  useEffect(() => {
+    const unsub = subscribe(() => setState(getState()));
+    setState(getState());
+    void initGamification();
+    return unsub;
+  }, []);
+  return state;
+}
