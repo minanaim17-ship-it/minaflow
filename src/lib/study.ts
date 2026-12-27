@@ -1,6 +1,6 @@
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { awardPoints } from "@/lib/gamification";
-import { triggerAlarm } from "@/lib/alarm";
+import { triggerAlarm, stopAlarm } from "@/lib/alarm";
 
 export type Mode = "focus" | "short_break" | "long_break";
 
@@ -274,6 +274,7 @@ export function setDuration(mode: Mode, minutes: number) {
 }
 
 export function startTimer() {
+  stopAlarm();
   update((s) => {
     if (s.timer.status === "running") return s;
     const remaining = s.timer.remaining > 0 ? s.timer.remaining : durationSeconds(s, s.timer.mode);

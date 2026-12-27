@@ -27,12 +27,12 @@ export default function FocusChip() {
   }, []);
 
   // Show a dismiss button on other pages while the alarm is ringing.
-  if (alarm.playing && pathname !== "/study") {
+  if (alarm.isAlarmRinging && pathname !== "/study") {
     return (
       <button
         type="button"
         onClick={stopAlarm}
-        className="fixed bottom-[4.75rem] left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-warn/50 bg-card px-4 py-2.5 text-sm font-semibold text-warn shadow-cardHover transition hover:border-warn active:scale-95 md:bottom-6"
+        className="mf-alarm-pulse fixed bottom-[4.75rem] left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-warn/50 bg-card px-4 py-2.5 text-sm font-semibold text-warn shadow-cardHover transition hover:border-warn active:scale-95 md:bottom-6"
       >
         <span className="h-2 w-2 animate-pulse rounded-full bg-warn" />
         <StopIcon className="h-3.5 w-3.5" />

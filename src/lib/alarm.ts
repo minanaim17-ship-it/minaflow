@@ -14,7 +14,7 @@ export type AlarmSettings = {
 };
 
 export type AlarmUiState = AlarmSettings & {
-  playing: boolean;
+  isAlarmRinging: boolean;
   customAvailable: boolean;
 };
 
@@ -35,7 +35,8 @@ const STORAGE_KEY = "minaflow.alarm.v1";
 const DB_NAME = "minaflow-alarm-db";
 const STORE_NAME = "sounds";
 const CUSTOM_KEY = "custom";
-const MAX_PLAY_MS = 12000;
+const MAX_PREVIEW_MS = 15000;
+const CUSTOM_VIBRATION_INTERVAL_MS = 2000;
 
 const DEFAULT_SETTINGS: AlarmSettings = {
   enabled: true,
@@ -46,13 +47,13 @@ const DEFAULT_SETTINGS: AlarmSettings = {
 
 const DEFAULT_UI: AlarmUiState = {
   ...DEFAULT_SETTINGS,
-  playing: false,
+  isAlarmRinging: false,
   customAvailable: false,
 };
 
 let settings: AlarmSettings = { ...DEFAULT_SETTINGS };
 let loaded = false;
-let playing = false;
+let isAlarmRinging = false;
 let customAvailable = false;
 const listeners = new Set<() => void>();
 
@@ -116,7 +117,7 @@ export function getAlarmSettings(): AlarmSettings {
 
 export function getAlarmState(): AlarmUiState {
   loadSettingsFromStorage();
-  return { ...settings, playing, customAvailable };
+  return { ...settings, isAlarmRinging, customAvailable };
 }
 
 export function subscribeAlarm(fn: () => void) {
@@ -311,7 +312,7 @@ export async function removeCustomSound(): Promise<void> {
     sound: settings.sound === "custom" ? DEFAULT_SETTINGS.sound : settings.sound,
   };
   saveSettingsToStorage();
-  if (playing) stopAlarm();
+  if (isAlarmRinging) stopAlarm();
   emit();
 }
 
@@ -339,7 +340,7 @@ export function updateAlarmSettings(
   settings = next;
   saveSettingsToStorage();
   applyVolumeToActive();
-  if (patch.enabled === false && playing) stopAlarm();
+  if (patch.enabled === false && isAlarmRinging) stopAlarm();
   emit();
 }
 
@@ -349,9 +350,12 @@ let activeMaster: GainNode | null = null;
 let activeSource: AudioBufferSourceNode | null = null;
 let activeHtmlAudio: HTMLAudioElement | null = null;
 const activeOscillators = new Set<OscillatorNode>();
+let loopTimer: ReturnType<typeof setInterval> | null = null;
+let vibrationTimer: ReturnType<typeof setInterval> | null = null;
 let autoStopTimer: ReturnType<typeof setTimeout> | null = null;
 let playSeq = 0;
 let unlockInstalled = false;
+let returnStopInstalled = false;
 
 function getAudioContext(): AudioContext | null {
   if (audioCtx) return audioCtx;
@@ -398,6 +402,23 @@ export function installAlarmUnlock() {
     once: true,
   });
   window.addEventListener("keydown", handler, { capture: true, once: true });
+}
+
+/**
+ * Stops a ringing alarm as soon as the user returns to the tab/window or
+ * reopens the PWA/Capacitor app.
+ */
+export function installAlarmReturnStop() {
+  if (returnStopInstalled || typeof window === "undefined") return;
+  returnStopInstalled = true;
+
+  const stopIfRinging = () => {
+    if (isAlarmRinging) stopAlarm();
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") stopIfRinging();
+  });
+  window.addEventListener("focus", stopIfRinging);
 }
 
 function applyVolumeToActive() {
@@ -470,106 +491,152 @@ function scheduleNote(
 }
 
 type ToneSpec = {
-  cycleSeconds: number;
-  alarmCycles: number;
+  loopIntervalMs: number;
   schedule: (ctx: AudioContext, dest: AudioNode, startAt: number) => void;
 };
 
 const TONES: Record<BuiltInToneId, ToneSpec> = {
   bell: {
-    cycleSeconds: 2.6,
-    alarmCycles: 4,
+    loopIntervalMs: 1800,
     schedule(ctx, dest, t0) {
       for (let i = 0; i < 2; i++) {
-        const st = t0 + i * 0.85;
-        scheduleNote(ctx, dest, { freq: 880, start: st, duration: 1.4, gain: 0.5 });
+        const st = t0 + i * 0.45;
+        scheduleNote(ctx, dest, {
+          freq: 880,
+          start: st,
+          duration: i === 0 ? 1.25 : 1.2,
+          gain: 0.5,
+        });
         scheduleNote(ctx, dest, {
           freq: 1760,
           start: st,
-          duration: 1.0,
+          duration: 0.85,
           gain: 0.16,
         });
         scheduleNote(ctx, dest, {
           freq: 2637,
           start: st,
-          duration: 0.7,
+          duration: 0.55,
           gain: 0.06,
         });
       }
     },
   },
   chime: {
-    cycleSeconds: 2.4,
-    alarmCycles: 5,
+    loopIntervalMs: 1800,
     schedule(ctx, dest, t0) {
       const notes = [659.25, 783.99, 987.77, 1318.51];
       notes.forEach((freq, i) => {
-        const st = t0 + i * 0.21;
+        const st = t0 + i * 0.16;
         scheduleNote(ctx, dest, {
           freq,
           type: "triangle",
           start: st,
-          duration: 1.35,
+          duration: 1.05,
           gain: 0.28,
         });
         scheduleNote(ctx, dest, {
           freq: freq * 2,
           start: st,
-          duration: 0.75,
+          duration: 0.55,
           gain: 0.05,
         });
       });
     },
   },
   beep: {
-    cycleSeconds: 1.1,
-    alarmCycles: 9,
+    loopIntervalMs: 1500,
     schedule(ctx, dest, t0) {
       for (let i = 0; i < 3; i++) {
         scheduleNote(ctx, dest, {
           freq: i === 1 ? 1174.66 : 987.77,
           type: "square",
-          start: t0 + i * 0.22,
+          start: t0 + i * 0.2,
           duration: 0.11,
-          gain: 0.09,
+          gain: 0.13,
           attack: 0.008,
         });
       }
     },
   },
   gong: {
-    cycleSeconds: 3.6,
-    alarmCycles: 3,
+    loopIntervalMs: 2000,
     schedule(ctx, dest, t0) {
-      scheduleNote(ctx, dest, { freq: 196, start: t0, duration: 3.1, gain: 0.5 });
+      scheduleNote(ctx, dest, {
+        freq: 196,
+        start: t0,
+        duration: 1.85,
+        gain: 0.5,
+      });
       scheduleNote(ctx, dest, {
         freq: 293.66,
         start: t0,
-        duration: 2.5,
+        duration: 1.6,
         gain: 0.2,
       });
       scheduleNote(ctx, dest, {
         freq: 392,
         type: "triangle",
         start: t0,
-        duration: 1.9,
+        duration: 1.4,
         gain: 0.11,
       });
       scheduleNote(ctx, dest, {
         freq: 587.33,
         start: t0,
-        duration: 1.3,
+        duration: 1.0,
         gain: 0.05,
       });
     },
   },
 };
 
+function stopVibration() {
+  if (vibrationTimer) {
+    clearInterval(vibrationTimer);
+    vibrationTimer = null;
+  }
+  try {
+    if (
+      typeof navigator !== "undefined" &&
+      typeof navigator.vibrate === "function"
+    ) {
+      navigator.vibrate(0);
+    }
+  } catch {
+    /* vibration unsupported */
+  }
+}
+
+function startVibration(intervalMs: number) {
+  stopVibration();
+  const pulse = () => {
+    try {
+      if (
+        typeof navigator !== "undefined" &&
+        typeof navigator.vibrate === "function"
+      ) {
+        navigator.vibrate([300, 150, 300]);
+      }
+    } catch {
+      /* vibration unsupported */
+    }
+  };
+  pulse();
+  vibrationTimer = setInterval(pulse, intervalMs);
+}
+
 function clearActiveNodes() {
   if (autoStopTimer) {
     clearTimeout(autoStopTimer);
     autoStopTimer = null;
   }
+  if (loopTimer) {
+    clearInterval(loopTimer);
+    loopTimer = null;
+  }
+  stopVibration();
+
   if (activeMaster && audioCtx) {
     try {
       const now = audioCtx.currentTime;
@@ -589,12 +656,18 @@ function clearActiveNodes() {
     } catch {
       /* already stopped */
     }
+    try {
+      osc.disconnect();
+    } catch {
+      /* ignore */
+    }
   }
   activeOscillators.clear();
   if (activeSource) {
     try {
       activeSource.onended = null;
       activeSource.stop();
+      activeSource.disconnect();
     } catch {
       /* already stopped */
     }
@@ -606,6 +679,7 @@ function clearActiveNodes() {
     try {
       audio.onended = null;
       audio.pause();
+      audio.currentTime = 0;
       const src = audio.src;
       audio.removeAttribute("src");
       audio.load();
@@ -630,8 +704,8 @@ function clearActiveNodes() {
 function finishPlayback() {
   playSeq += 1;
   clearActiveNodes();
-  if (playing) {
-    playing = false;
+  if (isAlarmRinging) {
+    isAlarmRinging = false;
     emit();
   }
 }
@@ -639,8 +713,8 @@ function finishPlayback() {
 export function stopAlarm() {
   playSeq += 1;
   clearActiveNodes();
-  if (playing) {
-    playing = false;
+  if (isAlarmRinging) {
+    isAlarmRinging = false;
     emit();
   }
 }
@@ -714,20 +788,44 @@ async function playCustomSound(
     );
     if (seq !== playSeq) return { started: false, durationMs: 0 };
     const started = startHtmlAudio(blob, volume, loop, seq);
-    return { started, durationMs: MAX_PLAY_MS };
+    return { started, durationMs: MAX_PREVIEW_MS };
   }
+}
+
+function startBuiltInLoop(
+  ctx: AudioContext,
+  master: GainNode,
+  spec: ToneSpec,
+  seq: number
+) {
+  let nextAt = ctx.currentTime + 0.03;
+  const motifSecs = spec.loopIntervalMs / 1000;
+
+  const tick = () => {
+    if (seq !== playSeq || !audioCtx) return;
+    const now = ctx.currentTime;
+    if (nextAt < now - 0.25) nextAt = now + 0.03;
+    const horizon = now + 1.0;
+    while (nextAt < horizon) {
+      spec.schedule(ctx, master, nextAt);
+      nextAt += motifSecs;
+    }
+  };
+
+  tick();
+  loopTimer = setInterval(tick, 200);
 }
 
 async function startPlayback(preview: boolean) {
   loadSettingsFromStorage();
   if (!preview && !settings.enabled) return;
 
-  const seq = ++playSeq;
-  clearActiveNodes();
+  stopAlarm();
+  const seq = playSeq;
   const ctx = getAudioContext();
   if (!ctx) {
-    if (playing) {
-      playing = false;
+    if (isAlarmRinging) {
+      isAlarmRinging = false;
       emit();
     }
     return;
@@ -735,8 +833,8 @@ async function startPlayback(preview: boolean) {
   try {
     if (ctx.state === "suspended") await ctx.resume();
   } catch {
-    if (playing) {
-      playing = false;
+    if (isAlarmRinging) {
+      isAlarmRinging = false;
       emit();
     }
     return;
@@ -744,7 +842,8 @@ async function startPlayback(preview: boolean) {
   if (seq !== playSeq) return;
 
   let started = false;
-  let durationMs = 0;
+  let previewDurationMs = 0;
+  let loopIntervalMs = CUSTOM_VIBRATION_INTERVAL_MS;
 
   if (settings.sound === "custom") {
     const saved = await readCustomSound();
@@ -760,9 +859,11 @@ async function startPlayback(preview: boolean) {
       if (seq !== playSeq) return;
       if (result.started) {
         started = true;
-        durationMs = preview
-          ? Math.min(MAX_PLAY_MS, result.durationMs)
-          : MAX_PLAY_MS;
+        if (preview) {
+          previewDurationMs = Math.min(MAX_PREVIEW_MS, result.durationMs);
+        } else {
+          loopIntervalMs = CUSTOM_VIBRATION_INTERVAL_MS;
+        }
       }
     }
   }
@@ -771,47 +872,42 @@ async function startPlayback(preview: boolean) {
     const toneId: BuiltInToneId =
       settings.sound === "custom" ? "bell" : settings.sound;
     const spec = TONES[toneId] ?? TONES.bell;
-    const cycles = preview ? 1 : spec.alarmCycles;
     const master = ctx.createGain();
     master.gain.value = settings.volume;
     master.connect(ctx.destination);
     activeMaster = master;
-    const startAt = ctx.currentTime + 0.03;
-    for (let i = 0; i < cycles; i++) {
-      spec.schedule(ctx, master, startAt + i * spec.cycleSeconds);
+    if (preview) {
+      spec.schedule(ctx, master, ctx.currentTime + 0.03);
+      previewDurationMs = spec.loopIntervalMs;
+    } else {
+      startBuiltInLoop(ctx, master, spec, seq);
+      loopIntervalMs = spec.loopIntervalMs;
     }
     started = true;
-    durationMs = cycles * spec.cycleSeconds * 1000;
   }
 
   if (seq !== playSeq) return;
   if (!started) {
-    if (playing) {
-      playing = false;
+    if (isAlarmRinging) {
+      isAlarmRinging = false;
       emit();
     }
     return;
   }
 
-  playing = true;
+  isAlarmRinging = true;
   emit();
-  const stopAfter = Math.min(MAX_PLAY_MS, Math.max(1200, durationMs)) + 400;
-  scheduleAutoStop(stopAfter, seq);
+
+  if (preview) {
+    scheduleAutoStop(Math.max(1200, previewDurationMs) + 400, seq);
+  } else {
+    startVibration(loopIntervalMs);
+  }
 }
 
 export function triggerAlarm(_kind: AlarmKind = "focus") {
   loadSettingsFromStorage();
   if (!settings.enabled) return;
-  try {
-    if (
-      typeof navigator !== "undefined" &&
-      typeof navigator.vibrate === "function"
-    ) {
-      navigator.vibrate([300, 150, 300]);
-    }
-  } catch {
-    /* vibration unsupported */
-  }
   void startPlayback(false);
 }
 
@@ -824,6 +920,7 @@ let initPromise: Promise<void> | null = null;
 
 export function initAlarm(): Promise<void> {
   loadSettingsFromStorage();
+  installAlarmReturnStop();
   if (initPromise) return initPromise;
   initPromise = (async () => {
     const saved = await readCustomSound();
@@ -854,6 +951,7 @@ export function usePomodoroAlarm(): AlarmUiState {
     const sync = () => setState(getAlarmState());
     const unsub = subscribeAlarm(sync);
     sync();
+    installAlarmReturnStop();
     void initAlarm();
     return unsub;
   }, []);

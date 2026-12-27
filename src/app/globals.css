@@ -104,6 +104,16 @@ button, [role="button"] {
   animation: mf-toast-in 260ms ease-out both;
 }
 
+/* ─── Alarm stop button pulse ────────────────────────────────────────────── */
+@keyframes mf-alarm-ring {
+  0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.5); }
+  70% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+}
+.mf-alarm-pulse {
+  animation: mf-alarm-ring 1.4s ease-out infinite;
+}
+
 /* ─── Reduced motion ─────────────────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

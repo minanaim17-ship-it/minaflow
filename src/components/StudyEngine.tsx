@@ -2,7 +2,12 @@
 
 import { useEffect } from "react";
 import { pump } from "@/lib/study";
-import { initAlarm, installAlarmUnlock } from "@/lib/alarm";
+import {
+  initAlarm,
+  installAlarmReturnStop,
+  installAlarmUnlock,
+  stopAlarm,
+} from "@/lib/alarm";
 
 /**
  * Keeps a running Pomodoro timer alive on every page, including when the
@@ -13,6 +18,7 @@ export default function StudyEngine() {
   useEffect(() => {
     try {
       installAlarmUnlock();
+      installAlarmReturnStop();
       void initAlarm();
     } catch {
       /* alarm setup unavailable */
@@ -23,12 +29,16 @@ export default function StudyEngine() {
     tick();
     const id = window.setInterval(tick, 500);
     const onVis = () => {
-      if (document.visibilityState === "visible") tick();
+      if (document.visibilityState === "visible") {
+        tick();
+        try { stopAlarm(); } catch { /* alarm already stopped */ }
+      }
     };
     document.addEventListener("visibilitychange", onVis);
     return () => {
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", onVis);
+      try { stopAlarm(); } catch { /* alarm already stopped */ }
     };
   }, []);
   return null;

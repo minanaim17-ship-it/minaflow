@@ -317,16 +317,16 @@ export default function StudyPage() {
   return (
     <div className="space-y-5">
       {/* Alarm ringing banner */}
-      {alarm.playing && (
+      {alarm.isAlarmRinging && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warn/40 bg-warn/10 p-3 shadow-card sm:px-4">
           <div className="flex items-center gap-2.5 text-sm font-semibold text-warn">
             <BellIcon className="h-4 w-4 animate-pulse" />
-            <span>Alarm ringing</span>
+            <span>Alarm ringing — loops until you stop it or return to the app</span>
           </div>
           <button
             type="button"
             onClick={stopAlarm}
-            className="btn-danger px-3 py-2 text-xs"
+            className="mf-alarm-pulse btn-danger px-3 py-2 text-xs"
           >
             <StopIcon className="h-3.5 w-3.5" />
             Stop Alarm
