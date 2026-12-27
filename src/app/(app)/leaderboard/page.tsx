@@ -219,7 +219,7 @@ export default function LeaderboardPage() {
             )}
           </h1>
           <p className="mt-0.5 text-xs text-mute">
-            Compare commitment fairly with friends. Only totals and percentages are shared — never task titles or habit names.
+            Compare commitment fairly with friends. Only points, streaks, and adherence percentages are shared — never exact task/habit counts, titles, or habit names.
           </p>
         </div>
         <button
@@ -439,11 +439,8 @@ export default function LeaderboardPage() {
                       </div>
                     </div>
 
-                    <div className="shrink-0 text-right">
+                    <div className="flex shrink-0 flex-col justify-center text-right">
                       <div className="text-sm font-bold text-white">{view.primary}</div>
-                      {view.secondary && (
-                        <div className="mt-0.5 text-[11px] text-mute">{view.secondary}</div>
-                      )}
                     </div>
                   </div>
                 );
@@ -505,7 +502,7 @@ export default function LeaderboardPage() {
                   setResult(null);
                   setSearchError(null);
                 }}
-                placeholder="Friend code (MINA-1234) or email"
+                placeholder="Friend code (e.g. yourname-1234) or email"
                 className="input flex-1"
                 aria-label="Friend code or email"
                 autoComplete="off"
@@ -702,7 +699,7 @@ export default function LeaderboardPage() {
           </div>
 
           <p className="text-center text-[11px] text-mute">
-            Privacy: friends can only see aggregated totals and percentages — never your raw task titles or habit names.
+            Privacy: friends can only see aggregated percentages — never exact task/habit counts, raw task titles, or habit names.
           </p>
         </>
       )}
@@ -716,6 +713,7 @@ function podiumStyle(rank: number) {
 
 function rowView(
   entry: {
+    isMe: boolean;
     profile: { points: number; currency_emoji: string };
     tasksDone: number;
     tasksTotal: number;
@@ -727,37 +725,33 @@ function rowView(
     pomodoroMinutes: number;
   },
   tab: RankingTab
-): { primary: string; secondary: string | null; barValue: number | null } {
+): { primary: string; barValue: number | null } {
   if (tab === "overall") {
     return {
       primary: `${entry.profile.currency_emoji} ${entry.profile.points}`,
-      secondary: "points",
       barValue: entry.profile.points,
     };
   }
   if (tab === "tasks") {
     if (entry.tasksPct === null || entry.tasksTotal === 0) {
-      return { primary: "—", secondary: "no tasks scheduled", barValue: null };
+      return { primary: "—", barValue: null };
     }
     return {
       primary: `${Math.round(entry.tasksPct)}%`,
-      secondary: `(${entry.tasksDone}/${entry.tasksTotal})`,
       barValue: entry.tasksPct,
     };
   }
   if (tab === "habits") {
     if (entry.habitsPct === null || entry.habitsTotal === 0) {
-      return { primary: "—", secondary: "no habits tracked", barValue: null };
+      return { primary: "—", barValue: null };
     }
     return {
       primary: `${Math.round(entry.habitsPct)}%`,
-      secondary: `(${entry.habitsDone}/${entry.habitsTotal})`,
       barValue: entry.habitsPct,
     };
   }
   return {
     primary: `${entry.pomodoroSessions} session${entry.pomodoroSessions === 1 ? "" : "s"}`,
-    secondary: `${entry.pomodoroMinutes} focus min`,
     barValue: entry.pomodoroSessions,
   };
 }
