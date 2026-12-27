@@ -1,6 +1,7 @@
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { awardPoints } from "@/lib/gamification";
 import { triggerAlarm, stopAlarm } from "@/lib/alarm";
+import { scheduleSocialSync } from "@/lib/social";
 
 export type Mode = "focus" | "short_break" | "long_break";
 
@@ -343,7 +344,7 @@ function finishInto(state: StudyState, seconds: number, ringAlarm = true): Study
     timer: nextAfter(state, state.timer.mode, focusCount),
   };
   queueMicrotask(() => {
-    void pushSession(session);
+    void pushSession(session).then(() => scheduleSocialSync({ stats: true }));
     celebrate(session);
     if (ringAlarm) triggerAlarm(session.kind);
     if (session.kind === "focus") {

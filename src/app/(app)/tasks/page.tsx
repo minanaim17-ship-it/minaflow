@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { readCache, writeCache } from "@/lib/cache";
 import { awardPoints } from "@/lib/gamification";
+import { scheduleSocialSync } from "@/lib/social";
 import SubtaskList, { type Subtask } from "@/components/SubtaskList";
 import {
   PlusIcon,
@@ -192,6 +193,7 @@ export default function Tasks() {
     setTasks((prev) =>
       prev?.map((t) => (t.id === tempId ? { ...t, id: data.id, created_at: data.created_at } : t)) ?? null
     );
+    scheduleSocialSync({ stats: true });
   }
 
   // ── Status toggle ─────────────────────────────────────────────────────────
@@ -242,6 +244,7 @@ export default function Tasks() {
         setTasks((prev) => [data as Task, ...(prev ?? [])]);
       }
     }
+    scheduleSocialSync({ stats: true });
   }
 
   // ── Delete ────────────────────────────────────────────────────────────────
@@ -253,7 +256,9 @@ export default function Tasks() {
     if (error) {
       setErr(error.message);
       load(); // restore on failure
+      return;
     }
+    scheduleSocialSync({ stats: true });
   }
 
   // ── Toggle subtask done ───────────────────────────────────────────────────
@@ -407,6 +412,7 @@ export default function Tasks() {
     } else if (prevStatus !== "completed" && row.status === "completed") {
       awardPoints(1, "Task completed");
     }
+    scheduleSocialSync({ stats: true });
     setErr("");
     setDraft(null);
   }

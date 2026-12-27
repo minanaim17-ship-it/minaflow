@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { readCache, writeCache } from "@/lib/cache";
 import { awardPoints, openProfileModal, syncDisplayName, useGamification } from "@/lib/gamification";
+import { scheduleSocialSync } from "@/lib/social";
 import Avatar from "@/components/Avatar";
 import StudyToday from "@/components/StudyToday";
 import SubtaskList, { type Subtask } from "@/components/SubtaskList";
@@ -257,6 +258,7 @@ export default function TodayDashboard() {
     }
     setUserName(trimmed);
     syncDisplayName(trimmed);
+    scheduleSocialSync({ profile: true });
     writeCache("today:v2:" + today, {
       tasks,
       blocks: timeBlocks,
@@ -281,6 +283,7 @@ export default function TodayDashboard() {
     const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
     setUserName(capitalized);
     syncDisplayName(capitalized);
+    scheduleSocialSync({ profile: true });
     setShowNameModal(false);
     writeCache("today:v2:" + today, {
       tasks,
@@ -325,6 +328,7 @@ export default function TodayDashboard() {
           t.id === tempId ? { ...created, subtasks: normalizeSubtasks(created.subtasks) } : t
         )
       );
+      scheduleSocialSync({ stats: true });
     }
   }
 
@@ -351,6 +355,7 @@ export default function TodayDashboard() {
       nextStatus === "completed" ? 1 : -1,
       nextStatus === "completed" ? "Task completed" : "Task undone"
     );
+    scheduleSocialSync({ stats: true });
   }
 
   // Toggle Subtask — optimistic with rollback on failure
@@ -408,7 +413,9 @@ export default function TodayDashboard() {
     if (error) {
       setErr(error.message);
       if (removed) setTasks((prev) => [removed, ...prev]);
+      return;
     }
+    scheduleSocialSync({ stats: true });
   }
 
   // Move Overdue Task to Today
@@ -416,7 +423,8 @@ export default function TodayDashboard() {
     setTasks((prev) =>
       prev.map((x) => (x.id === t.id ? { ...x, due_date: today } : x))
     );
-    await sb.from("tasks").update({ due_date: today }).eq("id", t.id);
+    const { error } = await sb.from("tasks").update({ due_date: today }).eq("id", t.id);
+    if (!error) scheduleSocialSync({ stats: true });
   }
 
   // Toggle Habit on Today (Optimistic)
@@ -435,6 +443,7 @@ export default function TodayDashboard() {
         return;
       }
       awardPoints(-2, "Habit undone");
+      scheduleSocialSync({ stats: true });
     } else {
       setHabitCompletedIds((prev) => [...prev, habitId]);
       const { error } = await sb
@@ -447,6 +456,7 @@ export default function TodayDashboard() {
         return;
       }
       awardPoints(2, "Habit completed");
+      scheduleSocialSync({ stats: true });
     }
   }
 

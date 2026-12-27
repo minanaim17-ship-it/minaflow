@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { readCache, writeCache } from "@/lib/cache";
 import { awardPoints } from "@/lib/gamification";
+import { scheduleSocialSync } from "@/lib/social";
 import {
   FlameIcon,
   PlusIcon,
@@ -503,6 +504,7 @@ export default function HabitsPage() {
         return;
       }
       awardPoints(-2, "Habit undone");
+      scheduleSocialSync({ stats: true });
       return;
     }
     const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -522,6 +524,7 @@ export default function HabitsPage() {
         prev.map((l) => (l.id === tempId ? { ...l, id: newId } : l))
       );
       awardPoints(2, "Habit completed");
+      scheduleSocialSync({ stats: true });
     }
   }
 
@@ -593,6 +596,7 @@ export default function HabitsPage() {
 
     setFormSaving(false);
     setModalOpen(false);
+    scheduleSocialSync({ stats: true });
   }
 
   async function confirmDeleteHabit() {
@@ -610,6 +614,7 @@ export default function HabitsPage() {
     setHabits((prev) => prev?.filter((h) => h.id !== target.id) ?? []);
     setLogs((prev) => prev.filter((l) => l.habit_id !== target.id));
     setDeleteTarget(null);
+    scheduleSocialSync({ stats: true });
   }
 
   return (

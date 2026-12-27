@@ -9,6 +9,7 @@ import {
   saveProfile,
   useGamification,
 } from "@/lib/gamification";
+import { scheduleSocialSync } from "@/lib/social";
 
 const EMOJI_PRESETS = ["⭐", "🔥", "💎", "⚡", "🪙", "🏆"];
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
@@ -167,6 +168,7 @@ export default function ProfileModal() {
     }
 
     setSaving(false);
+    scheduleSocialSync({ profile: true, stats: true });
     closeProfileModal();
   }
 

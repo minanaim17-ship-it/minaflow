@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SunIcon, CheckCircleIcon, FlameIcon, SparklesIcon, LogOutIcon, ClockIcon, BarChartIcon, EditIcon } from "@/components/Icons";
+import { SunIcon, CheckCircleIcon, FlameIcon, SparklesIcon, LogOutIcon, ClockIcon, BarChartIcon, EditIcon, UsersIcon } from "@/components/Icons";
 import Avatar from "@/components/Avatar";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useEffect, useState } from "react";
@@ -15,6 +15,7 @@ const items = [
   { href: "/habits", label: "Habits",   icon: FlameIcon },
   { href: "/study",  label: "Pomodoro", icon: ClockIcon },
   { href: "/report", label: "Report",   icon: BarChartIcon },
+  { href: "/leaderboard", label: "Friends", icon: UsersIcon },
 ];
 
 export default function Nav() {
@@ -143,21 +144,21 @@ export default function Nav() {
             <Link
               key={item.href}
               href={item.href}
-              className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-medium transition ${
+              className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[10px] font-medium transition ${
                 active ? "text-accentLight" : "text-mute hover:text-slate-200"
               }`}
             >
               <div
-                className={`relative flex h-9 w-12 items-center justify-center rounded-full transition ${
+                className={`relative flex h-9 w-10 items-center justify-center rounded-full transition ${
                   active ? "bg-accent/20" : ""
                 }`}
               >
                 <Icon className={`h-4.5 w-4.5 ${active ? "text-accentLight" : "text-mute"}`} style={{ width: 18, height: 18 }} />
                 {isPomodoro && timerRunning && !active && (
-                  <span className="absolute top-1 right-2 h-2 w-2 rounded-full bg-accentLight animate-pulse" />
+                  <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-accentLight animate-pulse" />
                 )}
               </div>
-              <span>{item.label}</span>
+              <span className="max-w-full truncate">{item.label}</span>
             </Link>
           );
         })}
