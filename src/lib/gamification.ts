@@ -26,7 +26,7 @@ export const DEFAULT_CURRENCY_EMOJI = "⭐";
 
 const INITIAL: GamificationState = {
   loaded: false,
-  name: "Mina",
+  name: "User",
   avatarUrl: null,
   currencyEmoji: DEFAULT_CURRENCY_EMOJI,
   points: 0,

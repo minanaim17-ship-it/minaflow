@@ -74,7 +74,7 @@ export default function TodayDashboard() {
   const profile = useGamification();
 
   const [loading, setLoading] = useState(true);
-  const [userName, setUserName] = useState("Mina");
+  const [userName, setUserName] = useState("User");
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState("");
   // One-time username prompt: shown until username_updated_v2 flag is set
@@ -137,10 +137,10 @@ export default function TodayDashboard() {
       sb.from("habit_logs").select("habit_id").eq("day", today),
     ]);
 
-    let nextName = "Mina";
+    let nextName = "User";
     const u = userRes.data.session?.user;
     if (u) {
-      const raw = u.user_metadata?.full_name || u.user_metadata?.name || u.email?.split("@")[0] || "Mina";
+      const raw = u.user_metadata?.full_name || u.user_metadata?.name || u.email?.split("@")[0] || "User";
       nextName = raw.charAt(0).toUpperCase() + raw.slice(1);
       setUserName(nextName);
     }

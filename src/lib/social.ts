@@ -206,13 +206,19 @@ export async function syncMyProfile(): Promise<{
 
 function normalizeProfile(raw: unknown): ProfileRecord {
   const r = (raw ?? {}) as Record<string, unknown>;
-  const code = typeof r.friend_code === "string" && r.friend_code ? r.friend_code : "MINA-0000";
+  const displayName =
+    typeof r.display_name === "string" && r.display_name.trim()
+      ? r.display_name.trim()
+      : "Explorer";
+  const fallbackPrefix =
+    displayName.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 20) || "user";
+  const code =
+    typeof r.friend_code === "string" && r.friend_code
+      ? r.friend_code
+      : `${fallbackPrefix}-0000`;
   return {
     user_id: String(r.user_id ?? ""),
-    display_name:
-      typeof r.display_name === "string" && r.display_name.trim()
-        ? r.display_name.trim()
-        : "Explorer",
+    display_name: displayName,
     avatar_url: typeof r.avatar_url === "string" && r.avatar_url ? r.avatar_url : null,
     currency_emoji:
       typeof r.currency_emoji === "string" && r.currency_emoji.trim()

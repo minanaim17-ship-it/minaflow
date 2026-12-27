@@ -56,6 +56,55 @@ create table if not exists public.daily_stats (
 );
 create index if not exists daily_stats_date_idx on public.daily_stats (date);
 
+-- ── Friend code generation ───────────────────────────────────────────────────
+-- Prefix comes from the user's display name (email local-part if the name is
+-- empty, then "user"), sanitized to lowercase a-z/0-9, plus 4 unique digits.
+-- Example: "Mina Naim" -> "minanaim-4821".
+create or replace function public.generate_friend_code(p_display_name text, p_email text)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  prefix text;
+  candidate text;
+  attempts int := 0;
+begin
+  prefix := regexp_replace(lower(coalesce(trim(p_display_name), '')), '[^a-z0-9]+', '', 'g');
+
+  if prefix = '' then
+    prefix := regexp_replace(
+      lower(split_part(coalesce(trim(p_email), ''), '@', 1)),
+      '[^a-z0-9]+',
+      '',
+      'g'
+    );
+  end if;
+
+  if prefix = '' then
+    prefix := 'user';
+  end if;
+
+  prefix := left(prefix, 20);
+
+  loop
+    attempts := attempts + 1;
+    if attempts <= 50 then
+      candidate := prefix || '-' || lpad((floor(random() * 10000))::int::text, 4, '0');
+    else
+      -- Extremely unlikely fallback if every 4-digit suffix for this prefix is taken.
+      candidate := prefix || '-' || lpad((floor(random() * 100000000))::int::text, 8, '0');
+    end if;
+    exit when not exists (select 1 from public.profiles p where p.friend_code = candidate);
+  end loop;
+
+  return candidate;
+end;
+$$;
+
+revoke all on function public.generate_friend_code(text, text) from public;
+
 -- ── Profile preparation: friend code, email, updated_at ──────────────────────
 create or replace function public.prepare_profile()
 returns trigger
@@ -63,26 +112,18 @@ language plpgsql
 security definer
 set search_path = public
 as $$
-declare
-  candidate text;
 begin
-  -- Never allow a friend code to be overwritten once assigned.
-  if tg_op = 'UPDATE' and old.friend_code is not null and length(trim(old.friend_code)) > 0 then
-    new.friend_code := old.friend_code;
-  end if;
-
-  if new.friend_code is null or length(trim(new.friend_code)) = 0 then
-    loop
-      candidate := 'MINA-' || lpad((floor(random() * 10000))::int::text, 4, '0');
-      exit when not exists (select 1 from public.profiles where friend_code = candidate);
-    end loop;
-    new.friend_code := candidate;
-  end if;
-
-  new.friend_code := upper(trim(new.friend_code));
-
+  -- Always keep the email available as a fallback for the friend code prefix.
   if new.email is null or length(trim(new.email)) = 0 then
     select u.email into new.email from auth.users u where u.id = new.user_id;
+  end if;
+
+  -- Generate only when missing. Regular updates omit friend_code so NEW keeps
+  -- OLD; explicit updates (like the legacy-code migration below) are preserved.
+  if new.friend_code is null or length(trim(new.friend_code)) = 0 then
+    new.friend_code := public.generate_friend_code(new.display_name, new.email);
+  else
+    new.friend_code := trim(new.friend_code);
   end if;
 
   new.updated_at := now();
@@ -345,3 +386,12 @@ revoke all on public.daily_stats from anon, authenticated;
 grant select, insert, update on public.profiles to authenticated;
 grant select, insert, update, delete on public.friendships to authenticated;
 grant select, insert, update, delete on public.daily_stats to authenticated;
+
+-- ── Migration: replace legacy hardcoded "MINA-xxxx" codes ────────────────────
+-- For databases that ran the previous version of this script: regenerate any
+-- old hardcoded "MINA-" code from the user's own display name / email, unless
+-- their display name is literally "Mina". Safe to run more than once.
+update public.profiles p
+set friend_code = public.generate_friend_code(p.display_name, p.email)
+where lower(p.friend_code) like 'mina-%'
+  and lower(trim(coalesce(p.display_name, ''))) <> 'mina';
