@@ -1,5 +1,6 @@
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { awardPoints } from "@/lib/gamification";
+import { triggerAlarm } from "@/lib/alarm";
 
 export type Mode = "focus" | "short_break" | "long_break";
 
@@ -321,7 +322,7 @@ function nextAfter(state: StudyState, finishedMode: Mode, focusCount: number): S
   };
 }
 
-function finishInto(state: StudyState, seconds: number): StudyState {
+function finishInto(state: StudyState, seconds: number, ringAlarm = true): StudyState {
   const subject = state.subjects.find((x) => x.id === state.timer.subjectId) ?? null;
   const endedAt = state.timer.endsAt ?? Date.now();
   const startedAt = new Date(endedAt - seconds * 1000).toISOString();
@@ -343,6 +344,7 @@ function finishInto(state: StudyState, seconds: number): StudyState {
   queueMicrotask(() => {
     void pushSession(session);
     celebrate(session);
+    if (ringAlarm) triggerAlarm(session.kind);
     if (session.kind === "focus") {
       const full = Math.max(1, durationSeconds(state, "focus"));
       const ratio = Math.min(1, session.seconds / full);
@@ -376,7 +378,8 @@ export function skipTimer() {
   if (state.timer.mode === "focus" && elapsed >= 30) {
     saveState(finishInto(
       { ...state, timer: { ...state.timer, status: "running", endsAt: Date.now() } },
-      elapsed
+      elapsed,
+      false
     ));
     return;
   }
@@ -501,8 +504,6 @@ async function pushSession(session: Session) {
 }
 
 function celebrate(session: Session) {
-  try { navigator.vibrate?.([180, 80, 180, 80, 280]); } catch { /* ignore */ }
-  beep();
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   const title = session.kind === "focus" ? "Focus session complete" : "Break's over";
   const body =
@@ -510,28 +511,4 @@ function celebrate(session: Session) {
       ? `${session.subjectName} · ${Math.round(session.seconds / 60)} min. Time for a short break.`
       : "Ready to focus again?";
   try { new Notification(title, { body, silent: false }); } catch { /* blocked */ }
-}
-
-function beep() {
-  try {
-    const Ctx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new Ctx();
-    [0, 0.28].forEach((at) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = at === 0 ? 740 : 988;
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      const t = ctx.currentTime + at;
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
-      osc.start(t);
-      osc.stop(t + 0.24);
-    });
-    window.setTimeout(() => ctx.close().catch(() => {}), 1200);
-  } catch { /* no audio context */ }
 }

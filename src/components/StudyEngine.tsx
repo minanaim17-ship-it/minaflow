@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { pump } from "@/lib/study";
+import { initAlarm, installAlarmUnlock } from "@/lib/alarm";
 
 /**
  * Keeps a running Pomodoro timer alive on every page, including when the
@@ -10,6 +11,12 @@ import { pump } from "@/lib/study";
  */
 export default function StudyEngine() {
   useEffect(() => {
+    try {
+      installAlarmUnlock();
+      void initAlarm();
+    } catch {
+      /* alarm setup unavailable */
+    }
     const tick = () => {
       try { pump(); } catch { /* localStorage unavailable or corrupt — no-op */ }
     };

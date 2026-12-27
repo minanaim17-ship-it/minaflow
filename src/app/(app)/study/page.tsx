@@ -20,6 +20,13 @@ import {
   type Mode,
   type StudyState,
 } from "@/lib/study";
+import {
+  stopAlarm,
+  unlockAlarmAudio,
+  usePomodoroAlarm,
+} from "@/lib/alarm";
+import AlarmSettings from "@/components/AlarmSettings";
+import { BellIcon, StopIcon } from "@/components/Icons";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -192,6 +199,7 @@ export default function StudyPage() {
   const [notify, setNotify] = useState<"unknown" | NotificationPermission>("unknown");
   const [tab, setTab] = useState<TabId>("timer");
   const [initError, setInitError] = useState<string | null>(null);
+  const alarm = usePomodoroAlarm();
 
   useEffect(() => {
     try {
@@ -308,6 +316,24 @@ export default function StudyPage() {
 
   return (
     <div className="space-y-5">
+      {/* Alarm ringing banner */}
+      {alarm.playing && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warn/40 bg-warn/10 p-3 shadow-card sm:px-4">
+          <div className="flex items-center gap-2.5 text-sm font-semibold text-warn">
+            <BellIcon className="h-4 w-4 animate-pulse" />
+            <span>Alarm ringing</span>
+          </div>
+          <button
+            type="button"
+            onClick={stopAlarm}
+            className="btn-danger px-3 py-2 text-xs"
+          >
+            <StopIcon className="h-3.5 w-3.5" />
+            Stop Alarm
+          </button>
+        </div>
+      )}
+
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-3">
@@ -405,7 +431,14 @@ export default function StudyPage() {
                   Pause
                 </button>
               ) : (
-                <button type="button" onClick={startTimer} className="btn shadow-glow">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void unlockAlarmAudio();
+                    startTimer();
+                  }}
+                  className="btn shadow-glow"
+                >
                   Start
                 </button>
               )}
@@ -435,6 +468,9 @@ export default function StudyPage() {
               </button>
             )}
           </section>
+
+          {/* Alarm sound settings */}
+          <AlarmSettings />
 
           {/* Quick stats */}
           <section className="grid grid-cols-3 gap-3">
