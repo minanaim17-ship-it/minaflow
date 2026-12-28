@@ -166,16 +166,16 @@ export function SocialNotificationsBell() {
 
   useEffect(() => {
     if (!open) return;
-    const onPointerDown = (event: MouseEvent) => {
+    const onPointerDown = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setOpen(false);
     };
-    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
     return () => {
-      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);
@@ -204,56 +204,67 @@ export function SocialNotificationsBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-[calc(100%+0.5rem)] z-[60] w-[min(calc(100vw-1.5rem),21rem)] overflow-hidden rounded-2xl border border-white/10 bg-card/95 shadow-cardHover backdrop-blur-xl">
-          <div className="flex items-center justify-between gap-2 border-b border-white/5 px-3 py-2.5">
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-white">Social Notifications</div>
-              <div className="text-[10px] text-mute">Gifts, reactions &amp; support comments</div>
+        <>
+          <div
+            aria-hidden="true"
+            onClick={() => setOpen(false)}
+            className="fixed inset-x-0 top-0 z-[65] h-screen bg-black/25 sm:hidden"
+          />
+          <div
+            role="dialog"
+            aria-label="Social notifications"
+            className="fixed inset-x-3 top-16 z-[70] max-h-[70vh] w-auto overflow-y-auto break-words rounded-2xl border border-white/10 bg-[#111827] p-3 text-left shadow-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[420px] sm:w-80 sm:overflow-hidden sm:p-4"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5 sm:pb-3">
+              <div className="min-w-0">
+                <div className="break-words text-xs font-semibold text-white">Social Notifications</div>
+                <div className="break-words text-[10px] text-mute">Gifts, reactions &amp; support comments</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => markAllSocialNotificationsRead()}
+                disabled={unread === 0}
+                className="shrink-0 rounded-lg px-2 py-1 text-[10px] font-medium text-accentLight transition hover:bg-accent/10 disabled:cursor-not-allowed disabled:text-mute disabled:opacity-50"
+              >
+                Mark all read
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => markAllSocialNotificationsRead()}
-              disabled={unread === 0}
-              className="shrink-0 rounded-lg px-2 py-1 text-[10px] font-medium text-accentLight transition hover:bg-accent/10 disabled:cursor-not-allowed disabled:text-mute disabled:opacity-50"
-            >
-              Mark all read
-            </button>
-          </div>
-          <ul className="max-h-80 divide-y divide-white/5 overflow-y-auto">
-            {state.notifications.length === 0 ? (
-              <li className="px-3 py-7 text-center text-xs text-mute">
-                No social notifications yet.
-              </li>
-            ) : (
-              state.notifications.slice(0, 20).map((notification) => (
-                <li key={notification.id}>
-                  <button
-                    type="button"
-                    onClick={() => markSocialNotificationRead(notification.id)}
-                    className={`flex w-full items-start gap-2 px-3 py-2.5 text-left transition hover:bg-white/5 ${
-                      notification.read ? "opacity-65" : ""
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
-                        notification.read ? "bg-white/15" : "bg-accent"
-                      }`}
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="block break-words text-xs font-medium leading-relaxed text-slate-100">
-                        {notification.message}
-                      </span>
-                      <span className="mt-0.5 block text-[10px] text-mute">
-                        {timeAgo(notification.createdAt)}
-                      </span>
-                    </span>
-                  </button>
+            <ul className="max-h-80 divide-y divide-white/5 overflow-y-auto overscroll-contain">
+              {state.notifications.length === 0 ? (
+                <li className="break-words px-2 py-7 text-center text-xs text-mute">
+                  No social notifications yet.
                 </li>
-              ))
-            )}
-          </ul>
-        </div>
+              ) : (
+                state.notifications.slice(0, 20).map((notification) => (
+                  <li key={notification.id}>
+                    <button
+                      type="button"
+                      onClick={() => markSocialNotificationRead(notification.id)}
+                      className={`flex w-full items-start gap-2 px-2 py-2.5 text-left transition hover:bg-white/5 sm:px-1 ${
+                        notification.read ? "opacity-65" : ""
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
+                          notification.read ? "bg-white/15" : "bg-accent"
+                        }`}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block break-words text-xs font-medium leading-relaxed text-slate-100">
+                          {notification.message}
+                        </span>
+                        <span className="mt-0.5 block break-words text-[10px] text-mute">
+                          {timeAgo(notification.createdAt)}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ))
+              )}
+            </ul>
+          </div>
+        </>
       )}
     </div>
   );
