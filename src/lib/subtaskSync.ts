@@ -1,0 +1,285 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import type { Subtask } from "@/components/SubtaskList";
+import { supabaseBrowser } from "@/lib/supabase/client";
+import {
+  awardSubtaskPoints,
+  registerCompletedSubtasks,
+  showNoticeToast,
+} from "@/lib/gamification";
+import { triggerCompanionReaction } from "@/lib/companion";
+
+type SubtaskTask = { id: string; subtasks: Subtask[] };
+
+type Options<T extends SubtaskTask> = {
+  getTasks: () => T[];
+  setTasks: (updater: (prev: T[]) => T[]) => void;
+  onError: (message: string) => void;
+};
+
+const FLUSH_DEBOUNCE_MS = 180;
+
+/**
+ * Serializes per-task subtask writes, batches rapid toggles, protects pending
+ * local state from background reloads, and rolls back failed writes safely.
+ */
+export function useSubtaskSync<T extends SubtaskTask>(options: Options<T>) {
+  const sb = useMemo(() => supabaseBrowser(), []);
+
+  const getTasksRef = useRef(options.getTasks);
+  const setTasksRef = useRef(options.setTasks);
+  const onErrorRef = useRef(options.onError);
+  getTasksRef.current = options.getTasks;
+  setTasksRef.current = options.setTasks;
+  onErrorRef.current = options.onError;
+
+  // Last state confirmed by the database, used for rollback on real failures.
+  const committedRef = useRef<Map<string, Map<string, boolean>>>(new Map());
+  // Subtask ids waiting to be persisted, grouped by parent task.
+  const dirtyRef = useRef<Map<string, Set<string>>>(new Map());
+  const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const queuesRef = useRef<Map<string, Promise<void>>>(new Map());
+  const activeRef = useRef<Set<string>>(new Set());
+
+  const setCommittedTask = useCallback((taskId: string, subtasks: Subtask[]) => {
+    const map = new Map<string, boolean>();
+    for (const sub of subtasks ?? []) {
+      if (sub.id) map.set(sub.id, Boolean(sub.done));
+    }
+    committedRef.current.set(taskId, map);
+  }, []);
+
+  const isTaskPending = useCallback((taskId: string) => {
+    if (activeRef.current.has(taskId)) return true;
+    if (timersRef.current.has(taskId)) return true;
+    const dirty = dirtyRef.current.get(taskId);
+    return !!dirty && dirty.size > 0;
+  }, []);
+
+  const flushTask = useCallback(
+    async (taskId: string) => {
+      activeRef.current.add(taskId);
+      try {
+        while (true) {
+          const dirty = dirtyRef.current.get(taskId);
+          if (!dirty || dirty.size === 0) break;
+          const entries = Array.from(dirty);
+          dirty.clear();
+          if (dirty.size === 0) dirtyRef.current.delete(taskId);
+
+          for (const subId of entries) {
+            const task = getTasksRef.current().find((t) => t.id === taskId);
+            const sub = task?.subtasks?.find((s) => s.id === subId);
+            if (!sub) continue;
+
+            const desired = Boolean(sub.done);
+            let committed = committedRef.current.get(taskId);
+            if (!committed) {
+              committed = new Map<string, boolean>();
+              committedRef.current.set(taskId, committed);
+            }
+            if (!committed.has(subId)) committed.set(subId, !desired);
+            const previous = committed.get(subId) as boolean;
+            if (previous === desired) continue;
+
+            const { data: updatedRows, error } = await sb
+              .from("subtasks")
+              .update({ done: desired })
+              .eq("id", subId)
+              .eq("task_id", taskId)
+              .select("id");
+
+            if (error || !updatedRows || updatedRows.length === 0) {
+              const message =
+                error?.message ?? "Subtask not found or permission denied.";
+              console.error("[Subtasks] Failed to update subtask:", error ?? message);
+
+              const hasNewer = dirtyRef.current.get(taskId)?.has(subId) ?? false;
+              if (!hasNewer) {
+                // Roll back only this subtask to the last DB-confirmed value.
+                setTasksRef.current((prev) =>
+                  prev.map((t) =>
+                    t.id !== taskId
+                      ? t
+                      : {
+                          ...t,
+                          subtasks: (t.subtasks ?? []).map((s) =>
+                            s.id === subId ? { ...s, done: previous } : s
+                          ),
+                        }
+                  )
+                );
+              }
+              onErrorRef.current(`Failed to update subtask: ${message}`);
+              showNoticeToast(
+                "Subtask update failed — change reverted.",
+                "Could not save"
+              );
+              continue;
+            }
+
+            committed.set(subId, desired);
+            const delta = awardSubtaskPoints(
+              subId,
+              desired,
+              desired ? "Subtask completed" : "Subtask undone"
+            );
+            if (desired && delta > 0) {
+              triggerCompanionReaction("Subtask complete! High paw! 🐾");
+            }
+          }
+        }
+      } finally {
+        activeRef.current.delete(taskId);
+      }
+    },
+    [sb]
+  );
+
+  const enqueueFlush = useCallback(
+    (taskId: string) => {
+      const previous = queuesRef.current.get(taskId) ?? Promise.resolve();
+      const next = previous
+        .then(() => flushTask(taskId))
+        .catch((err) => {
+          console.error("[Subtasks] Unexpected sync failure:", err);
+        });
+      queuesRef.current.set(taskId, next);
+      void next.finally(() => {
+        if (queuesRef.current.get(taskId) === next) {
+          queuesRef.current.delete(taskId);
+        }
+      });
+    },
+    [flushTask]
+  );
+
+  useEffect(() => {
+    return () => {
+      for (const [taskId, timer] of timersRef.current) {
+        clearTimeout(timer);
+        enqueueFlush(taskId);
+      }
+      timersRef.current.clear();
+    };
+  }, [enqueueFlush]);
+
+  const scheduleFlush = useCallback(
+    (taskId: string) => {
+      const existing = timersRef.current.get(taskId);
+      if (existing) clearTimeout(existing);
+      const timer = setTimeout(() => {
+        timersRef.current.delete(taskId);
+        enqueueFlush(taskId);
+      }, FLUSH_DEBOUNCE_MS);
+      timersRef.current.set(taskId, timer);
+    },
+    [enqueueFlush]
+  );
+
+  const toggleSubtask = useCallback(
+    (taskId: string, subId: string) => {
+      const task = getTasksRef.current().find((t) => t.id === taskId);
+      const sub = task?.subtasks?.find((s) => s.id === subId);
+      if (!sub) return;
+
+      const currentDone = Boolean(sub.done);
+      const nextDone = !currentDone;
+
+      let committed = committedRef.current.get(taskId);
+      if (!committed) {
+        committed = new Map<string, boolean>();
+        committedRef.current.set(taskId, committed);
+      }
+      if (!committed.has(subId)) committed.set(subId, currentDone);
+
+      setTasksRef.current((prev) =>
+        prev.map((t) =>
+          t.id !== taskId
+            ? t
+            : {
+                ...t,
+                subtasks: (t.subtasks ?? []).map((s) =>
+                  s.id === subId ? { ...s, done: nextDone } : s
+                ),
+              }
+        )
+      );
+
+      let dirty = dirtyRef.current.get(taskId);
+      if (!dirty) {
+        dirty = new Set<string>();
+        dirtyRef.current.set(taskId, dirty);
+      }
+      dirty.add(subId);
+      scheduleFlush(taskId);
+    },
+    [scheduleFlush]
+  );
+
+  const waitForTaskIdle = useCallback(
+    async (taskId: string) => {
+      while (true) {
+        const timer = timersRef.current.get(taskId);
+        if (timer) {
+          clearTimeout(timer);
+          timersRef.current.delete(taskId);
+          enqueueFlush(taskId);
+        }
+        const queued = queuesRef.current.get(taskId);
+        if (queued) await queued;
+        if (!isTaskPending(taskId)) return;
+        if (!activeRef.current.has(taskId) && !timersRef.current.has(taskId)) {
+          enqueueFlush(taskId);
+        }
+      }
+    },
+    [enqueueFlush, isTaskPending]
+  );
+
+  /**
+   * Merges server data into local state without clobbering tasks that still
+   * have local subtask writes pending. Returns the merged task list.
+   */
+  const applyServerTasks = useCallback(
+    (serverTasks: T[]): T[] => {
+      const current = getTasksRef.current();
+      const merged = serverTasks.map((serverTask) => {
+        if (isTaskPending(serverTask.id)) {
+          const local = current.find((t) => t.id === serverTask.id);
+          return local ?? serverTask;
+        }
+        setCommittedTask(serverTask.id, serverTask.subtasks ?? []);
+        return serverTask;
+      });
+
+      // Only seed rewards from server-confirmed completed subtasks.
+      registerCompletedSubtasks(
+        serverTasks.flatMap((task) =>
+          (task.subtasks ?? [])
+            .filter((sub) => sub.done && sub.id)
+            .map((sub) => sub.id)
+        )
+      );
+
+      setTasksRef.current(() => merged);
+      return merged;
+    },
+    [isTaskPending, setCommittedTask]
+  );
+
+  const syncTaskSubtasks = useCallback(
+    (taskId: string, subtasks: Subtask[]) => {
+      setCommittedTask(taskId, subtasks);
+    },
+    [setCommittedTask]
+  );
+
+  return {
+    toggleSubtask,
+    applyServerTasks,
+    syncTaskSubtasks,
+    waitForTaskIdle,
+  };
+}

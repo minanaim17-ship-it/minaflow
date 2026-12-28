@@ -50,7 +50,49 @@ export type PointsToast = {
 };
 
 const STORAGE_KEY = "minaflow.gamification.v1";
+const SUBTASK_REWARD_KEY = "minaflow.subtaskRewards.v1";
 export const DEFAULT_CURRENCY_EMOJI = "⭐";
+
+function readSubtaskRewardsLocal(): Record<string, true> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(SUBTASK_REWARD_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const result: Record<string, true> = {};
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (value === true && key) result[key] = true;
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function saveSubtaskRewardsLocal() {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(SUBTASK_REWARD_KEY, JSON.stringify(subtaskRewards));
+  } catch {
+    /* quota or private mode */
+  }
+}
+
+let subtaskRewards: Record<string, true> = readSubtaskRewardsLocal();
+let subtaskRewardsReady = false;
+
+function mergeSubtaskRewards(raw: unknown) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
+  let changed = false;
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (value === true && key && !subtaskRewards[key]) {
+      subtaskRewards[key] = true;
+      changed = true;
+    }
+  }
+  if (changed) saveSubtaskRewardsLocal();
+}
 
 const INITIAL: GamificationState = {
   loaded: false,
@@ -277,6 +319,7 @@ async function pushMetadata(extra?: Record<string, unknown>): Promise<string | n
         pet_image_url: s.petImageUrl,
         pet_display_mode: s.petDisplayMode,
         companion_visible: s.companionVisible,
+        ...(subtaskRewardsReady ? { subtask_rewards: subtaskRewards } : {}),
         ...(extra ?? {}),
       },
     });
@@ -335,6 +378,9 @@ export function initGamification(): Promise<void> {
       const { data, error } = await sb.auth.getUser();
       if (error || !data.user) return;
       currentUserEmail = data.user.email ?? null;
+      const meta = (data.user.user_metadata ?? {}) as Record<string, unknown>;
+      mergeSubtaskRewards(meta.subtask_rewards);
+      subtaskRewardsReady = true;
       if (mutationCount !== startMutations) {
         // A productive action or profile save happened before remote metadata
         // finished loading — keep the fresh local state and push it instead.
@@ -349,7 +395,6 @@ export function initGamification(): Promise<void> {
         schedulePersist();
         return;
       }
-      const meta = (data.user.user_metadata ?? {}) as Record<string, unknown>;
       const today = localIso();
       const emailName = data.user.email?.split("@")[0] ?? "";
 
@@ -464,6 +509,7 @@ export function initGamification(): Promise<void> {
         !("pet_image_url" in meta) ||
         !("pet_display_mode" in meta) ||
         !("companion_visible" in meta) ||
+        (!("subtask_rewards" in meta) && Object.keys(subtaskRewards).length > 0) ||
         streak !== rawStreak;
       if (needsSeed) schedulePersist();
     } catch (e) {
@@ -476,8 +522,8 @@ export function initGamification(): Promise<void> {
 }
 
 // ── Actions ───────────────────────────────────────────────────────────────────
-export function awardPoints(delta: number, label: string) {
-  if (!Number.isFinite(delta) || delta === 0) return;
+export function awardPoints(delta: number, label: string): number {
+  if (!Number.isFinite(delta) || delta === 0) return 0;
   mutationCount += 1;
   const today = localIso();
   const prev = memoryState;
@@ -505,6 +551,55 @@ export function awardPoints(delta: number, label: string) {
   } else if (delta > 0) {
     schedulePersist();
   }
+  return applied;
+}
+
+/** Seeds the ledger for completed subtasks so they never award points twice. */
+export function registerCompletedSubtasks(ids: Array<string | null | undefined>) {
+  let changed = false;
+  for (const raw of ids) {
+    const id = typeof raw === "string" ? raw.trim() : "";
+    if (!id || subtaskRewards[id]) continue;
+    subtaskRewards[id] = true;
+    changed = true;
+  }
+  if (changed) {
+    saveSubtaskRewardsLocal();
+    if (memoryState.loaded) schedulePersist();
+  }
+}
+
+/**
+ * Idempotent subtask points:
+ * - checking grants +1 only once while completed (tracked in the ledger)
+ * - unchecking reverses that -1 and clears the ledger entry
+ */
+export function awardSubtaskPoints(
+  subtaskId: string,
+  completed: boolean,
+  label: string
+): number {
+  const id = (subtaskId ?? "").trim();
+  if (!id) return 0;
+  if (completed) {
+    if (subtaskRewards[id]) return 0;
+    subtaskRewards = { ...subtaskRewards, [id]: true };
+    saveSubtaskRewardsLocal();
+    const applied = awardPoints(1, label);
+    return applied > 0 ? 1 : 0;
+  }
+  if (!subtaskRewards[id]) return 0;
+  const applied = awardPoints(-1, label);
+  if (applied < 0) {
+    const next = { ...subtaskRewards };
+    delete next[id];
+    subtaskRewards = next;
+    saveSubtaskRewardsLocal();
+    return -1;
+  }
+  // Points were already at zero, so the deduction could not apply.
+  // Keep the ledger entry so checking again cannot grant duplicate points.
+  return 0;
 }
 
 export function openProfileModal() {
@@ -627,6 +722,8 @@ export async function refreshGamificationFromServer(): Promise<void> {
     if (error || !data.user) return;
     currentUserEmail = data.user.email ?? null;
     const meta = (data.user.user_metadata ?? {}) as Record<string, unknown>;
+    mergeSubtaskRewards(meta.subtask_rewards);
+    subtaskRewardsReady = true;
     const metaPoints =
       typeof meta.points === "number" && Number.isFinite(meta.points)
         ? Math.max(0, Math.round(meta.points))

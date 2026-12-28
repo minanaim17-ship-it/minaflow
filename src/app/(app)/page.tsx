@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { readCache, writeCache } from "@/lib/cache";
 import { awardPoints, openProfileModal, syncDisplayName, useGamification } from "@/lib/gamification";
 import { triggerCompanionReaction } from "@/lib/companion";
+import { useSubtaskSync } from "@/lib/subtaskSync";
 import { scheduleSocialSync } from "@/lib/social";
 import {
   LOCKED_PLACEHOLDER,
@@ -100,6 +101,26 @@ export default function TodayDashboard() {
   const [habitCompletedIds, setHabitCompletedIds] = useState<string[]>([]);
   const [err, setErr] = useState("");
 
+  const tasksRef = useRef<Task[]>([]);
+  const applyTasks = useCallback(
+    (updater: Task[] | ((prev: Task[]) => Task[])) => {
+      const prev = tasksRef.current;
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      tasksRef.current = next;
+      setTasks(next);
+    },
+    []
+  );
+  useEffect(() => {
+    tasksRef.current = tasks;
+  }, [tasks]);
+
+  const { toggleSubtask, applyServerTasks } = useSubtaskSync<Task>({
+    getTasks: () => tasksRef.current,
+    setTasks: (updater) => applyTasks(updater),
+    onError: (message) => setErr(message),
+  });
+
   // Quick Add Task State
   const [quickTaskTitle, setQuickTaskTitle] = useState("");
   const [quickTaskPrio, setQuickTaskPrio] = useState<"low" | "medium" | "high" | "urgent">("medium");
@@ -159,7 +180,7 @@ export default function TodayDashboard() {
     }
 
     const rawTasks = (tasksRes.data as Task[]) ?? [];
-    const nextTasks = await Promise.all(
+    let nextTasks = await Promise.all(
       rawTasks.map(async (t) => ({
         ...t,
         title: await decryptField(t.title),
@@ -185,7 +206,7 @@ export default function TodayDashboard() {
       console.error("[Dashboard] Failed to load tasks/subtasks:", tasksRes.error);
       setErr(tasksRes.error.message);
     } else {
-      setTasks(nextTasks);
+      nextTasks = applyServerTasks(nextTasks);
     }
 
     if (blocksRes.error) {
@@ -209,7 +230,7 @@ export default function TodayDashboard() {
     }
 
     setLoading(false);
-  }, [sb, today]);
+  }, [applyServerTasks, sb, today]);
 
   useEffect(() => {
     let cancelled = false;
@@ -420,54 +441,6 @@ export default function TodayDashboard() {
     );
     if (nextStatus === "completed") triggerCompanionReaction("Task complete! You did it! 🎉");
     scheduleSocialSync({ stats: true });
-  }
-
-  // Toggle Subtask — optimistic with rollback on failure
-  async function toggleSubtask(taskId: string, subId: string) {
-    const task = tasks.find((t) => t.id === taskId);
-    const sub = task?.subtasks?.find((s) => s.id === subId);
-    if (!sub) return;
-    const prevDone = sub.done;
-
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.id !== taskId
-          ? t
-          : {
-              ...t,
-              subtasks: (t.subtasks ?? []).map((s) =>
-                s.id === subId ? { ...s, done: !prevDone } : s
-              ),
-            }
-      )
-    );
-
-    const { error } = await sb
-      .from("subtasks")
-      .update({ done: !prevDone })
-      .eq("id", subId);
-    if (error) {
-      console.error("[Dashboard] Failed to update subtask:", error);
-      setErr(`Failed to update subtask: ${error.message}`);
-      setTasks((prev) =>
-        prev.map((t) =>
-          t.id !== taskId
-            ? t
-            : {
-                ...t,
-                subtasks: (t.subtasks ?? []).map((s) =>
-                  s.id === subId ? { ...s, done: prevDone } : s
-                ),
-              }
-        )
-      );
-      return;
-    }
-    awardPoints(
-      !prevDone ? 1 : -1,
-      !prevDone ? "Subtask completed" : "Subtask undone"
-    );
-    if (!prevDone) triggerCompanionReaction("Subtask complete! High paw! 🐾");
   }
 
   // Delete Task — optimistic with rollback

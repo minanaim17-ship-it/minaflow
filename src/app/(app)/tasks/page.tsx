@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { readCache, writeCache } from "@/lib/cache";
 import { awardPoints } from "@/lib/gamification";
 import { triggerCompanionReaction } from "@/lib/companion";
 import { scheduleSocialSync } from "@/lib/social";
+import { useSubtaskSync } from "@/lib/subtaskSync";
 import {
   LOCKED_PLACEHOLDER,
   decryptField,
@@ -89,8 +90,18 @@ const iso = (d: Date) => d.toLocaleDateString("en-CA");
 const TODAY = () => iso(new Date());
 
 function uid() {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    try { return crypto.randomUUID(); } catch { /* ignore */ }
+  if (typeof crypto !== "undefined") {
+    if (typeof crypto.randomUUID === "function") {
+      try { return crypto.randomUUID(); } catch { /* ignore */ }
+    }
+    if (typeof crypto.getRandomValues === "function") {
+      const bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      bytes[6] = (bytes[6] & 0x0f) | 0x40;
+      bytes[8] = (bytes[8] & 0x3f) | 0x80;
+      const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    }
   }
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
@@ -153,11 +164,32 @@ export default function Tasks() {
   const [saving, setSaving] = useState(false);
   const [, startTransition] = useTransition();
 
+  const tasksRef = useRef<Task[]>([]);
+  const applyTasks = useCallback(
+    (updater: Task[] | ((prev: Task[]) => Task[])) => {
+      const prev = tasksRef.current;
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      tasksRef.current = next;
+      setTasks(next);
+    },
+    []
+  );
+  useEffect(() => {
+    tasksRef.current = tasks ?? [];
+  }, [tasks]);
+
+  const { toggleSubtask, applyServerTasks, syncTaskSubtasks, waitForTaskIdle } =
+    useSubtaskSync<Task>({
+      getTasks: () => tasksRef.current,
+      setTasks: (updater) => applyTasks(updater),
+      onError: (message) => setErr(message),
+    });
+
   // Load once; mutations update state optimistically instead of re-fetching
   const load = useCallback(async () => {
     await initE2EE();
     const [t, p] = await Promise.all([
-      sb.from("tasks").select("*, subtasks(title,done)").order("created_at", { ascending: false }),
+      sb.from("tasks").select("*, subtasks(id,title,done)").order("created_at", { ascending: false }),
       sb.from("projects").select("id,name").order("name"),
     ]);
     if (t.error) { setErr(t.error.message); return; }
@@ -178,10 +210,10 @@ export default function Tasks() {
         };
       })
     );
-    setTasks(decrypted);
-    if (!isE2EEEnabled()) writeCache("tasks", decrypted);
+    const merged = applyServerTasks(decrypted);
+    if (!isE2EEEnabled()) writeCache("tasks", merged);
     if (p.data) setProjects(p.data);
-  }, [sb]);
+  }, [applyServerTasks, sb]);
 
   useEffect(() => {
     let cancelled = false;
@@ -306,21 +338,34 @@ export default function Tasks() {
             .single();
           if (data) {
             const inserted = data as Task;
+            const nextSubtasks: Sub[] = [];
             if (t.subtasks.length) {
               const encryptedSubs = await Promise.all(
-                t.subtasks.map(async (sub) => ({
-                  task_id: inserted.id,
-                  title: await encryptField(sub.title),
-                }))
+                t.subtasks.map(async (sub) => {
+                  const subId = uid();
+                  return {
+                    row: {
+                      id: subId,
+                      task_id: inserted.id,
+                      title: await encryptField(sub.title),
+                      done: false,
+                    },
+                    plain: { id: subId, title: sub.title, done: false },
+                  };
+                })
               );
-              await sb.from("subtasks").insert(encryptedSubs);
+              const { error: subErr } = await sb
+                .from("subtasks")
+                .insert(encryptedSubs.map((item) => item.row));
+              if (subErr) throw new Error(subErr.message);
+              nextSubtasks.push(...encryptedSubs.map((item) => item.plain));
             }
             const nextTask: Task = {
               ...inserted,
               title: await decryptField(inserted.title),
               description: await decryptNullable(inserted.description),
               notes: await decryptNullable(inserted.notes),
-              subtasks: t.subtasks.map((sub) => ({ title: sub.title, done: false })),
+              subtasks: nextSubtasks,
             };
             setTasks((prev) => [nextTask, ...(prev ?? [])]);
           }
@@ -344,50 +389,6 @@ export default function Tasks() {
       return;
     }
     scheduleSocialSync({ stats: true });
-  }
-
-  // ── Toggle subtask done ───────────────────────────────────────────────────
-  async function toggleSubtask(task: Task, subIndex: number) {
-    const target = task.subtasks[subIndex];
-    if (!target) return;
-    const updatedSubs = task.subtasks.map((s, i) =>
-      i === subIndex ? { ...s, done: !s.done } : s
-    );
-    // Optimistic update
-    setTasks((prev) =>
-      prev?.map((t) => (t.id === task.id ? { ...t, subtasks: updatedSubs } : t)) ?? null
-    );
-    const { data: subRows, error: rowsErr } = await sb
-      .from("subtasks")
-      .select("id, done")
-      .eq("task_id", task.id)
-      .order("id");
-    const subRow = subRows?.[subIndex];
-    if (rowsErr || !subRow) {
-      console.error("[Tasks] Failed to resolve subtask:", rowsErr ?? "subtask not found");
-      setErr(`Failed to update subtask: ${rowsErr?.message ?? "subtask not found"}`);
-      setTasks((prev) =>
-        prev?.map((t) => (t.id === task.id ? { ...t, subtasks: task.subtasks } : t)) ?? null
-      );
-      return;
-    }
-    const { error } = await sb
-      .from("subtasks")
-      .update({ done: !target.done })
-      .eq("id", subRow.id);
-    if (error) {
-      console.error("[Tasks] Failed to update subtask:", error);
-      setErr(`Failed to update subtask: ${error.message}`);
-      setTasks((prev) =>
-        prev?.map((t) => (t.id === task.id ? { ...t, subtasks: task.subtasks } : t)) ?? null
-      );
-      return;
-    }
-    awardPoints(
-      !target.done ? 1 : -1,
-      !target.done ? "Subtask completed" : "Subtask undone"
-    );
-    if (!target.done) triggerCompanionReaction("Subtask complete! High paw! 🐾");
   }
 
   // ── Edit modal ────────────────────────────────────────────────────────────
@@ -462,15 +463,20 @@ export default function Tasks() {
     let id = draft.id;
     let error: { message: string } | null = null;
     const prevStatus = draft.id ? tasks?.find((t) => t.id === draft.id)?.status ?? null : null;
+    const draftSubs: Sub[] = draft.subtasks.map((s) => ({
+      ...s,
+      id: s.id ?? uid(),
+    }));
 
     // Optimistic update for edits
     if (id) {
-      setTasks((prev) =>
-        prev?.map((t) =>
+      await waitForTaskIdle(id);
+      applyTasks((prev) =>
+        prev.map((t) =>
           t.id === id
-            ? { ...t, ...plainRow, subtasks: draft.subtasks }
+            ? { ...t, ...plainRow, subtasks: draftSubs }
             : t
-        ) ?? null
+        )
       );
       const res = await sb.from("tasks").update(dbRow).eq("id", id);
       error = res.error;
@@ -482,9 +488,9 @@ export default function Tasks() {
         ...plainRow,
         project_id: plainRow.project_id ?? null,
         created_at: new Date().toISOString(),
-        subtasks: draft.subtasks,
+        subtasks: draftSubs,
       };
-      setTasks((prev) => [optimistic, ...(prev ?? [])]);
+      applyTasks((prev) => [optimistic, ...prev]);
       setDraft(null);
       setSaving(false);
       setErr("");
@@ -494,13 +500,13 @@ export default function Tasks() {
       const realId: string | undefined = r.data?.id;
       id = realId;
       if (!error && realId) {
-        setTasks((prev) =>
-          prev?.map((t) =>
+        applyTasks((prev) =>
+          prev.map((t) =>
             t.id === tempId ? { ...t, id: realId, created_at: r.data!.created_at } : t
-          ) ?? null
+          )
         );
       } else if (error) {
-        setTasks((prev) => prev?.filter((t) => t.id !== tempId) ?? null);
+        applyTasks((prev) => prev.filter((t) => t.id !== tempId));
         setErr(error.message);
         setSaving(false);
         return;
@@ -508,21 +514,54 @@ export default function Tasks() {
     }
 
     if (!error && id) {
-      await sb.from("subtasks").delete().eq("task_id", id);
-      if (draft.subtasks.length) {
+      const taskId = id;
+      const { data: existingRows, error: existingErr } = await sb
+        .from("subtasks")
+        .select("id")
+        .eq("task_id", taskId);
+      if (existingErr) {
+        error = existingErr;
+      } else {
+        const existingIds = new Set(
+          ((existingRows as { id: string }[] | null) ?? []).map((row) => row.id)
+        );
+        const draftIds = new Set(draftSubs.map((s) => s.id as string));
+        const toDelete = Array.from(existingIds).filter((subId) => !draftIds.has(subId));
         try {
           const encryptedSubs = await Promise.all(
-            draft.subtasks.map(async (s) => ({
-              task_id: id!,
+            draftSubs.map(async (s) => ({
+              sub: s,
               title: await encryptField(s.title),
-              done: s.done,
             }))
           );
-          const subRes = await sb.from("subtasks").insert(encryptedSubs);
-          if (subRes.error) error = subRes.error;
+          for (const { sub, title } of encryptedSubs) {
+            const subId = sub.id as string;
+            if (existingIds.has(subId)) {
+              const { error: upErr } = await sb
+                .from("subtasks")
+                .update({ title, done: sub.done })
+                .eq("id", subId)
+                .eq("task_id", taskId);
+              if (upErr) { error = upErr; break; }
+            } else {
+              const { error: insErr } = await sb
+                .from("subtasks")
+                .insert({ id: subId, task_id: taskId, title, done: sub.done });
+              if (insErr) { error = insErr; break; }
+            }
+          }
+          if (!error && toDelete.length) {
+            const { error: delErr } = await sb
+              .from("subtasks")
+              .delete()
+              .in("id", toDelete)
+              .eq("task_id", taskId);
+            if (delErr) error = delErr;
+          }
         } catch (err) {
           error = { message: err instanceof Error ? err.message : "Could not encrypt subtasks." };
         }
+        if (!error) syncTaskSubtasks(taskId, draftSubs);
       }
     }
 
@@ -685,7 +724,9 @@ export default function Tasks() {
 
         <SubtaskList
           subtasks={t.subtasks}
-          onToggle={(_, idx) => toggleSubtask(t, idx)}
+          onToggle={(sub) => {
+            if (sub.id) toggleSubtask(t.id, sub.id);
+          }}
         />
       </div>
     );
