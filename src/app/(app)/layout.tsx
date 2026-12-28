@@ -6,21 +6,24 @@ import GamificationRoot from "@/components/GamificationRoot";
 import SocialEngine from "@/components/SocialEngine";
 import SocialNotificationsEngine from "@/components/SocialNotificationsEngine";
 import PrivacyLockBanner from "@/components/PrivacyLockBanner";
+import { EngineeringThemeProvider } from "@/components/EngineeringThemeProvider";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen pt-[env(safe-area-inset-top)] md:pl-64">
-      <Nav />
-      <InstallApp />
-      <StudyEngine />
-      <SocialEngine />
-      <SocialNotificationsEngine />
-      <GamificationRoot />
-      <main className="mx-auto max-w-4xl p-4 pb-28 md:p-8 md:pb-12">
-        <PrivacyLockBanner />
-        {children}
-      </main>
-      <FocusChip />
-    </div>
+    <EngineeringThemeProvider>
+      <div className="min-h-screen pt-[env(safe-area-inset-top)] md:pl-64">
+        <Nav />
+        <InstallApp />
+        <StudyEngine />
+        <SocialEngine />
+        <SocialNotificationsEngine />
+        <GamificationRoot />
+        <main className="mx-auto max-w-4xl p-4 pb-28 md:p-8 md:pb-12">
+          <PrivacyLockBanner />
+          {children}
+        </main>
+        <FocusChip />
+      </div>
+    </EngineeringThemeProvider>
   );
 }

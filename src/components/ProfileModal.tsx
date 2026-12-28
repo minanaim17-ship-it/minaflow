@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Avatar from "@/components/Avatar";
 import SocialNotificationsSettings from "@/components/SocialNotificationsSettings";
+import { EngineeringThemeSwitcher } from "@/components/EngineeringThemeProvider";
 import {
   BUNDOQ_PIXEL_PET_ID,
   MY_DOG_PET_ID,
@@ -1074,6 +1075,9 @@ export default function ProfileModal() {
             </label>
           </div>
         </div>
+
+        {/* Theme switcher (allowlisted accounts only) */}
+        <EngineeringThemeSwitcher />
 
         {/* Social notifications */}
         <SocialNotificationsSettings />

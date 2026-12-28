@@ -1,0 +1,602 @@
+/* MinaFlow engineering themes — isolated and strictly scoped.
+   Classic theme is untouched: no data-theme attribute is applied for Classic. */
+
+/* ─── Theme tokens ─────────────────────────────────────────────────────── */
+html[data-theme="mech_lab"] {
+  color-scheme: dark;
+  --mf-bg: #080D16;
+  --mf-bg-rgb: 8 13 22;
+  --mf-surface: #0C1420;
+  --mf-surface-rgb: 12 20 32;
+  --mf-surface-hover: #162032;
+  --mf-card: #0F1724;
+  --mf-card-rgb: 15 23 36;
+  --mf-card-hover: #162032;
+  --mf-text-strong: #F8FAFC;
+  --mf-text: #DCE6F2;
+  --mf-text-soft: #B7C7DA;
+  --mf-muted: #8FA3BA;
+  --mf-muted-rgb: 143 163 186;
+  --mf-accent: #06B6D4;
+  --mf-accent-rgb: 6 182 212;
+  --mf-accent-hover: #0891B2;
+  --mf-accent-light: #22D3EE;
+  --mf-accent-light-rgb: 34 211 238;
+  --mf-grad-mid: #F59E0B;
+  --mf-grad-mid-rgb: 245 158 11;
+  --mf-grad-end: #22D3EE;
+  --mf-grad-end-rgb: 34 211 238;
+  --mf-warn: #F59E0B;
+  --mf-warn-rgb: 245 158 11;
+  --mf-ok: #10B981;
+  --mf-ok-rgb: 16 185 129;
+  --mf-bad: #F43F5E;
+  --mf-bad-rgb: 244 63 94;
+  --mf-border-soft: rgba(6, 182, 212, 0.18);
+  --mf-border: rgba(6, 182, 212, 0.32);
+  --mf-border-strong: rgba(34, 211, 238, 0.55);
+  --mf-overlay-rgb: 2 6 14;
+  --mf-btn-text: #FFFFFF;
+  --mf-input-bg: #0B1320;
+  --mf-crosshair: rgba(6, 182, 212, 0.4);
+  --mf-scrollbar: rgba(6, 182, 212, 0.28);
+  --mf-shadow-card: 0 4px 18px -8px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(6, 182, 212, 0.06);
+  --mf-shadow-card-hover: 0 8px 26px -8px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(6, 182, 212, 0.22);
+  --mf-shadow-glow: 0 0 22px -6px rgba(6, 182, 212, 0.5);
+  --mf-grid-image:
+    linear-gradient(rgba(6, 182, 212, 0.075) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(6, 182, 212, 0.075) 1px, transparent 1px),
+    linear-gradient(rgba(6, 182, 212, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(6, 182, 212, 0.035) 1px, transparent 1px),
+    radial-gradient(at 100% 0%, rgba(6, 182, 212, 0.12) 0px, transparent 44%),
+    radial-gradient(at 0% 100%, rgba(245, 158, 11, 0.06) 0px, transparent 38%);
+  --mf-grid-size: 48px 48px, 48px 48px, 12px 12px, 12px 12px, 100% 100%, 100% 100%;
+}
+
+html[data-theme="mech_blossom"] {
+  color-scheme: light;
+  --mf-bg: #FFF5F8;
+  --mf-bg-rgb: 255 245 248;
+  --mf-surface: #FFF9FB;
+  --mf-surface-rgb: 255 249 251;
+  --mf-surface-hover: #FFE9F2;
+  --mf-card: #FFFFFF;
+  --mf-card-rgb: 255 255 255;
+  --mf-card-hover: #FFF7FA;
+  --mf-text-strong: #3F1D2E;
+  --mf-text: #4A2438;
+  --mf-text-soft: #6B3A52;
+  --mf-muted: #83526A;
+  --mf-muted-rgb: 131 82 106;
+  --mf-accent: #EC4899;
+  --mf-accent-rgb: 236 72 153;
+  --mf-accent-hover: #DB2777;
+  --mf-accent-light: #A855F7;
+  --mf-accent-light-rgb: 168 85 247;
+  --mf-grad-mid: #A855F7;
+  --mf-grad-mid-rgb: 168 85 247;
+  --mf-grad-end: #C084FC;
+  --mf-grad-end-rgb: 192 132 252;
+  --mf-warn: #B45309;
+  --mf-warn-rgb: 180 83 9;
+  --mf-ok: #059669;
+  --mf-ok-rgb: 5 150 105;
+  --mf-bad: #E11D48;
+  --mf-bad-rgb: 225 29 72;
+  --mf-border-soft: #FCE7F3;
+  --mf-border: #F9A8D4;
+  --mf-border-strong: #F472B6;
+  --mf-overlay-rgb: 63 29 46;
+  --mf-btn-text: #FFFFFF;
+  --mf-input-bg: #FFFFFF;
+  --mf-crosshair: rgba(236, 72, 153, 0.34);
+  --mf-scrollbar: rgba(236, 72, 153, 0.32);
+  --mf-shadow-card: 0 3px 12px -6px rgba(236, 72, 153, 0.22), 0 0 0 1px rgba(249, 168, 212, 0.5);
+  --mf-shadow-card-hover: 0 8px 22px -8px rgba(236, 72, 153, 0.32), 0 0 0 1px rgba(236, 72, 153, 0.5);
+  --mf-shadow-glow: 0 0 20px -6px rgba(236, 72, 153, 0.38);
+  --mf-grid-image:
+    linear-gradient(rgba(236, 72, 153, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(236, 72, 153, 0.055) 1px, transparent 1px),
+    linear-gradient(rgba(168, 85, 247, 0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(168, 85, 247, 0.028) 1px, transparent 1px),
+    radial-gradient(at 100% 0%, rgba(236, 72, 153, 0.09) 0px, transparent 45%),
+    radial-gradient(at 0% 100%, rgba(168, 85, 247, 0.07) 0px, transparent 42%);
+  --mf-grid-size: 40px 40px, 40px 40px, 10px 10px, 10px 10px, 100% 100%, 100% 100%;
+}
+
+/* ─── Base canvas, grid and crosshairs ─────────────────────────────────── */
+html[data-theme="mech_lab"],
+html[data-theme="mech_blossom"] {
+  background-color: var(--mf-bg);
+}
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) body {
+  background-color: var(--mf-bg);
+  color: var(--mf-text);
+  background-image: var(--mf-grid-image);
+  background-size: var(--mf-grid-size);
+  background-attachment: fixed;
+}
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-image:
+    linear-gradient(var(--mf-crosshair), var(--mf-crosshair)),
+    linear-gradient(var(--mf-crosshair), var(--mf-crosshair)),
+    linear-gradient(var(--mf-crosshair), var(--mf-crosshair)),
+    linear-gradient(var(--mf-crosshair), var(--mf-crosshair)),
+    linear-gradient(var(--mf-crosshair), var(--mf-crosshair)),
+    linear-gradient(var(--mf-crosshair), var(--mf-crosshair)),
+    linear-gradient(var(--mf-crosshair), var(--mf-crosshair)),
+    linear-gradient(var(--mf-crosshair), var(--mf-crosshair));
+  background-size: 14px 1px, 1px 14px, 14px 1px, 1px 14px, 14px 1px, 1px 14px, 14px 1px, 1px 14px;
+  background-position:
+    left 12px top 16px, left 18px top 10px,
+    right 12px top 16px, right 18px top 10px,
+    left 12px bottom 16px, left 18px bottom 10px,
+    right 12px bottom 16px, right 18px bottom 10px;
+}
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) ::selection {
+  background: rgb(var(--mf-accent-rgb) / 0.35);
+  color: var(--mf-text-strong);
+}
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) ::-webkit-scrollbar-thumb {
+  background: var(--mf-scrollbar);
+}
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) ::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--mf-accent-rgb) / 0.48);
+}
+
+/* ─── Typography ───────────────────────────────────────────────────────── */
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-white {
+  color: var(--mf-text-strong);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-white\/20 {
+  color: rgb(var(--mf-muted-rgb) / 0.35);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-slate-100 {
+  color: var(--mf-text-strong);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-slate-200 {
+  color: var(--mf-text);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-slate-300 {
+  color: var(--mf-text-soft);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-slate-400 {
+  color: var(--mf-muted);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-mute {
+  color: var(--mf-muted);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-mute\/80 {
+  color: rgb(var(--mf-muted-rgb) / 0.8);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-mute\/70 {
+  color: rgb(var(--mf-muted-rgb) / 0.7);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-mute\/60 {
+  color: rgb(var(--mf-muted-rgb) / 0.6);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-mute\/50 {
+  color: rgb(var(--mf-muted-rgb) / 0.5);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-accent {
+  color: var(--mf-accent);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-accentLight {
+  color: var(--mf-accent-light);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-ok {
+  color: var(--mf-ok);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-ok\/70 {
+  color: rgb(var(--mf-ok-rgb) / 0.7);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-warn {
+  color: var(--mf-warn);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-bad {
+  color: var(--mf-bad);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-orange-300,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-orange-400,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-amber-300 {
+  color: var(--mf-warn);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .text-pink-300 {
+  color: var(--mf-accent);
+}
+
+html[data-theme="mech_blossom"] .btn,
+html[data-theme="mech_blossom"] .btn-danger,
+html[data-theme="mech_blossom"] .bg-accent.text-white,
+html[data-theme="mech_blossom"] .bg-accentHover.text-white,
+html[data-theme="mech_blossom"] .bg-bad.text-white,
+html[data-theme="mech_blossom"] .bg-warn.text-white,
+html[data-theme="mech_blossom"] .bg-ok.text-white,
+html[data-theme="mech_blossom"] .from-accent.text-white,
+html[data-theme="mech_blossom"] .from-accentLight.text-white {
+  color: var(--mf-btn-text);
+}
+
+/* ─── Backgrounds ──────────────────────────────────────────────────────── */
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-bg { background-color: var(--mf-bg); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-bg\/90 { background-color: rgb(var(--mf-bg-rgb) / 0.9); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-bg\/80 { background-color: rgb(var(--mf-bg-rgb) / 0.8); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-bg\/70 { background-color: rgb(var(--mf-bg-rgb) / 0.7); }
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-surface { background-color: var(--mf-surface); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-surface\/95 { background-color: rgb(var(--mf-surface-rgb) / 0.95); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-surface\/90 { background-color: rgb(var(--mf-surface-rgb) / 0.9); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-surface\/80 { background-color: rgb(var(--mf-surface-rgb) / 0.8); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-surface\/70 { background-color: rgb(var(--mf-surface-rgb) / 0.7); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-surface\/60 { background-color: rgb(var(--mf-surface-rgb) / 0.6); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-surface\/50 { background-color: rgb(var(--mf-surface-rgb) / 0.5); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-surface\/40 { background-color: rgb(var(--mf-surface-rgb) / 0.4); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-surface\/30 { background-color: rgb(var(--mf-surface-rgb) / 0.3); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-surfaceHover { background-color: var(--mf-surface-hover); }
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-card { background-color: var(--mf-card); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-card\/95 { background-color: rgb(var(--mf-card-rgb) / 0.95); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-card\/85 { background-color: rgb(var(--mf-card-rgb) / 0.85); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-card\/80 { background-color: rgb(var(--mf-card-rgb) / 0.8); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-card\/70 { background-color: rgb(var(--mf-card-rgb) / 0.7); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-card\/60 { background-color: rgb(var(--mf-card-rgb) / 0.6); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-cardHover { background-color: var(--mf-card-hover); }
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-white { background-color: var(--mf-card); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-white\/5 { background-color: rgb(var(--mf-accent-rgb) / 0.06); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-white\/10 { background-color: rgb(var(--mf-accent-rgb) / 0.1); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-white\/15 { background-color: rgb(var(--mf-accent-rgb) / 0.15); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-white\/20 { background-color: rgb(var(--mf-accent-rgb) / 0.2); }
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-slate-800\/60 { background-color: rgb(var(--mf-surface-rgb) / 0.75); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-slate-400 { background-color: var(--mf-muted); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-slate-300\/15 { background-color: rgb(var(--mf-muted-rgb) / 0.15); }
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-black\/70 { background-color: rgb(var(--mf-overlay-rgb) / 0.72); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-black\/80 { background-color: rgb(var(--mf-overlay-rgb) / 0.82); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-black\/25 { background-color: rgb(var(--mf-overlay-rgb) / 0.22); }
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-accent { background-color: var(--mf-accent); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-accentHover { background-color: var(--mf-accent-hover); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-accent\/5 { background-color: rgb(var(--mf-accent-rgb) / 0.05); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-accent\/10 { background-color: rgb(var(--mf-accent-rgb) / 0.1); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-accent\/15 { background-color: rgb(var(--mf-accent-rgb) / 0.15); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-accent\/20 { background-color: rgb(var(--mf-accent-rgb) / 0.2); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-accent\/25 { background-color: rgb(var(--mf-accent-rgb) / 0.25); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-accent\/30 { background-color: rgb(var(--mf-accent-rgb) / 0.3); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-accent\/40 { background-color: rgb(var(--mf-accent-rgb) / 0.4); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-accentLight { background-color: var(--mf-accent-light); }
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-ok { background-color: var(--mf-ok); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-ok\/10 { background-color: rgb(var(--mf-ok-rgb) / 0.1); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-ok\/15 { background-color: rgb(var(--mf-ok-rgb) / 0.15); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-ok\/25 { background-color: rgb(var(--mf-ok-rgb) / 0.25); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-ok\/60 { background-color: rgb(var(--mf-ok-rgb) / 0.6); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-warn { background-color: var(--mf-warn); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-warn\/10 { background-color: rgb(var(--mf-warn-rgb) / 0.1); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-warn\/15 { background-color: rgb(var(--mf-warn-rgb) / 0.15); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-bad { background-color: var(--mf-bad); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-bad\/5 { background-color: rgb(var(--mf-bad-rgb) / 0.05); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-bad\/10 { background-color: rgb(var(--mf-bad-rgb) / 0.1); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-bad\/15 { background-color: rgb(var(--mf-bad-rgb) / 0.15); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-bad\/20 { background-color: rgb(var(--mf-bad-rgb) / 0.2); }
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-orange-400\/10,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-orange-400\/15,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-amber-400\/15 {
+  background-color: rgb(var(--mf-warn-rgb) / 0.12);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-sky-400\/10,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-sky-300\/15,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-indigo-400\/15 {
+  background-color: rgb(var(--mf-accent-light-rgb) / 0.12);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-\[\#8B5CF6\]\/25 {
+  background-color: rgb(var(--mf-accent-rgb) / 0.25);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .bg-\[\#111827\] {
+  background-color: var(--mf-card);
+}
+
+/* ─── Borders and rings ────────────────────────────────────────────────── */
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-white\/5 { border-color: var(--mf-border-soft); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-white\/10 { border-color: var(--mf-border); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-white\/15,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-white\/20,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-white\/25,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-white {
+  border-color: var(--mf-border-strong);
+}
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-accent { border-color: var(--mf-accent); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-accentLight { border-color: var(--mf-accent-light); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-accent\/20 { border-color: rgb(var(--mf-accent-rgb) / 0.2); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-accent\/25 { border-color: rgb(var(--mf-accent-rgb) / 0.25); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-accent\/30 { border-color: rgb(var(--mf-accent-rgb) / 0.3); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-accent\/35 { border-color: rgb(var(--mf-accent-rgb) / 0.35); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-accent\/40 { border-color: rgb(var(--mf-accent-rgb) / 0.4); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-accent\/50 { border-color: rgb(var(--mf-accent-rgb) / 0.5); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-accent\/60 { border-color: rgb(var(--mf-accent-rgb) / 0.6); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-accentLight\/50 { border-color: rgb(var(--mf-accent-light-rgb) / 0.5); }
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-ok { border-color: var(--mf-ok); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-ok\/20 { border-color: rgb(var(--mf-ok-rgb) / 0.2); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-ok\/25 { border-color: rgb(var(--mf-ok-rgb) / 0.25); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-ok\/30 { border-color: rgb(var(--mf-ok-rgb) / 0.3); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-warn { border-color: var(--mf-warn); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-warn\/20 { border-color: rgb(var(--mf-warn-rgb) / 0.2); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-warn\/25 { border-color: rgb(var(--mf-warn-rgb) / 0.25); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-warn\/30 { border-color: rgb(var(--mf-warn-rgb) / 0.3); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-warn\/40 { border-color: rgb(var(--mf-warn-rgb) / 0.4); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-warn\/50 { border-color: rgb(var(--mf-warn-rgb) / 0.5); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-bad { border-color: var(--mf-bad); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-bad\/20 { border-color: rgb(var(--mf-bad-rgb) / 0.2); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-bad\/25 { border-color: rgb(var(--mf-bad-rgb) / 0.25); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-bad\/30 { border-color: rgb(var(--mf-bad-rgb) / 0.3); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-bad\/40 { border-color: rgb(var(--mf-bad-rgb) / 0.4); }
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-orange-400\/20,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-orange-400\/30,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-amber-400\/30 {
+  border-color: rgb(var(--mf-warn-rgb) / 0.35);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-sky-300\/40,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-sky-300\/70,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-sky-400\/25,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-sky-400\/30,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-sky-400\/40,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-slate-300\/30 {
+  border-color: rgb(var(--mf-accent-light-rgb) / 0.45);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-l-accent { border-left-color: var(--mf-accent); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-l-ok { border-left-color: var(--mf-ok); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .border-l-warn { border-left-color: var(--mf-warn); }
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .ring-white\/10 { --tw-ring-color: var(--mf-border-soft); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .ring-bg { --tw-ring-color: var(--mf-bg); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .ring-card { --tw-ring-color: var(--mf-card); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .ring-accent { --tw-ring-color: var(--mf-accent); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .ring-accent\/40 { --tw-ring-color: rgb(var(--mf-accent-rgb) / 0.4); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .ring-accent\/70 { --tw-ring-color: rgb(var(--mf-accent-rgb) / 0.7); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .ring-accentLight { --tw-ring-color: var(--mf-accent-light); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .ring-accentLight\/80 { --tw-ring-color: rgb(var(--mf-accent-light-rgb) / 0.8); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .ring-bad\/40 { --tw-ring-color: rgb(var(--mf-bad-rgb) / 0.4); }
+
+/* ─── Components ───────────────────────────────────────────────────────── */
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .card {
+  background-color: var(--mf-card);
+  border: 1px solid var(--mf-border);
+  border-radius: 10px;
+  box-shadow: var(--mf-shadow-card);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .card-hover:hover {
+  background-color: var(--mf-card-hover);
+  border-color: rgb(var(--mf-accent-rgb) / 0.5);
+  box-shadow: var(--mf-shadow-card-hover);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .shadow-card { box-shadow: var(--mf-shadow-card); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .shadow-cardHover,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:shadow-cardHover:hover {
+  box-shadow: var(--mf-shadow-card-hover);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .shadow-glow {
+  box-shadow: var(--mf-shadow-glow);
+}
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .btn {
+  background-color: var(--mf-accent);
+  color: var(--mf-btn-text);
+  border-radius: 10px;
+  box-shadow: var(--mf-shadow-glow);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .btn:hover {
+  background-color: var(--mf-accent-hover);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .btn-secondary {
+  background-color: var(--mf-surface);
+  border-color: var(--mf-border);
+  color: var(--mf-text);
+  border-radius: 10px;
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .btn-secondary:hover {
+  background-color: var(--mf-surface-hover);
+  border-color: rgb(var(--mf-accent-rgb) / 0.5);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .btn-ghost {
+  color: var(--mf-muted);
+  border-radius: 10px;
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .btn-ghost:hover {
+  color: var(--mf-text-strong);
+  background-color: rgb(var(--mf-accent-rgb) / 0.1);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .btn-danger {
+  background-color: rgb(var(--mf-bad-rgb) / 0.12);
+  border-color: rgb(var(--mf-bad-rgb) / 0.35);
+  color: var(--mf-bad);
+  border-radius: 10px;
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .btn-danger:hover {
+  background-color: rgb(var(--mf-bad-rgb) / 0.2);
+}
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .input {
+  background-color: var(--mf-input-bg);
+  border-color: var(--mf-border);
+  color: var(--mf-text-strong);
+  border-radius: 10px;
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .input::placeholder {
+  color: rgb(var(--mf-muted-rgb) / 0.68);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .input:focus {
+  border-color: var(--mf-accent);
+  box-shadow: 0 0 0 1px var(--mf-accent);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .placeholder\:text-mute\/60::placeholder {
+  color: rgb(var(--mf-muted-rgb) / 0.6);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .accent-accent {
+  accent-color: var(--mf-accent);
+}
+
+/* ─── Interactive state variants ───────────────────────────────────────── */
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:text-white:hover,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:text-slate-100:hover,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:text-slate-200:hover {
+  color: var(--mf-text-strong);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:text-slate-300:hover,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:text-mute:hover {
+  color: var(--mf-text);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:text-accentLight:hover {
+  color: var(--mf-accent-light);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:text-bad:hover {
+  color: var(--mf-bad);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:bg-white\/5:hover {
+  background-color: rgb(var(--mf-accent-rgb) / 0.07);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:bg-white\/10:hover {
+  background-color: rgb(var(--mf-accent-rgb) / 0.12);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:bg-surface:hover,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:bg-surfaceHover:hover {
+  background-color: var(--mf-surface-hover);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:bg-cardHover:hover {
+  background-color: var(--mf-card-hover);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:bg-accent:hover,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:bg-accentHover:hover {
+  background-color: var(--mf-accent-hover);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:bg-accent\/10:hover { background-color: rgb(var(--mf-accent-rgb) / 0.1); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:bg-accent\/15:hover { background-color: rgb(var(--mf-accent-rgb) / 0.15); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:bg-accent\/20:hover { background-color: rgb(var(--mf-accent-rgb) / 0.2); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:bg-accent\/25:hover { background-color: rgb(var(--mf-accent-rgb) / 0.25); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:bg-accent\/30:hover { background-color: rgb(var(--mf-accent-rgb) / 0.3); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:bg-bad\/10:hover { background-color: rgb(var(--mf-bad-rgb) / 0.1); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:bg-bad\/15:hover { background-color: rgb(var(--mf-bad-rgb) / 0.15); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:bg-bad\/20:hover { background-color: rgb(var(--mf-bad-rgb) / 0.2); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:bg-ok\/25:hover { background-color: rgb(var(--mf-ok-rgb) / 0.25); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:bg-surface\/30:hover { background-color: rgb(var(--mf-surface-rgb) / 0.3); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:bg-white:hover { background-color: var(--mf-card); }
+
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:border-white\/10:hover { border-color: var(--mf-border); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:border-white\/15:hover,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:border-white\/20:hover,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:border-white\/25:hover {
+  border-color: var(--mf-border-strong);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:border-accent:hover { border-color: var(--mf-accent); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:border-accent\/30:hover { border-color: rgb(var(--mf-accent-rgb) / 0.3); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:border-accent\/35:hover { border-color: rgb(var(--mf-accent-rgb) / 0.35); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:border-accent\/40:hover { border-color: rgb(var(--mf-accent-rgb) / 0.4); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:border-accent\/50:hover { border-color: rgb(var(--mf-accent-rgb) / 0.5); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:border-bad\/30:hover { border-color: rgb(var(--mf-bad-rgb) / 0.3); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:border-bad\/40:hover { border-color: rgb(var(--mf-bad-rgb) / 0.4); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:border-warn:hover { border-color: var(--mf-warn); }
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:border-sky-300\/70:hover,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .hover\:border-sky-400\/40:hover {
+  border-color: rgb(var(--mf-accent-light-rgb) / 0.55);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .focus\:border-accent:focus {
+  border-color: var(--mf-accent);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .focus\:ring-accent:focus {
+  --tw-ring-color: var(--mf-accent);
+}
+
+/* ─── Gradient stops ────────────────────────────────────────────────────── */
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .from-accent {
+  --tw-gradient-from: var(--mf-accent) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(var(--mf-accent-rgb) / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .from-accent\/35 {
+  --tw-gradient-from: rgb(var(--mf-accent-rgb) / 0.35) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(var(--mf-accent-rgb) / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .from-accentLight {
+  --tw-gradient-from: var(--mf-accent-light) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(var(--mf-accent-light-rgb) / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .via-purple-500 {
+  --tw-gradient-to: rgb(var(--mf-grad-mid-rgb) / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--mf-grad-mid) var(--tw-gradient-via-position), var(--tw-gradient-to);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .via-purple-500\/15 {
+  --tw-gradient-to: rgb(var(--mf-grad-mid-rgb) / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), rgb(var(--mf-grad-mid-rgb) / 0.15) var(--tw-gradient-via-position), var(--tw-gradient-to);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .to-indigo-400,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .to-indigo-500\/10 {
+  --tw-gradient-to: var(--mf-grad-end) var(--tw-gradient-to-position);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .to-purple-400,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .to-purple-500,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .to-accentLight {
+  --tw-gradient-to: var(--mf-accent-light) var(--tw-gradient-to-position);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .from-surface {
+  --tw-gradient-from: var(--mf-surface) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(var(--mf-surface-rgb) / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .via-card {
+  --tw-gradient-to: rgb(var(--mf-card-rgb) / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--mf-card) var(--tw-gradient-via-position), var(--tw-gradient-to);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .to-surface {
+  --tw-gradient-to: var(--mf-surface) var(--tw-gradient-to-position);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .from-bg\/90 {
+  --tw-gradient-from: rgb(var(--mf-bg-rgb) / 0.9) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(var(--mf-bg-rgb) / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .via-bg\/20 {
+  --tw-gradient-to: rgb(var(--mf-bg-rgb) / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), rgb(var(--mf-bg-rgb) / 0.2) var(--tw-gradient-via-position), var(--tw-gradient-to);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .from-black\/40 {
+  --tw-gradient-from: rgb(var(--mf-overlay-rgb) / 0.4) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(var(--mf-overlay-rgb) / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .from-slate-300 {
+  --tw-gradient-from: var(--mf-muted) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(var(--mf-muted-rgb) / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .to-slate-100 {
+  --tw-gradient-to: var(--mf-border-soft) var(--tw-gradient-to-position);
+}
+
+/* ─── Monospace telemetry numbers ──────────────────────────────────────── */
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .font-mono,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .tabular-nums,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .card .text-2xl.font-bold,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .card .text-3xl.font-bold,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .card .text-lg.font-bold,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .card .font-semibold.text-accentLight,
+:is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .font-medium.text-accentLight {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-variant-numeric: tabular-nums;
+}
