@@ -261,7 +261,8 @@ export default function LeaderboardPage() {
               href={`/profile/${overview.me.user_id}`}
               className="btn-secondary text-xs"
             >
-              View My Profile
+              <Avatar src={overview.me.avatar_url} name={overview.me.display_name} size={18} />
+              My Profile
             </Link>
           )}
           <button
@@ -324,27 +325,42 @@ export default function LeaderboardPage() {
         <>
           {/* Friend code strip */}
           <div className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="text-[11px] uppercase tracking-wide text-mute">Your friend code</div>
-              <div className="mt-0.5 flex items-center gap-2">
-                <span className="font-mono text-lg font-bold tracking-wider text-white">
-                  {overview.me.friend_code}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void handleCopy()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-surface px-2.5 py-1.5 text-[11px] font-medium text-slate-200 transition hover:border-accent/40 hover:bg-surfaceHover"
-                  aria-label="Copy friend code"
+            <div className="flex min-w-0 items-center gap-3">
+              <Link
+                href={`/profile/${overview.me.user_id}`}
+                className="shrink-0 transition hover:opacity-90"
+                aria-label="Open my profile"
+              >
+                <Avatar src={overview.me.avatar_url} name={overview.me.display_name} size={42} />
+              </Link>
+              <div className="min-w-0">
+                <Link
+                  href={`/profile/${overview.me.user_id}`}
+                  className="block truncate text-sm font-semibold text-white transition hover:text-accentLight"
                 >
-                  <CopyIcon className="h-3.5 w-3.5" />
-                  {copied ? "Copied!" : "Copy"}
-                </button>
+                  {overview.me.display_name}
+                </Link>
+                <div className="mt-1 text-[11px] uppercase tracking-wide text-mute">Your friend code</div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-lg font-bold tracking-wider text-white">
+                    {overview.me.friend_code}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopy()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-surface px-2.5 py-1.5 text-[11px] font-medium text-slate-200 transition hover:border-accent/40 hover:bg-surfaceHover"
+                    aria-label="Copy friend code"
+                  >
+                    <CopyIcon className="h-3.5 w-3.5" />
+                    {copied ? "Copied!" : "Copy"}
+                  </button>
+                </div>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setTab("friends")}
-              className="btn-secondary text-xs"
+              className="btn-secondary shrink-0 text-xs"
             >
               <UsersIcon className="h-3.5 w-3.5" />
               Add friends
@@ -556,23 +572,54 @@ export default function LeaderboardPage() {
         <>
           {/* Friend code card */}
           <div className="card p-4">
-            <div className="text-[11px] uppercase tracking-wide text-mute">Your friend code</div>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-              <span className="font-mono text-2xl font-bold tracking-wider text-white">
-                {overview.me.friend_code}
-              </span>
-              <button
-                type="button"
-                onClick={() => void handleCopy()}
-                className="btn-secondary !px-3 !py-1.5 text-xs"
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <Link
+                  href={`/profile/${overview.me.user_id}`}
+                  className="shrink-0 transition hover:opacity-90"
+                  aria-label="Open my profile"
+                >
+                  <Avatar src={overview.me.avatar_url} name={overview.me.display_name} size={42} />
+                </Link>
+                <div className="min-w-0">
+                  <Link
+                    href={`/profile/${overview.me.user_id}`}
+                    className="block truncate text-sm font-semibold text-white transition hover:text-accentLight"
+                  >
+                    {overview.me.display_name}
+                  </Link>
+                  <div className="text-[11px] text-mute">
+                    {overview.me.currency_emoji} {overview.me.points} points · 🔥 {overview.me.current_streak} day
+                    {overview.me.current_streak === 1 ? "" : "s"}
+                  </div>
+                </div>
+              </div>
+              <Link
+                href={`/profile/${overview.me.user_id}`}
+                className="btn-secondary shrink-0 !px-3 !py-1.5 text-xs"
               >
-                <CopyIcon className="h-3.5 w-3.5" />
-                {copied ? "Copied!" : "Copy Code"}
-              </button>
+                My Profile
+              </Link>
             </div>
-            <p className="mt-2 text-[11px] text-mute">
-              Share this code with friends so they can find you. Search by exact friend code or email below.
-            </p>
+            <div className="mt-3 border-t border-white/5 pt-3">
+              <div className="text-[11px] uppercase tracking-wide text-mute">Your friend code</div>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <span className="font-mono text-2xl font-bold tracking-wider text-white">
+                  {overview.me.friend_code}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleCopy()}
+                  className="btn-secondary !px-3 !py-1.5 text-xs"
+                >
+                  <CopyIcon className="h-3.5 w-3.5" />
+                  {copied ? "Copied!" : "Copy Code"}
+                </button>
+              </div>
+              <p className="mt-2 text-[11px] text-mute">
+                Share this code with friends so they can find you. Search by exact friend code or email below.
+              </p>
+            </div>
           </div>
 
           {/* Add friend */}

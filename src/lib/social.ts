@@ -7,7 +7,6 @@ import {
   refreshGamificationFromServer,
   showNoticeToast,
   subscribe as subscribeGamification,
-  syncPointsFromServer,
 } from "@/lib/gamification";
 
 export type Timeframe = "today" | "week" | "month";
@@ -1023,9 +1022,6 @@ export async function sendInteraction(input: {
 
 function friendlyGiftError(message: string): string {
   const lower = message.toLowerCase();
-  if (lower.includes("not enough") || lower.includes("insufficient")) {
-    return "You don't have enough points to send that gift.";
-  }
   if (lower.includes("yourself")) return "You can't send a gift to yourself.";
   if (lower.includes("accepted friends")) {
     return "You can only send gifts to accepted friends.";
@@ -1047,10 +1043,12 @@ function friendlyGiftError(message: string): string {
 
 export async function sendGift(input: {
   receiverId: string;
+  receiverName?: string;
   amount: number;
   message?: string;
 }): Promise<{ data: SendGiftResult | null; error: string | null }> {
   const receiverId = input.receiverId.trim();
+  const receiverName = input.receiverName?.trim() ?? "";
   if (!UUID_RE.test(receiverId)) {
     return { data: null, error: "That friend profile is not valid." };
   }
@@ -1069,12 +1067,6 @@ export async function sendGift(input: {
       return { data: null, error: synced.error };
     }
     const g = getGamificationState();
-    if (amount > g.points) {
-      return {
-        data: null,
-        error: `You only have ${g.points} ${g.currencyEmoji} available.`,
-      };
-    }
 
     const message = Array.from((input.message ?? "").trim()).slice(0, 200).join("");
     const { data, error } = await sb.rpc("send_gift", {
@@ -1095,10 +1087,7 @@ export async function sendGift(input: {
         row = null;
       }
     }
-    const senderPointsRaw = Number(row?.sender_points);
-    const senderPoints = Number.isFinite(senderPointsRaw)
-      ? Math.max(0, Math.round(senderPointsRaw))
-      : Math.max(0, g.points - amount);
+    const senderPoints = Math.max(0, Math.round(Number(g.points) || 0));
     const receiverPointsRaw = Number(row?.receiver_points);
     const result: SendGiftResult = {
       giftId: typeof row?.gift_id === "string" ? row.gift_id : "",
@@ -1113,9 +1102,13 @@ export async function sendGift(input: {
       amount,
     };
 
-    syncPointsFromServer(result.senderPoints);
     notifySocialUpdated();
-    showNoticeToast(`-${amount} ${result.currencyEmoji}`, "Gift sent");
+    showNoticeToast(
+      receiverName
+        ? `Sent ${amount} ${result.currencyEmoji} to ${receiverName}!`
+        : `Sent ${amount} ${result.currencyEmoji}!`,
+      "Gift sent"
+    );
     return { data: result, error: null };
   } catch (e) {
     console.warn("[Social] sendGift failed:", e);

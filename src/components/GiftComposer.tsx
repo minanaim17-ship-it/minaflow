@@ -24,11 +24,9 @@ export default function GiftComposer({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const balance = Math.max(0, state.points);
   const numeric = Math.floor(Number(amount));
   const hasAmount = Number.isFinite(numeric) && numeric > 0;
-  const overBalance = hasAmount && numeric > balance;
-  const canSend = hasAmount && !overBalance && !busy;
+  const canSend = hasAmount && !busy;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -39,13 +37,10 @@ export default function GiftComposer({
       setError("Enter a gift amount of at least 1.");
       return;
     }
-    if (numeric > balance) {
-      setError(`You only have ${balance} ${state.currencyEmoji} available.`);
-      return;
-    }
     setBusy(true);
     const res = await sendGift({
       receiverId,
+      receiverName,
       amount: numeric,
       message,
     });
@@ -64,13 +59,13 @@ export default function GiftComposer({
     <form onSubmit={handleSubmit} className="space-y-2.5">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-[11px] text-mute">
-          Available:{" "}
+          Free gift — your{" "}
           <span className="font-semibold text-accentLight">
-            {state.currencyEmoji} {balance}
-          </span>
+            {state.currencyEmoji} {state.points}
+          </span>{" "}
+          stays untouched.
         </span>
         {QUICK_AMOUNTS.map((value) => {
-          const disabled = busy || value > balance;
           const active = amount === String(value);
           return (
             <button
@@ -81,7 +76,7 @@ export default function GiftComposer({
                 setError(null);
                 setNotice(null);
               }}
-              disabled={disabled}
+              disabled={busy}
               className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
                 active
                   ? "border-accent/50 bg-accent/20 text-white"
@@ -95,7 +90,6 @@ export default function GiftComposer({
         <input
           type="number"
           min={1}
-          max={Math.max(1, balance)}
           step={1}
           value={amount}
           onChange={(e) => {
@@ -121,11 +115,6 @@ export default function GiftComposer({
         disabled={busy}
       />
 
-      {overBalance && (
-        <div className="rounded-lg border border-bad/30 bg-bad/10 px-2.5 py-1.5 text-[11px] text-bad">
-          You only have {balance} {state.currencyEmoji} available.
-        </div>
-      )}
       {error && (
         <div className="rounded-lg border border-bad/30 bg-bad/10 px-2.5 py-1.5 text-[11px] text-bad">
           {error}

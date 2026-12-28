@@ -376,11 +376,13 @@ export default function FriendProfilePage() {
       <div className="grid gap-4 md:grid-cols-2">
         {/* Gifts send */}
         <div className="card p-4">
-          <h2 className="text-sm font-semibold text-white">Send a Gift</h2>
+          <h2 className="text-sm font-semibold text-white">
+            {isSelf ? "Gifts" : "Send a Gift"}
+          </h2>
           <p className="mt-1 text-[11px] leading-relaxed text-mute">
             {isSelf
               ? "Gifts from friends land in your wallet with their original currency emoji."
-              : `Share points with ${profile.display_name}. They arrive stamped with your currency emoji.`}
+              : `Send a free gift to ${profile.display_name}. They arrive stamped with your currency emoji.`}
           </p>
           <div className="mt-3">
             {isSelf ? (
