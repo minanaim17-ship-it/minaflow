@@ -298,6 +298,61 @@ button, [role="button"] {
   filter: drop-shadow(0 7px 8px rgba(0, 0, 0, 0.45));
 }
 
+/* Multi-pose animated dog (My Dog) */
+.mf-pet-dog-anim {
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+.mf-pet-dog-pose {
+  display: block;
+  width: 82px;
+  height: 68px;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+  filter: drop-shadow(0 7px 8px rgba(0, 0, 0, 0.45));
+}
+@media (min-width: 768px) {
+  .mf-pet-dog-pose {
+    width: 112px;
+    height: 92px;
+  }
+}
+@keyframes mf-pet-dog-walk-kf {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-4px) rotate(1deg); }
+}
+.mf-pet-dog-anim.mf-pet-walking {
+  animation: mf-pet-dog-walk-kf 0.48s ease-in-out infinite;
+}
+@keyframes mf-pet-dog-idle-kf {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  50% { transform: translateY(-1px) scale(1.008, 1.016); }
+}
+.mf-pet-dog-anim.mf-pet-idle {
+  animation: mf-pet-dog-idle-kf 3s ease-in-out infinite;
+}
+@keyframes mf-pet-dog-sleep-kf {
+  0%, 100% { transform: translateY(1px) scale(1, 0.992); }
+  50% { transform: translateY(0) scale(1.006, 1); }
+}
+.mf-pet-dog-anim.mf-pet-sleeping {
+  animation: mf-pet-dog-sleep-kf 3.6s ease-in-out infinite;
+}
+@keyframes mf-pet-dog-jump-kf {
+  0% { transform: translateY(0) scale(1, 1) rotate(0deg); }
+  10% { transform: translateY(0) scale(1.06, 0.94) rotate(0deg); }
+  24% { transform: translateY(-22px) scale(0.98, 1.03) rotate(-3deg); }
+  38% { transform: translateY(0) scale(1.04, 0.96) rotate(2deg); }
+  52% { transform: translateY(-12px) scale(0.99, 1.02) rotate(-2deg); }
+  64% { transform: translateY(0) scale(1.025, 0.975) rotate(1deg); }
+  77% { transform: translateY(-5px) scale(1, 1) rotate(0deg); }
+  88%, 100% { transform: translateY(0) scale(1, 1) rotate(0deg); }
+}
+.mf-pet-dog-anim.mf-pet-happy {
+  animation: mf-pet-dog-jump-kf 2s cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+
 /* Focus aura + Zzz */
 @keyframes mf-pet-focus-aura-kf {
   0%, 100% { opacity: 0.45; transform: translateX(-50%) scale(0.92); }

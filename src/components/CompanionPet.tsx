@@ -64,7 +64,31 @@ export const PET_OPTIONS: PetOption[] = [
   },
 ];
 
+export const MY_DOG_PET_ID = "my-dog";
+
+export const DOG_POSE_URLS = {
+  walking: "/pet/walk.png",
+  idle: "/pet/idle.png",
+  sleeping: "/pet/sleep.png",
+  happy: "/pet/jump.png",
+} as const;
+
+export type DogPose = keyof typeof DOG_POSE_URLS;
+
+export const MY_DOG_OPTION: PetOption = {
+  id: MY_DOG_PET_ID,
+  label: "My Dog (Animated Poses)",
+  emoji: "🐶",
+  gradient: "from-amber-400/30 via-orange-400/15 to-transparent",
+  ring: "ring-amber-400/35",
+};
+
+export function isMyDogPet(type: string): boolean {
+  return type === MY_DOG_PET_ID;
+}
+
 export function getPetOption(type: string): PetOption {
+  if (isMyDogPet(type)) return MY_DOG_OPTION;
   return PET_OPTIONS.find((p) => p.id === type) ?? PET_OPTIONS[0];
 }
 
@@ -105,6 +129,19 @@ export function PetAvatar({
     );
   }
 
+  if (isMyDogPet(type)) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={DOG_POSE_URLS.idle}
+        alt={alt || `${pet.label} companion`}
+        draggable={false}
+        style={{ width: size, height: size }}
+        className={`inline-block shrink-0 object-contain drop-shadow-[0_5px_6px_rgba(0,0,0,0.45)] ${className}`}
+      />
+    );
+  }
+
   return (
     <span
       style={{ width: size, height: size }}
@@ -132,6 +169,8 @@ const PET_MESSAGES = [
   "Small wins add up 🔥",
   "Breathe. You're doing great!",
 ];
+
+const HAPPY_MS = 2000;
 
 const CELEBRATE_MESSAGES = [
   "Yay! You did it! 🎉",
@@ -429,6 +468,7 @@ export default function FloatingCompanion() {
 
   const useCustomPhoto =
     Boolean(state.petImageUrl) && state.petDisplayMode === "photo";
+  const usePoseDog = !useCustomPhoto && isMyDogPet(state.petType);
 
   const applyX = useCallback((nextX: number) => {
     xRef.current = nextX;
@@ -441,7 +481,7 @@ export default function FloatingCompanion() {
     if (typeof window === "undefined") return "center";
     const x = xRef.current ?? 0;
     const width =
-      anchorRef.current?.offsetWidth ?? (window.innerWidth < 768 ? 66 : 90);
+      anchorRef.current?.offsetWidth ?? (window.innerWidth < 768 ? 82 : 112);
     const centerX = x + width / 2;
     if (centerX < halfWidth + 12) return "left";
     if (window.innerWidth - centerX < halfWidth + 12) return "right";
@@ -455,11 +495,12 @@ export default function FloatingCompanion() {
 
   const showReaction = useCallback(
     (nextMessage: string, emojis: string[], count = 6) => {
+      const happyDuration = usePoseDog ? HAPPY_MS : 900;
       setHappyKey((k) => k + 1);
       setHappy(true);
-      happyUntilRef.current = performance.now() + 900;
+      happyUntilRef.current = performance.now() + happyDuration;
       if (happyTimer.current) clearTimeout(happyTimer.current);
-      happyTimer.current = setTimeout(() => setHappy(false), 900);
+      happyTimer.current = setTimeout(() => setHappy(false), happyDuration);
 
       setMessage(nextMessage);
       if (messageTimer.current) clearTimeout(messageTimer.current);
@@ -487,8 +528,16 @@ export default function FloatingCompanion() {
       }, 1250);
       particleTimers.current.add(timer);
     },
-    [edgeAlign]
+    [edgeAlign, usePoseDog]
   );
+
+  useEffect(() => {
+    if (!state.loaded || !usePoseDog) return;
+    Object.values(DOG_POSE_URLS).forEach((src) => {
+      const img = new Image();
+      img.src = src;
+    });
+  }, [state.loaded, usePoseDog]);
 
   useEffect(() => {
     const timers = particleTimers.current;
@@ -537,7 +586,7 @@ export default function FloatingCompanion() {
       const next =
         detail.message?.trim() ||
         CELEBRATE_MESSAGES[Math.floor(Math.random() * CELEBRATE_MESSAGES.length)];
-      showReaction(next, ["🎉", "✨", "🐾", "❤️"], 8);
+      showReaction(next, ["❤️", "🐾", "✨"], 9);
     });
   }, [showReaction]);
 
@@ -556,7 +605,7 @@ export default function FloatingCompanion() {
 
     const measure = () => {
       const width =
-        anchorRef.current?.offsetWidth ?? (window.innerWidth < 768 ? 66 : 90);
+        anchorRef.current?.offsetWidth ?? (window.innerWidth < 768 ? 82 : 112);
       const min = 8;
       const max = Math.max(min, window.innerWidth - width - 8);
       return { min, max, width };
@@ -633,7 +682,7 @@ export default function FloatingCompanion() {
     const onResize = () => {
       if (xRef.current === null) return;
       const width =
-        anchorRef.current?.offsetWidth ?? (window.innerWidth < 768 ? 66 : 90);
+        anchorRef.current?.offsetWidth ?? (window.innerWidth < 768 ? 82 : 112);
       const max = Math.max(8, window.innerWidth - width - 8);
       const next = Math.max(8, Math.min(xRef.current, max));
       applyX(next);
@@ -717,11 +766,11 @@ export default function FloatingCompanion() {
           {focusing && (
             <span
               aria-hidden="true"
-              className="mf-pet-focus-aura pointer-events-none absolute bottom-0 left-1/2 z-0 h-[78%] w-[135%] -translate-x-1/2 rounded-full bg-accent/25 blur-xl"
+              className="mf-pet-focus-aura pointer-events-none absolute bottom-0 left-1/2 z-0 h-[78%] w-[135%] -translate-x-1/2 rounded-full bg-[#8B5CF6]/25 blur-xl"
             />
           )}
 
-          {focusing && (
+          {focusing && !usePoseDog && (
             <span
               aria-hidden="true"
               className="mf-pet-zzz pointer-events-none absolute -top-4 right-0 z-20 text-[11px] font-semibold tracking-tight text-accentLight drop-shadow"
@@ -744,9 +793,17 @@ export default function FloatingCompanion() {
                 key={spriteKey}
                 className={`mf-pet-anim ${petStateClass} ${
                   useCustomPhoto ? "mf-pet-custom-anim" : ""
-                }`}
+                } ${usePoseDog ? "mf-pet-dog-anim" : ""}`}
               >
-                {useCustomPhoto ? (
+                {usePoseDog ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={DOG_POSE_URLS[visualState]}
+                    alt={petName}
+                    draggable={false}
+                    className="mf-pet-dog-pose"
+                  />
+                ) : useCustomPhoto ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={state.petImageUrl!}

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import Avatar from "@/components/Avatar";
 import GiftComposer from "@/components/GiftComposer";
 import { ChevronLeftIcon, EditIcon } from "@/components/Icons";
-import { PetAvatar, getPetOption } from "@/components/CompanionPet";
+import { PetAvatar, getPetOption, isMyDogPet } from "@/components/CompanionPet";
 import SupportPanel, { FocusingNowBadge } from "@/components/SupportPanel";
 import { openProfileModal } from "@/lib/gamification";
 import {
@@ -146,6 +146,8 @@ export default function FriendProfilePage() {
 
   const { profile, viewerId, isSelf, stats, wallet, badges, gifts, interactions, people } = data;
   const pet = getPetOption(profile.pet_type);
+  const dogPoseActive = isMyDogPet(profile.pet_type);
+  const customPetPhoto = dogPoseActive ? null : profile.pet_image_url;
   const focusing = isFocusingNow(profile);
   const unlockedCount = badges.filter((b) => b.unlocked).length;
 
@@ -258,7 +260,7 @@ export default function FriendProfilePage() {
           </div>
           <div className="mt-3 flex items-center gap-3">
             <div className="relative shrink-0">
-              {profile.pet_image_url && (
+              {customPetPhoto && (
                 <span
                   aria-hidden="true"
                   className="mf-pet-aura pointer-events-none absolute -inset-2 rounded-full bg-accent/25 blur-md"
@@ -266,11 +268,11 @@ export default function FriendProfilePage() {
               )}
               <PetAvatar
                 type={profile.pet_type}
-                imageUrl={profile.pet_image_url}
+                imageUrl={customPetPhoto}
                 size={64}
                 rounded="full"
                 alt={profile.pet_name}
-                className="relative shadow-glow"
+                className={dogPoseActive ? "relative" : "relative shadow-glow"}
               />
             </div>
             <div className="min-w-0">
@@ -278,7 +280,7 @@ export default function FriendProfilePage() {
                 {profile.pet_name}
               </div>
               <div className="text-xs text-mute">
-                {pet.label} companion{profile.pet_image_url ? " · custom photo" : ""}
+                {pet.label} companion{customPetPhoto ? " · custom photo" : ""}
               </div>
             </div>
           </div>

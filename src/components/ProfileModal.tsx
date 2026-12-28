@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Avatar from "@/components/Avatar";
-import { PET_OPTIONS, PetAvatar } from "@/components/CompanionPet";
+import { MY_DOG_PET_ID, PET_OPTIONS, PetAvatar, isMyDogPet } from "@/components/CompanionPet";
 import { EditIcon, LockIcon, TrashIcon, XIcon } from "@/components/Icons";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import {
@@ -603,6 +603,8 @@ export default function ProfileModal() {
   const hasCustomPetPhoto = Boolean(currentPetImage);
   const effectivePetMode: PetDisplayMode =
     hasCustomPetPhoto && petDisplayMode === "photo" ? "photo" : "animated";
+  const dogPoseActive = effectivePetMode === "animated" && isMyDogPet(petType);
+  const previewPetImage = effectivePetMode === "photo" ? currentPetImage : null;
 
   return (
     <div
@@ -798,7 +800,7 @@ export default function ProfileModal() {
             <div className="flex items-center gap-3">
               <PetAvatar
                 type={petType}
-                imageUrl={currentPetImage}
+                imageUrl={previewPetImage}
                 size={48}
                 rounded="full"
                 alt={petName || "Custom pet"}
@@ -807,11 +809,15 @@ export default function ProfileModal() {
                 <div className="text-[11px] font-medium text-slate-200">
                   {effectivePetMode === "photo"
                     ? "Custom photo/GIF roaming active"
+                    : dogPoseActive
+                    ? "My Dog (Animated Poses) roaming active"
                     : "Full-body animated pet active"}
                 </div>
                 <p className="mt-0.5 text-[10px] leading-relaxed text-mute">
                   {effectivePetMode === "photo"
                     ? "Your photo or GIF walks along the bottom edge of the screen and is shown on your profile."
+                    : dogPoseActive
+                    ? "Your dog switches between walking, idle, sleeping, and jumping poses while roaming."
                     : currentPetImage
                     ? "Your saved photo stays on your profile, while your animated pet roams the app."
                     : "Upload your own dog, cat, or animated GIF. PNG, JPG, WebP or GIF up to 5 MB."}
@@ -886,10 +892,47 @@ export default function ProfileModal() {
             )}
           </div>
 
+          <div className="mt-3">
+            <div className="text-[11px] font-medium text-mute">Animated pose pet</div>
+            <button
+              type="button"
+              onClick={() => {
+                setPetType(MY_DOG_PET_ID);
+                setPetDisplayMode("animated");
+              }}
+              disabled={saving}
+              aria-pressed={dogPoseActive}
+              aria-label="Choose My Dog (Animated Poses) companion"
+              className={`mt-1.5 flex w-full items-center gap-3 rounded-xl border p-2.5 text-left transition active:scale-[0.99] ${
+                dogPoseActive
+                  ? "border-accent bg-accent/20 text-white shadow-glow"
+                  : "border-white/10 bg-card text-slate-200 hover:border-white/25 hover:bg-surfaceHover"
+              }`}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/pet/idle.png"
+                alt=""
+                draggable={false}
+                className="h-11 w-11 shrink-0 object-contain drop-shadow-[0_4px_5px_rgba(0,0,0,0.45)]"
+              />
+              <span className="min-w-0">
+                <span className="block text-xs font-semibold">My Dog (Animated Poses)</span>
+                <span
+                  className={`mt-0.5 block text-[10px] leading-relaxed ${
+                    dogPoseActive ? "text-slate-200" : "text-mute"
+                  }`}
+                >
+                  Walks, idles, sleeps, and jumps with four custom transparent poses.
+                </span>
+              </span>
+            </button>
+          </div>
+
           <div className="mt-3 text-[11px] font-medium text-mute">Built-in pets</div>
           <div className="mt-1.5 grid grid-cols-3 gap-2 sm:grid-cols-6">
             {PET_OPTIONS.map((pet) => {
-              const active = petType === pet.id;
+              const active = petType === pet.id && effectivePetMode === "animated";
               return (
                 <button
                   key={pet.id}
