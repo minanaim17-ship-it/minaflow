@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   addSubject,
+  clearSessions,
   focusMinutesOn,
   formatClock,
   loadState,
@@ -26,7 +27,8 @@ import {
   usePomodoroAlarm,
 } from "@/lib/alarm";
 import AlarmSettings from "@/components/AlarmSettings";
-import { BellIcon, StopIcon } from "@/components/Icons";
+import { BellIcon, StopIcon, TrashIcon } from "@/components/Icons";
+import { showNoticeToast } from "@/lib/gamification";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -199,7 +201,19 @@ export default function StudyPage() {
   const [notify, setNotify] = useState<"unknown" | NotificationPermission>("unknown");
   const [tab, setTab] = useState<TabId>("timer");
   const [initError, setInitError] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [clearError, setClearError] = useState<string | null>(null);
   const alarm = usePomodoroAlarm();
+
+  useEffect(() => {
+    if (!confirmClear) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !clearing) setConfirmClear(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [confirmClear, clearing]);
 
   useEffect(() => {
     try {
@@ -312,6 +326,20 @@ export default function StudyPage() {
     } catch { /* permission API unavailable */ }
   }
 
+  async function handleClearSessions() {
+    if (clearing) return;
+    setClearing(true);
+    setClearError(null);
+    const clearErr = await clearSessions();
+    setClearing(false);
+    if (clearErr) {
+      setClearError(clearErr);
+      return;
+    }
+    setConfirmClear(false);
+    showNoticeToast("Pomodoro sessions cleared", "Focus stats reset to 0");
+  }
+
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
@@ -335,14 +363,28 @@ export default function StudyPage() {
       )}
 
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-3">
-          Pomodoro & Study
-          <span className="text-sm font-normal text-mute">مذاكرة</span>
-        </h1>
-        <p className="mt-0.5 text-xs text-mute">
-          25-min focus · 5-min break · long break after 4 sessions. Timer runs in the background.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-3">
+            Pomodoro &amp; Study
+            <span className="text-sm font-normal text-mute">مذاكرة</span>
+          </h1>
+          <p className="mt-0.5 text-xs text-mute">
+            25-min focus · 5-min break · long break after 4 sessions. Timer runs in the background.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setClearError(null);
+            setConfirmClear(true);
+          }}
+          disabled={clearing}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-bad/25 bg-bad/5 px-3 py-2 text-xs font-medium text-bad transition hover:border-bad/40 hover:bg-bad/15 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <TrashIcon className="h-3.5 w-3.5" />
+          Clear Sessions
+        </button>
       </div>
 
       {/* Tabs */}
@@ -694,6 +736,54 @@ export default function StudyPage() {
             </div>
           )}
         </section>
+      )}
+
+      {confirmClear && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !clearing) setConfirmClear(false);
+          }}
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Confirm clear sessions"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-bad/25 bg-card p-5 shadow-cardHover">
+            <div className="mb-3 flex items-center gap-2">
+              <TrashIcon className="h-4 w-4 text-bad" />
+              <h3 className="text-sm font-semibold text-white">Clear Pomodoro Sessions?</h3>
+            </div>
+            <p className="text-sm leading-relaxed text-slate-200">
+              Delete all your saved Pomodoro sessions and reset your focus stats? This cannot be undone.
+            </p>
+            <p className="mt-2 text-[11px] leading-relaxed text-mute">
+              This removes only your saved sessions and sets your Pomodoro totals on the leaderboard to 0.
+            </p>
+            {clearError && (
+              <div className="mt-3 rounded-xl border border-bad/30 bg-bad/10 px-3 py-2.5 text-xs leading-relaxed text-bad">
+                {clearError}
+              </div>
+            )}
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => !clearing && setConfirmClear(false)}
+                className="btn-secondary text-xs"
+                disabled={clearing}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleClearSessions}
+                className="btn-danger text-xs"
+                disabled={clearing}
+              >
+                {clearing ? "Clearing…" : "Clear Sessions"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

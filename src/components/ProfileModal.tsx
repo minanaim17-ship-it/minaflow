@@ -6,10 +6,12 @@ import { EditIcon, TrashIcon, XIcon } from "@/components/Icons";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import {
   closeProfileModal,
+  resetPoints,
   saveProfile,
+  showNoticeToast,
   useGamification,
 } from "@/lib/gamification";
-import { scheduleSocialSync } from "@/lib/social";
+import { scheduleSocialSync, suppressNextStatsAutoSync } from "@/lib/social";
 
 const EMOJI_PRESETS = ["⭐", "🔥", "💎", "⚡", "🪙", "🏆"];
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
@@ -42,6 +44,9 @@ export default function ProfileModal() {
   const [removeAvatar, setRemoveAvatar] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -53,6 +58,9 @@ export default function ProfileModal() {
     setRemoveAvatar(false);
     setError(null);
     setSaving(false);
+    setConfirmReset(false);
+    setResetting(false);
+    setResetError(null);
   }, [state.modalOpen, state.name, state.currencyEmoji]);
 
   useEffect(() => {
@@ -68,11 +76,13 @@ export default function ProfileModal() {
   useEffect(() => {
     if (!state.modalOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !saving) closeProfileModal();
+      if (e.key !== "Escape" || saving || resetting) return;
+      if (confirmReset) setConfirmReset(false);
+      else closeProfileModal();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state.modalOpen, saving]);
+  }, [state.modalOpen, saving, resetting, confirmReset]);
 
   if (!state.modalOpen) return null;
 
@@ -172,13 +182,29 @@ export default function ProfileModal() {
     closeProfileModal();
   }
 
+  async function handleConfirmReset() {
+    if (resetting || saving) return;
+    setResetting(true);
+    setResetError(null);
+    suppressNextStatsAutoSync();
+    const resetErr = await resetPoints();
+    setResetting(false);
+    if (resetErr) {
+      setResetError(resetErr);
+      return;
+    }
+    setConfirmReset(false);
+    closeProfileModal();
+    showNoticeToast("Points reset to 0", "Daily streak reset");
+  }
+
   const currentAvatar = removeAvatar ? null : previewUrl ?? state.avatarUrl;
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !saving) closeProfileModal();
+        if (e.target === e.currentTarget && !saving && !resetting && !confirmReset) closeProfileModal();
       }}
       role="dialog"
       aria-modal="true"
@@ -195,7 +221,7 @@ export default function ProfileModal() {
           </div>
           <button
             type="button"
-            onClick={() => !saving && closeProfileModal()}
+            onClick={() => !saving && !resetting && closeProfileModal()}
             className="rounded-lg p-2 text-mute transition hover:bg-white/5 hover:text-white"
             aria-label="Close profile"
           >
@@ -304,6 +330,26 @@ export default function ProfileModal() {
           </p>
         </div>
 
+        {/* Reset points */}
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-bad/20 bg-bad/5 px-3 py-2.5">
+          <div className="min-w-0">
+            <div className="text-xs font-medium text-slate-200">Reset points</div>
+            <div className="text-[11px] text-mute">Set your points and daily streak back to 0.</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setResetError(null);
+              setConfirmReset(true);
+            }}
+            disabled={saving || resetting}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-bad/30 bg-bad/10 px-3 py-1.5 text-xs font-medium text-bad transition hover:bg-bad/20 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <TrashIcon className="h-3.5 w-3.5" />
+            Reset Points
+          </button>
+        </div>
+
         {error && (
           <div className="mb-4 rounded-xl border border-bad/30 bg-bad/10 px-3 py-2.5 text-xs leading-relaxed text-bad">
             {error}
@@ -313,17 +359,65 @@ export default function ProfileModal() {
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
-            onClick={() => !saving && closeProfileModal()}
+            onClick={() => !saving && !resetting && closeProfileModal()}
             className="btn-secondary"
-            disabled={saving}
+            disabled={saving || resetting}
           >
             Cancel
           </button>
-          <button type="submit" className="btn" disabled={saving}>
+          <button type="submit" className="btn" disabled={saving || resetting}>
             {saving ? "Saving…" : "Save Profile"}
           </button>
         </div>
       </form>
+
+      {confirmReset && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !resetting) setConfirmReset(false);
+          }}
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Confirm reset points"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-bad/25 bg-card p-5 shadow-cardHover">
+            <div className="mb-3 flex items-center gap-2">
+              <TrashIcon className="h-4 w-4 text-bad" />
+              <h3 className="text-sm font-semibold text-white">Reset Points?</h3>
+            </div>
+            <p className="text-sm leading-relaxed text-slate-200">
+              Are you sure you want to reset your points to 0? This cannot be undone.
+            </p>
+            <p className="mt-2 text-[11px] leading-relaxed text-mute">
+              Your daily streak will also be reset to 0, and synced daily points totals will be cleared.
+            </p>
+            {resetError && (
+              <div className="mt-3 rounded-xl border border-bad/30 bg-bad/10 px-3 py-2.5 text-xs leading-relaxed text-bad">
+                {resetError}
+              </div>
+            )}
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => !resetting && setConfirmReset(false)}
+                className="btn-secondary text-xs"
+                disabled={resetting}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmReset}
+                className="btn-danger text-xs"
+                disabled={resetting}
+              >
+                {resetting ? "Resetting…" : "Reset Points"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

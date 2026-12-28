@@ -407,7 +407,13 @@ async function performStatsSync(): Promise<void> {
 let syncTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingProfile = false;
 let pendingStats = false;
+let skipStatsForNextGamificationEmit = false;
 let syncChain: Promise<void> = Promise.resolve();
+
+/** Keeps an explicit points reset from being overwritten by the next auto stats recompute. */
+export function suppressNextStatsAutoSync() {
+  skipStatsForNextGamificationEmit = true;
+}
 
 export function scheduleSocialSync(opts: { profile?: boolean; stats?: boolean } = {}) {
   if (opts.profile) pendingProfile = true;
@@ -450,7 +456,9 @@ export function initSocial(): Promise<void> {
 
 export function installSocialAutoSync(): () => void {
   return subscribeGamification(() => {
-    scheduleSocialSync({ profile: true, stats: true });
+    const skipStats = skipStatsForNextGamificationEmit;
+    skipStatsForNextGamificationEmit = false;
+    scheduleSocialSync({ profile: true, stats: !skipStats });
   });
 }
 

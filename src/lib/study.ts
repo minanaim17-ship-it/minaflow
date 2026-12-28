@@ -433,6 +433,58 @@ export async function removeSubject(id: string) {
   } catch { /* local removal is enough */ }
 }
 
+function isMissingTableError(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  const msg = (error.message ?? "").toLowerCase();
+  return (
+    error.code === "42P01" ||
+    error.code === "PGRST205" ||
+    msg.includes("does not exist") ||
+    msg.includes("could not find the table") ||
+    msg.includes("schema cache")
+  );
+}
+
+export async function clearSessions(): Promise<string | null> {
+  try {
+    const sb = supabaseBrowser();
+    const { data: authData, error: authError } = await sb.auth.getUser();
+    if (authError || !authData.user) {
+      return "Your session expired. Please sign in again.";
+    }
+    const uid = authData.user.id;
+
+    const { error: studyErr } = await sb.from("study_sessions").delete().eq("user_id", uid);
+    const { error: focusErr } = await sb.from("focus_sessions").delete().eq("user_id", uid);
+    const studyMissing = isMissingTableError(studyErr);
+    const focusMissing = isMissingTableError(focusErr);
+    if (studyErr && !studyMissing) return studyErr.message;
+    if (focusErr && !focusMissing) return focusErr.message;
+    if (studyMissing && focusMissing) return studyErr?.message || focusErr?.message || "Session tables not found.";
+
+    update((s) => ({ ...s, sessions: [] }));
+
+    const { error: statsErr } = await sb
+      .from("daily_stats")
+      .update({
+        pomodoro_sessions: 0,
+        pomodoro_minutes: 0,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("user_id", uid);
+    if (statsErr) {
+      if (isMissingTableError(statsErr)) {
+        console.warn("[Study] daily_stats table is unavailable; skipped leaderboard stats reset.");
+      } else {
+        return `Sessions cleared, but syncing leaderboard stats failed: ${statsErr.message}`;
+      }
+    }
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : "Could not clear Pomodoro sessions.";
+  }
+}
+
 export async function pullRemote() {
   try {
     const sb = supabaseBrowser();

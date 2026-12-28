@@ -166,6 +166,21 @@ function pushToast(amount: number, label: string) {
   }, 2600);
 }
 
+export function showNoticeToast(text: string, label = "") {
+  const toast: PointsToast = {
+    id: ++toastSeq,
+    amount: 0,
+    text,
+    label,
+  };
+  toasts = [...toasts, toast];
+  emitToasts();
+  setTimeout(() => {
+    toasts = toasts.filter((t) => t.id !== toast.id);
+    emitToasts();
+  }, 2600);
+}
+
 // ── Supabase metadata persistence ─────────────────────────────────────────────
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingPersist = false;
@@ -396,6 +411,55 @@ export async function saveProfile(input: {
   emit();
 
   return pushNow({ full_name: name });
+}
+
+export async function resetPoints(): Promise<string | null> {
+  mutationCount += 1;
+  memoryState = {
+    ...memoryState,
+    points: 0,
+    streak: 0,
+    lastActiveDate: null,
+  };
+  saveLocal();
+  emit();
+
+  let syncError: string | null = null;
+  const metaError = await pushNow();
+  if (metaError) syncError = metaError;
+
+  try {
+    const sb = supabaseBrowser();
+    const { data: authData, error: authError } = await sb.auth.getUser();
+    if (authError || !authData.user) {
+      return syncError ?? "Your session expired. Please sign in again.";
+    }
+    const uid = authData.user.id;
+    const now = new Date().toISOString();
+
+    const { error: profileError } = await sb
+      .from("profiles")
+      .update({ points: 0, current_streak: 0, updated_at: now })
+      .eq("user_id", uid);
+    if (profileError) {
+      console.warn("[Gamification] Profile points reset failed:", profileError);
+      syncError = syncError ?? `Leaderboard profile sync failed: ${profileError.message}`;
+    }
+
+    const { error: statsError } = await sb
+      .from("daily_stats")
+      .update({ points_earned: 0, updated_at: now })
+      .eq("user_id", uid);
+    if (statsError) {
+      console.warn("[Gamification] Daily stats points reset failed:", statsError);
+      syncError = syncError ?? `Daily stats sync failed: ${statsError.message}`;
+    }
+  } catch (e) {
+    console.warn("[Gamification] Points reset sync failed:", e);
+    syncError = syncError ?? (e instanceof Error ? e.message : "Points reset sync failed.");
+  }
+
+  return syncError;
 }
 
 export function useGamification(): GamificationState {
