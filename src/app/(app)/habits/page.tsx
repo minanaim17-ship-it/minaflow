@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { readCache, writeCache } from "@/lib/cache";
 import { awardPoints } from "@/lib/gamification";
+import { triggerCompanionReaction } from "@/lib/companion";
 import { scheduleSocialSync } from "@/lib/social";
 import {
   LOCKED_PLACEHOLDER,
@@ -554,6 +555,7 @@ export default function HabitsPage() {
         prev.map((l) => (l.id === tempId ? { ...l, id: newId } : l))
       );
       awardPoints(2, "Habit completed");
+      triggerCompanionReaction("Habit done! Keep the streak alive! 🔥");
       scheduleSocialSync({ stats: true });
     }
   }

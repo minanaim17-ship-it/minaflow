@@ -257,12 +257,29 @@ export default function FriendProfilePage() {
             Companion Pet
           </div>
           <div className="mt-3 flex items-center gap-3">
-            <PetAvatar type={profile.pet_type} size={64} />
+            <div className="relative shrink-0">
+              {profile.pet_image_url && (
+                <span
+                  aria-hidden="true"
+                  className="mf-pet-aura pointer-events-none absolute -inset-2 rounded-full bg-accent/25 blur-md"
+                />
+              )}
+              <PetAvatar
+                type={profile.pet_type}
+                imageUrl={profile.pet_image_url}
+                size={64}
+                rounded="full"
+                alt={profile.pet_name}
+                className="relative shadow-glow"
+              />
+            </div>
             <div className="min-w-0">
               <div className="truncate text-base font-semibold text-white">
                 {profile.pet_name}
               </div>
-              <div className="text-xs text-mute">{pet.label} companion</div>
+              <div className="text-xs text-mute">
+                {pet.label} companion{profile.pet_image_url ? " · custom photo" : ""}
+              </div>
             </div>
           </div>
         </div>

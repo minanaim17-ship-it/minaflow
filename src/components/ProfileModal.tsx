@@ -30,6 +30,14 @@ import {
 
 const EMOJI_PRESETS = ["⭐", "🔥", "💎", "⚡", "🪙", "🏆"];
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+const PET_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+
+function isAllowedPetImage(file: File) {
+  if (file.type && file.type !== "application/octet-stream") {
+    return PET_IMAGE_TYPES.has(file.type);
+  }
+  return /\.(png|jpe?g|webp|gif)$/i.test(file.name);
+}
 
 function CameraIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
@@ -63,6 +71,9 @@ export default function ProfileModal() {
   const [removeCover, setRemoveCover] = useState(false);
   const [petType, setPetType] = useState(state.petType);
   const [petName, setPetName] = useState(state.petName);
+  const [petFile, setPetFile] = useState<File | null>(null);
+  const [petPreviewUrl, setPetPreviewUrl] = useState<string | null>(null);
+  const [removePetImage, setRemovePetImage] = useState(false);
   const [companionVisible, setCompanionVisible] = useState(state.companionVisible);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -84,6 +95,7 @@ export default function ProfileModal() {
   const [disablePass, setDisablePass] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
+  const petInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!state.modalOpen) return;
@@ -97,6 +109,9 @@ export default function ProfileModal() {
     setRemoveCover(false);
     setPetType(state.petType);
     setPetName(state.petName);
+    setPetFile(null);
+    setPetPreviewUrl(null);
+    setRemovePetImage(false);
     setCompanionVisible(state.companionVisible);
     setError(null);
     setSaving(false);
@@ -123,6 +138,7 @@ export default function ProfileModal() {
     state.coverUrl,
     state.petType,
     state.petName,
+    state.petImageUrl,
     state.companionVisible,
   ]);
 
@@ -145,6 +161,16 @@ export default function ProfileModal() {
     setCoverPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [coverFile]);
+
+  useEffect(() => {
+    if (!petFile) {
+      setPetPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(petFile);
+    setPetPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [petFile]);
 
   useEffect(() => {
     if (!state.modalOpen) return;
@@ -203,6 +229,28 @@ export default function ProfileModal() {
     if (coverInputRef.current) coverInputRef.current.value = "";
   }
 
+  function pickPetFile(next: File | null) {
+    setError(null);
+    if (!next) return;
+    if (!isAllowedPetImage(next)) {
+      setError("Please choose a PNG, JPG, WebP or GIF image for your pet.");
+      return;
+    }
+    if (next.size > MAX_AVATAR_BYTES) {
+      setError("Pet photo is too large. Please pick a photo or GIF under 5 MB.");
+      return;
+    }
+    setRemovePetImage(false);
+    setPetFile(next);
+  }
+
+  function clearPetImage() {
+    setPetFile(null);
+    setRemovePetImage(true);
+    setError(null);
+    if (petInputRef.current) petInputRef.current.value = "";
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (saving) return;
@@ -216,6 +264,7 @@ export default function ProfileModal() {
 
     let nextAvatarUrl: string | null = removeAvatar ? null : state.avatarUrl;
     let nextCoverUrl: string | null = removeCover ? null : state.coverUrl;
+    let nextPetImageUrl: string | null = removePetImage ? null : state.petImageUrl;
 
     if (file) {
       try {
@@ -307,6 +356,51 @@ export default function ProfileModal() {
       }
     }
 
+    if (petFile) {
+      try {
+        const sb = supabaseBrowser();
+        const { data: authData, error: authError } = await sb.auth.getUser();
+        if (authError || !authData.user) {
+          setError("Your session expired. Please sign in again and retry.");
+          setSaving(false);
+          return;
+        }
+        const ext = fileExtension(petFile);
+        const path = `${authData.user.id}/pet-${Date.now()}.${ext}`;
+        const { error: uploadError } = await sb.storage.from("avatars").upload(path, petFile, {
+          upsert: true,
+          cacheControl: "3600",
+          contentType: petFile.type || undefined,
+        });
+        if (uploadError) {
+          console.error("[ProfileModal] Pet upload failed:", uploadError);
+          const msg = uploadError.message || "Upload failed";
+          const lower = msg.toLowerCase();
+          const needsBucketSetup =
+            lower.includes("bucket") || lower.includes("policy") || lower.includes("row-level") || lower.includes("not found");
+          setError(
+            needsBucketSetup
+              ? "Could not upload pet photo. Make sure the public 'avatars' storage bucket and its policies are created in Supabase."
+              : `Could not upload pet photo: ${msg}`
+          );
+          setSaving(false);
+          return;
+        }
+        const { data: publicData } = sb.storage.from("avatars").getPublicUrl(path);
+        if (!publicData?.publicUrl) {
+          setError("Upload succeeded but no public URL was returned for the pet photo.");
+          setSaving(false);
+          return;
+        }
+        nextPetImageUrl = `${publicData.publicUrl}?v=${Date.now()}`;
+      } catch (err) {
+        console.error("[ProfileModal] Pet upload failed:", err);
+        setError(err instanceof Error ? err.message : "Could not upload pet photo.");
+        setSaving(false);
+        return;
+      }
+    }
+
     const saveError = await saveProfile({
       name: trimmedName,
       currencyEmoji: emoji,
@@ -314,6 +408,7 @@ export default function ProfileModal() {
       coverUrl: nextCoverUrl,
       petType,
       petName,
+      petImageUrl: nextPetImageUrl,
       companionVisible,
     });
     if (saveError) {
@@ -493,6 +588,7 @@ export default function ProfileModal() {
 
   const currentAvatar = removeAvatar ? null : previewUrl ?? state.avatarUrl;
   const currentCover = removeCover ? null : coverPreviewUrl ?? state.coverUrl;
+  const currentPetImage = removePetImage ? null : petPreviewUrl ?? state.petImageUrl;
 
   return (
     <div
@@ -681,9 +777,64 @@ export default function ProfileModal() {
         <div className="mb-5 rounded-xl border border-white/10 bg-surface/50 p-3.5">
           <div className="text-xs font-semibold text-slate-100">Companion Pet</div>
           <p className="mt-0.5 text-[11px] leading-relaxed text-mute">
-            Pick a cute mini avatar that hangs out in the corner of MinaFlow. Tap it anytime for a little boost.
+            Pick a cute mini avatar that hangs out in the corner of MinaFlow, or upload your own pet photo. Tap it anytime for a little boost.
           </p>
-          <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
+
+          <div className="mt-3 rounded-xl border border-white/10 bg-card/70 p-3">
+            <div className="flex items-center gap-3">
+              <PetAvatar
+                type={petType}
+                imageUrl={currentPetImage}
+                size={48}
+                rounded="full"
+                alt={petName || "Custom pet"}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-medium text-slate-200">
+                  {currentPetImage ? "Custom pet photo active" : "Built-in companion"}
+                </div>
+                <p className="mt-0.5 text-[10px] leading-relaxed text-mute">
+                  {currentPetImage
+                    ? "Your photo or GIF is used in the floating companion and on your profile."
+                    : "Upload your own dog, cat, or animated GIF. PNG, JPG, WebP or GIF up to 5 MB."}
+                </p>
+              </div>
+            </div>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => petInputRef.current?.click()}
+                disabled={saving}
+                className="btn-secondary !px-3 !py-1.5 text-[11px]"
+              >
+                <CameraIcon className="h-3.5 w-3.5" />
+                Upload Custom Pet Photo / GIF
+              </button>
+              {currentPetImage && (
+                <button
+                  type="button"
+                  onClick={clearPetImage}
+                  disabled={saving}
+                  className="btn-ghost !px-2.5 !py-1.5 text-[11px] hover:!text-bad"
+                >
+                  <TrashIcon className="h-3.5 w-3.5" />
+                  Remove Custom Photo
+                </button>
+              )}
+            </div>
+            <input
+              ref={petInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              className="hidden"
+              onChange={(e) => pickPetFile(e.target.files?.[0] ?? null)}
+            />
+          </div>
+
+          <div className="mt-3 text-[11px] font-medium text-mute">
+            Built-in pets {currentPetImage ? "(used after removing your photo)" : ""}
+          </div>
+          <div className="mt-1.5 grid grid-cols-3 gap-2 sm:grid-cols-6">
             {PET_OPTIONS.map((pet) => {
               const active = petType === pet.id;
               return (

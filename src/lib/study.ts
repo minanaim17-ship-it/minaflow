@@ -1,5 +1,6 @@
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { awardPoints } from "@/lib/gamification";
+import { triggerCompanionReaction } from "@/lib/companion";
 import { triggerAlarm, stopAlarm } from "@/lib/alarm";
 import { scheduleSocialSync } from "@/lib/social";
 
@@ -351,6 +352,7 @@ function finishInto(state: StudyState, seconds: number, ringAlarm = true): Study
       const full = Math.max(1, durationSeconds(state, "focus"));
       const ratio = Math.min(1, session.seconds / full);
       awardPoints(Math.max(1, Math.round(3 * ratio)), "Focus session");
+      triggerCompanionReaction("Focus session complete! So proud of you! ✨");
     }
   });
   return next;

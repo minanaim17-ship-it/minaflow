@@ -10,6 +10,7 @@ export type GamificationState = {
   coverUrl: string | null;
   petType: string;
   petName: string;
+  petImageUrl: string | null;
   companionVisible: boolean;
   currencyEmoji: string;
   points: number;
@@ -35,6 +36,7 @@ const INITIAL: GamificationState = {
   coverUrl: null,
   petType: "puppy",
   petName: "Buddy",
+  petImageUrl: null,
   companionVisible: true,
   currencyEmoji: DEFAULT_CURRENCY_EMOJI,
   points: 0,
@@ -91,6 +93,7 @@ type Cached = Pick<
   | "coverUrl"
   | "petType"
   | "petName"
+  | "petImageUrl"
   | "companionVisible"
   | "currencyEmoji"
   | "points"
@@ -117,6 +120,10 @@ function readLocal(): Cached | null {
         typeof parsed.petName === "string" && parsed.petName.trim()
           ? parsed.petName.trim()
           : INITIAL.petName,
+      petImageUrl:
+        typeof parsed.petImageUrl === "string" && parsed.petImageUrl
+          ? parsed.petImageUrl
+          : null,
       companionVisible: parsed.companionVisible !== false,
       currencyEmoji:
         typeof parsed.currencyEmoji === "string" && parsed.currencyEmoji.trim()
@@ -150,6 +157,7 @@ function saveLocal() {
       coverUrl: s.coverUrl,
       petType: s.petType,
       petName: s.petName,
+      petImageUrl: s.petImageUrl,
       companionVisible: s.companionVisible,
       currencyEmoji: s.currencyEmoji,
       points: s.points,
@@ -231,6 +239,7 @@ async function pushMetadata(extra?: Record<string, unknown>): Promise<string | n
         cover_url: s.coverUrl,
         pet_type: s.petType,
         pet_name: s.petName,
+        pet_image_url: s.petImageUrl,
         companion_visible: s.companionVisible,
         ...(extra ?? {}),
       },
@@ -346,6 +355,13 @@ export function initGamification(): Promise<void> {
             : INITIAL.petName
           : cached?.petName ?? INITIAL.petName;
 
+      const petImageUrl =
+        "pet_image_url" in meta
+          ? typeof meta.pet_image_url === "string" && meta.pet_image_url
+            ? meta.pet_image_url
+            : null
+          : cached?.petImageUrl ?? null;
+
       const companionVisible =
         "companion_visible" in meta
           ? meta.companion_visible !== false
@@ -376,6 +392,7 @@ export function initGamification(): Promise<void> {
         coverUrl,
         petType,
         petName,
+        petImageUrl,
         companionVisible,
         currencyEmoji,
         points,
@@ -394,6 +411,7 @@ export function initGamification(): Promise<void> {
         !("cover_url" in meta) ||
         !("pet_type" in meta) ||
         !("pet_name" in meta) ||
+        !("pet_image_url" in meta) ||
         !("companion_visible" in meta) ||
         streak !== rawStreak;
       if (needsSeed) schedulePersist();
@@ -465,6 +483,7 @@ export async function saveProfile(input: {
   coverUrl?: string | null;
   petType?: string;
   petName?: string;
+  petImageUrl?: string | null;
   companionVisible?: boolean;
 }): Promise<string | null> {
   const name = input.name.trim();
@@ -475,6 +494,7 @@ export async function saveProfile(input: {
   const hasCover = Object.prototype.hasOwnProperty.call(input, "coverUrl");
   const hasPetType = typeof input.petType === "string" && input.petType.trim() !== "";
   const hasPetName = typeof input.petName === "string";
+  const hasPetImage = Object.prototype.hasOwnProperty.call(input, "petImageUrl");
   const hasCompanionVisible = typeof input.companionVisible === "boolean";
   const petName = hasPetName
     ? Array.from(input.petName!.trim()).slice(0, 24).join("") || INITIAL.petName
@@ -489,6 +509,7 @@ export async function saveProfile(input: {
     ...(hasCover ? { coverUrl: input.coverUrl ?? null } : {}),
     ...(hasPetType ? { petType: input.petType!.trim() } : {}),
     ...(hasPetName ? { petName } : {}),
+    ...(hasPetImage ? { petImageUrl: input.petImageUrl ?? null } : {}),
     ...(hasCompanionVisible ? { companionVisible: input.companionVisible! } : {}),
   };
   saveLocal();

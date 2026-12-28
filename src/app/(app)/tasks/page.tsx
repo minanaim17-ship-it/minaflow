@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { readCache, writeCache } from "@/lib/cache";
 import { awardPoints } from "@/lib/gamification";
+import { triggerCompanionReaction } from "@/lib/companion";
 import { scheduleSocialSync } from "@/lib/social";
 import {
   LOCKED_PLACEHOLDER,
@@ -273,6 +274,7 @@ export default function Tasks() {
     }
     if (done && t.status !== "completed") {
       awardPoints(1, "Task completed");
+      triggerCompanionReaction("Task complete! You did it! 🎉");
     } else if (!done && t.status === "completed") {
       awardPoints(-1, "Task undone");
     }
@@ -385,6 +387,7 @@ export default function Tasks() {
       !target.done ? 1 : -1,
       !target.done ? "Subtask completed" : "Subtask undone"
     );
+    if (!target.done) triggerCompanionReaction("Subtask complete! High paw! 🐾");
   }
 
   // ── Edit modal ────────────────────────────────────────────────────────────
@@ -529,6 +532,7 @@ export default function Tasks() {
       awardPoints(-1, "Task undone");
     } else if (prevStatus !== "completed" && plainRow.status === "completed") {
       awardPoints(1, "Task completed");
+      triggerCompanionReaction("Task complete! You did it! 🎉");
     }
     scheduleSocialSync({ stats: true });
     setErr("");

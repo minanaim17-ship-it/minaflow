@@ -27,6 +27,7 @@ export type ProfileRecord = {
   current_streak: number;
   pet_type: string;
   pet_name: string;
+  pet_image_url: string | null;
   companion_visible: boolean;
   is_focusing: boolean;
   focus_started_at: string | null;
@@ -175,7 +176,7 @@ export type LeaderboardResult = {
 };
 
 const PROFILE_COLUMNS =
-  "user_id,display_name,avatar_url,cover_url,currency_emoji,friend_code,points,current_streak,pet_type,pet_name,companion_visible,is_focusing,focus_started_at,focus_ends_at,focus_label,gifts_received_count,reactions_received_count,updated_at";
+  "user_id,display_name,avatar_url,cover_url,currency_emoji,friend_code,points,current_streak,pet_type,pet_name,pet_image_url,companion_visible,is_focusing,focus_started_at,focus_ends_at,focus_label,gifts_received_count,reactions_received_count,updated_at";
 
 const INTERACTION_COLUMNS =
   "id,target_user_id,sender_id,type,emoji,comment,created_at";
@@ -227,6 +228,7 @@ function friendlyTableError(message: string): string {
     lower.includes("gifts") ||
     lower.includes("cover_url") ||
     lower.includes("pet_type") ||
+    lower.includes("pet_image_url") ||
     lower.includes("is_focusing") ||
     lower.includes("gifts_received_count") ||
     lower.includes("reactions_received_count")
@@ -284,6 +286,7 @@ export async function syncMyProfile(): Promise<{
       currency_emoji: (g.currencyEmoji || "⭐").trim() || "⭐",
       pet_type: g.petType || "puppy",
       pet_name: (g.petName || "Buddy").trim().slice(0, 24) || "Buddy",
+      pet_image_url: g.petImageUrl ?? null,
       companion_visible: g.companionVisible !== false,
       email: user.email ?? null,
       points: Math.max(0, Math.round(g.points || 0)),
@@ -345,6 +348,8 @@ function normalizeProfile(raw: unknown): ProfileRecord {
       typeof r.pet_name === "string" && r.pet_name.trim()
         ? r.pet_name.trim().slice(0, 24)
         : "Buddy",
+    pet_image_url:
+      typeof r.pet_image_url === "string" && r.pet_image_url ? r.pet_image_url : null,
     companion_visible: r.companion_visible !== false,
     is_focusing: r.is_focusing === true,
     focus_started_at:
@@ -375,6 +380,7 @@ function emptyProfile(id: string): ProfileRecord {
     current_streak: 0,
     pet_type: "puppy",
     pet_name: "Buddy",
+    pet_image_url: null,
     companion_visible: true,
     is_focusing: false,
     focus_started_at: null,

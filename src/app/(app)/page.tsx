@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { readCache, writeCache } from "@/lib/cache";
 import { awardPoints, openProfileModal, syncDisplayName, useGamification } from "@/lib/gamification";
+import { triggerCompanionReaction } from "@/lib/companion";
 import { scheduleSocialSync } from "@/lib/social";
 import {
   LOCKED_PLACEHOLDER,
@@ -417,6 +418,7 @@ export default function TodayDashboard() {
       nextStatus === "completed" ? 1 : -1,
       nextStatus === "completed" ? "Task completed" : "Task undone"
     );
+    if (nextStatus === "completed") triggerCompanionReaction("Task complete! You did it! 🎉");
     scheduleSocialSync({ stats: true });
   }
 
@@ -465,6 +467,7 @@ export default function TodayDashboard() {
       !prevDone ? 1 : -1,
       !prevDone ? "Subtask completed" : "Subtask undone"
     );
+    if (!prevDone) triggerCompanionReaction("Subtask complete! High paw! 🐾");
   }
 
   // Delete Task — optimistic with rollback
@@ -518,6 +521,7 @@ export default function TodayDashboard() {
         return;
       }
       awardPoints(2, "Habit completed");
+      triggerCompanionReaction("Habit done! Keep the streak alive! 🔥");
       scheduleSocialSync({ stats: true });
     }
   }
