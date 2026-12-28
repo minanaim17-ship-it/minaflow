@@ -82,7 +82,7 @@ export type DogPose = keyof typeof DOG_POSE_URLS;
 
 export const MY_DOG_OPTION: PetOption = {
   id: MY_DOG_PET_ID,
-  label: "My Dog (Animated Poses)",
+  label: "بندق",
   emoji: "🐶",
   gradient: "from-amber-400/30 via-orange-400/15 to-transparent",
   ring: "ring-amber-400/35",

@@ -822,7 +822,7 @@ export default function ProfileModal() {
                   {effectivePetMode === "photo"
                     ? "Custom photo/GIF roaming active"
                     : dogPoseActive
-                    ? "My Dog (Animated Poses) roaming active"
+                    ? "بندق roaming active"
                     : "Full-body animated pet active"}
                 </div>
                 <p className="mt-0.5 text-[10px] leading-relaxed text-mute">
@@ -915,7 +915,7 @@ export default function ProfileModal() {
                 }}
                 disabled={saving}
                 aria-pressed={dogPoseActive}
-                aria-label="Choose My Dog (Animated Poses) companion"
+                aria-label="Choose بندق companion"
                 className={`mt-1.5 flex w-full items-center gap-3 rounded-xl border p-2.5 text-left transition active:scale-[0.99] ${
                   dogPoseActive
                     ? "border-accent bg-accent/20 text-white shadow-glow"
@@ -930,7 +930,7 @@ export default function ProfileModal() {
                   className="h-11 w-11 shrink-0 object-contain drop-shadow-[0_4px_5px_rgba(0,0,0,0.45)]"
                 />
                 <span className="min-w-0">
-                  <span className="block text-xs font-semibold">My Dog (Animated Poses)</span>
+                  <span className="block text-xs font-semibold">بندق</span>
                   <span
                     className={`mt-0.5 block text-[10px] leading-relaxed ${
                       dogPoseActive ? "text-slate-200" : "text-mute"
