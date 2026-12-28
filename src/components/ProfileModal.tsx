@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Avatar from "@/components/Avatar";
+import { PET_OPTIONS, PetAvatar } from "@/components/CompanionPet";
 import { EditIcon, LockIcon, TrashIcon, XIcon } from "@/components/Icons";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import {
@@ -57,6 +58,12 @@ export default function ProfileModal() {
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [removeAvatar, setRemoveAvatar] = useState(false);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
+  const [removeCover, setRemoveCover] = useState(false);
+  const [petType, setPetType] = useState(state.petType);
+  const [petName, setPetName] = useState(state.petName);
+  const [companionVisible, setCompanionVisible] = useState(state.companionVisible);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -76,6 +83,7 @@ export default function ProfileModal() {
   const [showDisable, setShowDisable] = useState(false);
   const [disablePass, setDisablePass] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!state.modalOpen) return;
@@ -84,6 +92,12 @@ export default function ProfileModal() {
     setFile(null);
     setPreviewUrl(null);
     setRemoveAvatar(false);
+    setCoverFile(null);
+    setCoverPreviewUrl(null);
+    setRemoveCover(false);
+    setPetType(state.petType);
+    setPetName(state.petName);
+    setCompanionVisible(state.companionVisible);
     setError(null);
     setSaving(false);
     setConfirmReset(false);
@@ -102,7 +116,15 @@ export default function ProfileModal() {
     setShowChangePass(false);
     setShowDisable(false);
     setDisablePass("");
-  }, [state.modalOpen, state.name, state.currencyEmoji]);
+  }, [
+    state.modalOpen,
+    state.name,
+    state.currencyEmoji,
+    state.coverUrl,
+    state.petType,
+    state.petName,
+    state.companionVisible,
+  ]);
 
   useEffect(() => {
     if (!file) {
@@ -113,6 +135,16 @@ export default function ProfileModal() {
     setPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
+
+  useEffect(() => {
+    if (!coverFile) {
+      setCoverPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(coverFile);
+    setCoverPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [coverFile]);
 
   useEffect(() => {
     if (!state.modalOpen) return;
@@ -149,6 +181,28 @@ export default function ProfileModal() {
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
+  function pickCoverFile(next: File | null) {
+    setError(null);
+    if (!next) return;
+    if (!next.type.startsWith("image/")) {
+      setError("Please choose an image file (PNG, JPG, WebP or GIF) for your cover.");
+      return;
+    }
+    if (next.size > MAX_AVATAR_BYTES) {
+      setError("Cover image is too large. Please pick a photo under 5 MB.");
+      return;
+    }
+    setRemoveCover(false);
+    setCoverFile(next);
+  }
+
+  function clearCover() {
+    setCoverFile(null);
+    setRemoveCover(true);
+    setError(null);
+    if (coverInputRef.current) coverInputRef.current.value = "";
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (saving) return;
@@ -161,6 +215,7 @@ export default function ProfileModal() {
     setError(null);
 
     let nextAvatarUrl: string | null = removeAvatar ? null : state.avatarUrl;
+    let nextCoverUrl: string | null = removeCover ? null : state.coverUrl;
 
     if (file) {
       try {
@@ -207,10 +262,59 @@ export default function ProfileModal() {
       }
     }
 
+    if (coverFile) {
+      try {
+        const sb = supabaseBrowser();
+        const { data: authData, error: authError } = await sb.auth.getUser();
+        if (authError || !authData.user) {
+          setError("Your session expired. Please sign in again and retry.");
+          setSaving(false);
+          return;
+        }
+        const ext = fileExtension(coverFile);
+        const path = `${authData.user.id}/cover-${Date.now()}.${ext}`;
+        const { error: uploadError } = await sb.storage.from("avatars").upload(path, coverFile, {
+          upsert: true,
+          cacheControl: "3600",
+          contentType: coverFile.type || undefined,
+        });
+        if (uploadError) {
+          console.error("[ProfileModal] Cover upload failed:", uploadError);
+          const msg = uploadError.message || "Upload failed";
+          const lower = msg.toLowerCase();
+          const needsBucketSetup =
+            lower.includes("bucket") || lower.includes("policy") || lower.includes("row-level") || lower.includes("not found");
+          setError(
+            needsBucketSetup
+              ? "Could not upload cover photo. Make sure the public 'avatars' storage bucket and its policies are created in Supabase."
+              : `Could not upload cover photo: ${msg}`
+          );
+          setSaving(false);
+          return;
+        }
+        const { data: publicData } = sb.storage.from("avatars").getPublicUrl(path);
+        if (!publicData?.publicUrl) {
+          setError("Upload succeeded but no public URL was returned for the cover photo.");
+          setSaving(false);
+          return;
+        }
+        nextCoverUrl = `${publicData.publicUrl}?v=${Date.now()}`;
+      } catch (err) {
+        console.error("[ProfileModal] Cover upload failed:", err);
+        setError(err instanceof Error ? err.message : "Could not upload cover photo.");
+        setSaving(false);
+        return;
+      }
+    }
+
     const saveError = await saveProfile({
       name: trimmedName,
       currencyEmoji: emoji,
       avatarUrl: nextAvatarUrl,
+      coverUrl: nextCoverUrl,
+      petType,
+      petName,
+      companionVisible,
     });
     if (saveError) {
       setError(`Profile saved locally, but syncing failed: ${saveError}`);
@@ -388,6 +492,7 @@ export default function ProfileModal() {
   }
 
   const currentAvatar = removeAvatar ? null : previewUrl ?? state.avatarUrl;
+  const currentCover = removeCover ? null : coverPreviewUrl ?? state.coverUrl;
 
   return (
     <div
@@ -417,6 +522,58 @@ export default function ProfileModal() {
           >
             <XIcon className="h-4 w-4" />
           </button>
+        </div>
+
+        {/* Cover photo */}
+        <div className="mb-5">
+          <span className="mb-1.5 block text-xs font-medium text-mute">Cover photo</span>
+          <div className="relative h-24 overflow-hidden rounded-xl border border-white/10 bg-card">
+            {currentCover ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={currentCover}
+                alt="Profile cover preview"
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div className="relative h-full w-full bg-gradient-to-br from-accent/35 via-purple-500/15 to-indigo-500/10">
+                <div className="pointer-events-none absolute -left-6 -top-8 h-24 w-24 rounded-full bg-accent/25 blur-2xl" />
+              </div>
+            )}
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
+            <div className="absolute bottom-2 right-2 flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => coverInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-bg/70 px-2.5 py-1.5 text-[11px] font-medium text-slate-100 backdrop-blur transition hover:border-accent/50"
+                disabled={saving}
+              >
+                <CameraIcon className="h-3.5 w-3.5" />
+                {currentCover ? "Change Cover" : "Upload Cover"}
+              </button>
+              {currentCover && (
+                <button
+                  type="button"
+                  onClick={clearCover}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-bg/70 px-2.5 py-1.5 text-[11px] font-medium text-bad backdrop-blur transition hover:border-bad/40"
+                  disabled={saving}
+                >
+                  <TrashIcon className="h-3.5 w-3.5" />
+                  Remove
+                </button>
+              )}
+            </div>
+            <input
+              ref={coverInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => pickCoverFile(e.target.files?.[0] ?? null)}
+            />
+          </div>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-mute">
+            Wide banner at the top of your profile. Stored separately from your avatar.
+          </p>
         </div>
 
         {/* Avatar */}
@@ -518,6 +675,61 @@ export default function ProfileModal() {
           <p className="mt-1.5 text-[11px] text-mute">
             Used next to your points everywhere, e.g. <span className="text-slate-200">+2 {emoji || "⭐"}</span>
           </p>
+        </div>
+
+        {/* Companion pet */}
+        <div className="mb-5 rounded-xl border border-white/10 bg-surface/50 p-3.5">
+          <div className="text-xs font-semibold text-slate-100">Companion Pet</div>
+          <p className="mt-0.5 text-[11px] leading-relaxed text-mute">
+            Pick a cute mini avatar that hangs out in the corner of MinaFlow. Tap it anytime for a little boost.
+          </p>
+          <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
+            {PET_OPTIONS.map((pet) => {
+              const active = petType === pet.id;
+              return (
+                <button
+                  key={pet.id}
+                  type="button"
+                  onClick={() => setPetType(pet.id)}
+                  disabled={saving}
+                  aria-label={`Choose ${pet.label} companion`}
+                  aria-pressed={active}
+                  className={`flex flex-col items-center gap-1 rounded-xl border px-1.5 py-2 text-[10px] font-medium transition active:scale-95 ${
+                    active
+                      ? "border-accent bg-accent/20 text-white shadow-glow"
+                      : "border-white/10 bg-card text-mute hover:border-white/25 hover:text-slate-200"
+                  }`}
+                >
+                  <PetAvatar type={pet.id} size={30} />
+                  <span>{pet.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-medium text-mute">Pet name</span>
+              <input
+                type="text"
+                value={petName}
+                onChange={(e) => setPetName(Array.from(e.target.value).slice(0, 24).join(""))}
+                maxLength={24}
+                placeholder="Buddy"
+                className="input !py-2 text-xs"
+                disabled={saving}
+              />
+            </label>
+            <label className="flex items-center gap-2 self-end rounded-xl border border-white/10 bg-card px-3 py-2.5 text-[11px] text-slate-200">
+              <input
+                type="checkbox"
+                checked={companionVisible}
+                onChange={(e) => setCompanionVisible(e.target.checked)}
+                disabled={saving}
+                className="h-3.5 w-3.5 rounded accent-accent"
+              />
+              <span>Show floating companion in app</span>
+            </label>
+          </div>
         </div>
 
         {/* Privacy Lock (client-side E2EE) */}

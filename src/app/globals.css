@@ -114,6 +114,24 @@ button, [role="button"] {
   animation: mf-alarm-ring 1.4s ease-out infinite;
 }
 
+/* ─── Companion pet animations ───────────────────────────────────────────── */
+@keyframes mf-pet-bounce-kf {
+  0% { transform: translateY(0) rotate(0deg) scale(1); }
+  35% { transform: translateY(-7px) rotate(-6deg) scale(1.08); }
+  70% { transform: translateY(-2px) rotate(4deg) scale(1.03); }
+  100% { transform: translateY(0) rotate(0deg) scale(1); }
+}
+.mf-pet-bounce {
+  animation: mf-pet-bounce-kf 550ms ease-out both;
+}
+@keyframes mf-pet-pop-kf {
+  0% { opacity: 0; transform: translateY(6px) scale(0.92); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.mf-pet-pop {
+  animation: mf-pet-pop-kf 180ms ease-out both;
+}
+
 /* ─── Reduced motion ─────────────────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

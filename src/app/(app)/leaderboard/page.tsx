@@ -1,15 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import Avatar from "@/components/Avatar";
+import GiftComposer from "@/components/GiftComposer";
+import SupportPanel, { FocusingNowBadge } from "@/components/SupportPanel";
 import { CopyIcon, CrownIcon, TrophyIcon, UsersIcon } from "@/components/Icons";
 import {
   acceptFriendRequest,
   buildLeaderboard,
   fetchSocialOverview,
+  isFocusingNow,
   lookupFriend,
   removeFriendship,
   sendFriendRequest,
+  sendInteraction,
   subscribeSocialUpdates,
   timeframeLabel,
   type LookupResult,
@@ -98,6 +103,8 @@ export default function LeaderboardPage() {
   const [searchError, setSearchError] = useState<string | null>(null);
   const [result, setResult] = useState<LookupResult | null>(null);
   const [sending, setSending] = useState(false);
+  const [openGiftId, setOpenGiftId] = useState<string | null>(null);
+  const [supportBusyId, setSupportBusyId] = useState<string | null>(null);
 
   const load = useCallback(async (silent = false) => {
     if (silent) setRefreshing(true);
@@ -210,6 +217,25 @@ export default function LeaderboardPage() {
     await load(true);
   }
 
+  async function handleQuickSupport(targetId: string, name: string) {
+    if (supportBusyId) return;
+    setSupportBusyId(targetId);
+    setError(null);
+    setNotice(null);
+    const err = await sendInteraction({
+      targetUserId: targetId,
+      type: "reaction",
+      emoji: "💪",
+    });
+    setSupportBusyId(null);
+    if (err) {
+      setError(err);
+      return;
+    }
+    setNotice(`Support sent to ${name} 💪`);
+    await load(true);
+  }
+
   const incomingCount = overview?.pendingIncoming.length ?? 0;
 
   return (
@@ -229,14 +255,24 @@ export default function LeaderboardPage() {
             Compare commitment fairly with friends. Only points, streaks, and adherence percentages are shared — never exact task/habit counts, titles, or habit names.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void load(true)}
-          className="btn-secondary text-xs"
-          disabled={loading || refreshing}
-        >
-          {refreshing ? "Refreshing…" : "Refresh"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {overview && (
+            <Link
+              href={`/profile/${overview.me.user_id}`}
+              className="btn-secondary text-xs"
+            >
+              View My Profile
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={() => void load(true)}
+            className="btn-secondary text-xs"
+            disabled={loading || refreshing}
+          >
+            {refreshing ? "Refreshing…" : "Refresh"}
+          </button>
+        </div>
       </div>
 
       {/* Top tabs */}
@@ -385,70 +421,113 @@ export default function LeaderboardPage() {
                 return (
                   <div
                     key={entry.profile.user_id}
-                    className={`card card-hover relative flex items-center gap-3 p-3.5 transition-all sm:gap-4 ${
+                    className={`card card-hover relative p-3.5 transition-all ${
                       podium ? podium.ring : ""
                     } ${entry.isMe ? "border-accent/40 bg-accent/5" : ""}`}
                   >
-                    {/* Rank */}
-                    <div className="flex w-8 shrink-0 flex-col items-center justify-center">
-                      {rank === 1 ? (
-                        <CrownIcon className="h-5 w-5 text-amber-300" />
-                      ) : rank === 2 ? (
-                        <CrownIcon className="h-4 w-4 text-slate-300" />
-                      ) : rank === 3 ? (
-                        <CrownIcon className="h-4 w-4 text-orange-400" />
-                      ) : null}
-                      <span
-                        className={`text-sm font-bold ${
-                          rank === 1
-                            ? "text-amber-300"
-                            : rank === 2
-                            ? "text-slate-200"
-                            : rank === 3
-                            ? "text-orange-300"
-                            : "text-mute"
-                        }`}
+                    <div className="flex items-center gap-3 sm:gap-4">
+                      {/* Rank */}
+                      <div className="flex w-8 shrink-0 flex-col items-center justify-center">
+                        {rank === 1 ? (
+                          <CrownIcon className="h-5 w-5 text-amber-300" />
+                        ) : rank === 2 ? (
+                          <CrownIcon className="h-4 w-4 text-slate-300" />
+                        ) : rank === 3 ? (
+                          <CrownIcon className="h-4 w-4 text-orange-400" />
+                        ) : null}
+                        <span
+                          className={`text-sm font-bold ${
+                            rank === 1
+                              ? "text-amber-300"
+                              : rank === 2
+                              ? "text-slate-200"
+                              : rank === 3
+                              ? "text-orange-300"
+                              : "text-mute"
+                          }`}
+                        >
+                          {rank}
+                        </span>
+                      </div>
+
+                      <Link
+                        href={`/profile/${entry.profile.user_id}`}
+                        className="shrink-0 transition hover:opacity-90"
+                        aria-label={`Open ${entry.profile.display_name}'s profile`}
                       >
-                        {rank}
-                      </span>
+                        <Avatar
+                          src={entry.profile.avatar_url}
+                          name={entry.profile.display_name}
+                          size={40}
+                        />
+                      </Link>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Link
+                            href={`/profile/${entry.profile.user_id}`}
+                            className="truncate text-sm font-semibold text-white transition hover:text-accentLight"
+                          >
+                            {entry.profile.display_name}
+                          </Link>
+                          {entry.isMe && (
+                            <span className="rounded-full border border-accent/40 bg-accent/20 px-1.5 py-0.5 text-[10px] font-semibold text-accentLight">
+                              You
+                            </span>
+                          )}
+                          {rankTab === "overall" && (
+                            <span className="rounded-full border border-orange-400/20 bg-orange-400/10 px-1.5 py-0.5 text-[10px] font-medium text-orange-300">
+                              🔥 {entry.profile.current_streak} day{entry.profile.current_streak === 1 ? "" : "s"}
+                            </span>
+                          )}
+                          {isFocusingNow(entry.profile) && (
+                            <FocusingNowBadge
+                              profile={entry.profile}
+                              onSupport={
+                                entry.isMe
+                                  ? undefined
+                                  : () =>
+                                      void handleQuickSupport(
+                                        entry.profile.user_id,
+                                        entry.profile.display_name
+                                      )
+                              }
+                              supporting={supportBusyId === entry.profile.user_id}
+                            />
+                          )}
+                          {podium && (
+                            <span className={`hidden rounded-full border px-1.5 py-0.5 text-[10px] font-medium sm:inline ${podium.badge}`}>
+                              {podium.label}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface">
+                          <div
+                            className={`h-full rounded-full bg-gradient-to-r ${
+                              podium ? podium.bar : "from-accent to-purple-400"
+                            } transition-[width] duration-500`}
+                            style={{ width: `${barPct}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 flex-col justify-center text-right">
+                        <div className="text-sm font-bold text-white">{view.primary}</div>
+                      </div>
                     </div>
 
-                    <Avatar src={entry.profile.avatar_url} name={entry.profile.display_name} size={40} />
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="truncate text-sm font-semibold text-white">
-                          {entry.profile.display_name}
-                        </span>
-                        {entry.isMe && (
-                          <span className="rounded-full border border-accent/40 bg-accent/20 px-1.5 py-0.5 text-[10px] font-semibold text-accentLight">
-                            You
-                          </span>
-                        )}
-                        {rankTab === "overall" && (
-                          <span className="rounded-full border border-orange-400/20 bg-orange-400/10 px-1.5 py-0.5 text-[10px] font-medium text-orange-300">
-                            🔥 {entry.profile.current_streak} day{entry.profile.current_streak === 1 ? "" : "s"}
-                          </span>
-                        )}
-                        {podium && (
-                          <span className={`hidden rounded-full border px-1.5 py-0.5 text-[10px] font-medium sm:inline ${podium.badge}`}>
-                            {podium.label}
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface">
-                        <div
-                          className={`h-full rounded-full bg-gradient-to-r ${
-                            podium ? podium.bar : "from-accent to-purple-400"
-                          } transition-[width] duration-500`}
-                          style={{ width: `${barPct}%` }}
+                    {!entry.isMe && (
+                      <div className="mt-3 border-t border-white/5 pt-2.5">
+                        <SupportPanel
+                          compact
+                          targetUserId={entry.profile.user_id}
+                          targetName={entry.profile.display_name}
+                          currentUserId={overview.me.user_id}
+                          interactions={overview.interactions}
+                          onChanged={() => void load(true)}
                         />
                       </div>
-                    </div>
-
-                    <div className="flex shrink-0 flex-col justify-center text-right">
-                      <div className="text-sm font-bold text-white">{view.primary}</div>
-                    </div>
+                    )}
                   </div>
                 );
               })}
@@ -678,26 +757,88 @@ export default function LeaderboardPage() {
                   return (
                     <div
                       key={friend.user_id}
-                      className="flex items-center gap-3 rounded-xl border border-white/10 bg-surface p-3"
+                      className="rounded-xl border border-white/10 bg-surface p-3"
                     >
-                      <Avatar src={friend.avatar_url} name={friend.display_name} size={36} />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-medium text-white">{friend.display_name}</div>
-                        <div className="text-[11px] text-mute">
-                          {friend.currency_emoji} {friend.points} points · 🔥 {friend.current_streak} day
-                          {friend.current_streak === 1 ? "" : "s"}
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Link
+                          href={`/profile/${friend.user_id}`}
+                          className="shrink-0 transition hover:opacity-90"
+                          aria-label={`Open ${friend.display_name}'s profile`}
+                        >
+                          <Avatar src={friend.avatar_url} name={friend.display_name} size={36} />
+                        </Link>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Link
+                              href={`/profile/${friend.user_id}`}
+                              className="truncate text-sm font-medium text-white transition hover:text-accentLight"
+                            >
+                              {friend.display_name}
+                            </Link>
+                            {isFocusingNow(friend) && (
+                              <FocusingNowBadge
+                                profile={friend}
+                                onSupport={() =>
+                                  void handleQuickSupport(friend.user_id, friend.display_name)
+                                }
+                                supporting={supportBusyId === friend.user_id}
+                              />
+                            )}
+                          </div>
+                          <div className="text-[11px] text-mute">
+                            {friend.currency_emoji} {friend.points} points · 🔥 {friend.current_streak} day
+                            {friend.current_streak === 1 ? "" : "s"}
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            className="btn-secondary !px-2.5 !py-1.5 text-xs"
+                            onClick={() =>
+                              setOpenGiftId((current) =>
+                                current === friend.user_id ? null : friend.user_id
+                              )
+                            }
+                          >
+                            🎁 Gift
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-ghost !px-2.5 !py-1.5 text-xs hover:!text-bad"
+                            disabled={!link || busyId === link.friendship_id}
+                            onClick={() => {
+                              if (link) void handleRemove(link.friendship_id, friend.display_name, "Remove");
+                            }}
+                          >
+                            Remove
+                          </button>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="btn-ghost !px-3 !py-1.5 text-xs hover:!text-bad"
-                        disabled={!link || busyId === link.friendship_id}
-                        onClick={() => {
-                          if (link) void handleRemove(link.friendship_id, friend.display_name, "Remove");
-                        }}
-                      >
-                        Remove
-                      </button>
+
+                      {openGiftId === friend.user_id && (
+                        <div className="mt-3 rounded-lg border border-accent/20 bg-card/70 p-2.5">
+                          <GiftComposer
+                            compact
+                            receiverId={friend.user_id}
+                            receiverName={friend.display_name}
+                            onSent={() => {
+                              setNotice(`Gift sent to ${friend.display_name}!`);
+                              void load(true);
+                            }}
+                          />
+                        </div>
+                      )}
+
+                      <div className="mt-2.5 border-t border-white/5 pt-2.5">
+                        <SupportPanel
+                          compact
+                          targetUserId={friend.user_id}
+                          targetName={friend.display_name}
+                          currentUserId={overview.me.user_id}
+                          interactions={overview.interactions}
+                          onChanged={() => void load(true)}
+                        />
+                      </div>
                     </div>
                   );
                 })}

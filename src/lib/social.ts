@@ -4,22 +4,113 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import {
   getState as getGamificationState,
   initGamification,
+  refreshGamificationFromServer,
+  showNoticeToast,
   subscribe as subscribeGamification,
+  syncPointsFromServer,
 } from "@/lib/gamification";
 
 export type Timeframe = "today" | "week" | "month";
 export type RankingTab = "overall" | "tasks" | "habits" | "pomodoro";
 export type FriendshipStatus = "pending" | "accepted";
 
+export const SUPPORT_REACTIONS = ["❤️", "🔥", "👏", "💪", "⚡"];
+
 export type ProfileRecord = {
   user_id: string;
   display_name: string;
   avatar_url: string | null;
+  cover_url: string | null;
   currency_emoji: string;
   friend_code: string;
   points: number;
   current_streak: number;
+  pet_type: string;
+  pet_name: string;
+  companion_visible: boolean;
+  is_focusing: boolean;
+  focus_started_at: string | null;
+  focus_ends_at: string | null;
+  focus_label: string | null;
+  gifts_received_count: number;
+  reactions_received_count: number;
   updated_at?: string;
+};
+
+export type GiftRecord = {
+  id: string;
+  sender_id: string;
+  receiver_id: string;
+  amount: number;
+  currency_emoji: string;
+  message: string | null;
+  created_at: string;
+};
+
+export type FriendInteractionRecord = {
+  id: string;
+  target_user_id: string;
+  sender_id: string;
+  type: "reaction" | "comment";
+  emoji: string | null;
+  comment: string | null;
+  created_at: string;
+};
+
+export type PersonSummary = {
+  display_name: string;
+  avatar_url: string | null;
+};
+
+export type WalletSummary = {
+  ownEmoji: string;
+  ownPoints: number;
+  received: { emoji: string; amount: number; count: number }[];
+  totalReceived: number;
+  receivedGiftCount: number;
+  sentGiftCount: number;
+};
+
+export type FriendProfileStats = {
+  tasksDone: number;
+  tasksTotal: number;
+  tasksPct: number | null;
+  habitsDone: number;
+  habitsTotal: number;
+  habitsPct: number | null;
+  pomodoroSessions: number;
+  pomodoroMinutes: number;
+  giftsReceived: number;
+  giftsSent: number;
+  reactionsReceived: number;
+};
+
+export type AchievementBadge = {
+  id: string;
+  label: string;
+  description: string;
+  emoji: string;
+  unlocked: boolean;
+};
+
+export type FriendProfileData = {
+  profile: ProfileRecord;
+  viewerId: string;
+  isSelf: boolean;
+  stats: FriendProfileStats;
+  wallet: WalletSummary;
+  badges: AchievementBadge[];
+  gifts: GiftRecord[];
+  interactions: FriendInteractionRecord[];
+  people: Record<string, PersonSummary>;
+};
+
+export type SendGiftResult = {
+  giftId: string;
+  senderPoints: number;
+  receiverPoints: number;
+  currencyEmoji: string;
+  amount: number;
 };
 
 export type PendingRequest = {
@@ -61,6 +152,7 @@ export type SocialOverview = {
   pendingIncoming: PendingRequest[];
   pendingOutgoing: PendingRequest[];
   stats: DailyStatRow[];
+  interactions: FriendInteractionRecord[];
 };
 
 export type LeaderboardEntry = {
@@ -83,7 +175,13 @@ export type LeaderboardResult = {
 };
 
 const PROFILE_COLUMNS =
-  "user_id,display_name,avatar_url,currency_emoji,friend_code,points,current_streak,updated_at";
+  "user_id,display_name,avatar_url,cover_url,currency_emoji,friend_code,points,current_streak,pet_type,pet_name,companion_visible,is_focusing,focus_started_at,focus_ends_at,focus_label,gifts_received_count,reactions_received_count,updated_at";
+
+const INTERACTION_COLUMNS =
+  "id,target_user_id,sender_id,type,emoji,comment,created_at";
+
+const GIFT_COLUMNS =
+  "id,sender_id,receiver_id,amount,currency_emoji,message,created_at";
 
 export function localIso(d = new Date()): string {
   try {
@@ -123,9 +221,17 @@ function friendlyTableError(message: string): string {
   if (
     lower.includes("does not exist") ||
     lower.includes("could not find the table") ||
-    lower.includes("schema cache")
+    lower.includes("schema cache") ||
+    lower.includes("send_gift") ||
+    lower.includes("friend_interactions") ||
+    lower.includes("gifts") ||
+    lower.includes("cover_url") ||
+    lower.includes("pet_type") ||
+    lower.includes("is_focusing") ||
+    lower.includes("gifts_received_count") ||
+    lower.includes("reactions_received_count")
   ) {
-    return "Friends tables aren't set up in Supabase yet. Run the Friends & Leaderboard SQL script once, then refresh.";
+    return "Friends & social features aren't set up in Supabase yet. Run the Friends and Social Features SQL scripts once, then refresh.";
   }
   return message;
 }
@@ -149,6 +255,7 @@ export async function syncMyProfile(): Promise<{
 }> {
   try {
     await initGamification();
+    await refreshGamificationFromServer();
     const sb = supabaseBrowser();
     const { data: authData, error: authError } = await sb.auth.getUser();
     if (authError || !authData.user) {
@@ -173,7 +280,11 @@ export async function syncMyProfile(): Promise<{
       user_id: user.id,
       display_name: displayName,
       avatar_url: g.avatarUrl ?? null,
+      cover_url: g.coverUrl ?? null,
       currency_emoji: (g.currencyEmoji || "⭐").trim() || "⭐",
+      pet_type: g.petType || "puppy",
+      pet_name: (g.petName || "Buddy").trim().slice(0, 24) || "Buddy",
+      companion_visible: g.companionVisible !== false,
       email: user.email ?? null,
       points: Math.max(0, Math.round(g.points || 0)),
       current_streak: Math.max(0, Math.round(g.streak || 0)),
@@ -220,6 +331,7 @@ function normalizeProfile(raw: unknown): ProfileRecord {
     user_id: String(r.user_id ?? ""),
     display_name: displayName,
     avatar_url: typeof r.avatar_url === "string" && r.avatar_url ? r.avatar_url : null,
+    cover_url: typeof r.cover_url === "string" && r.cover_url ? r.cover_url : null,
     currency_emoji:
       typeof r.currency_emoji === "string" && r.currency_emoji.trim()
         ? r.currency_emoji.trim()
@@ -227,7 +339,116 @@ function normalizeProfile(raw: unknown): ProfileRecord {
     friend_code: code,
     points: cleanCount(r.points),
     current_streak: cleanCount(r.current_streak),
+    pet_type:
+      typeof r.pet_type === "string" && r.pet_type.trim() ? r.pet_type.trim() : "puppy",
+    pet_name:
+      typeof r.pet_name === "string" && r.pet_name.trim()
+        ? r.pet_name.trim().slice(0, 24)
+        : "Buddy",
+    companion_visible: r.companion_visible !== false,
+    is_focusing: r.is_focusing === true,
+    focus_started_at:
+      typeof r.focus_started_at === "string" && r.focus_started_at
+        ? r.focus_started_at
+        : null,
+    focus_ends_at:
+      typeof r.focus_ends_at === "string" && r.focus_ends_at ? r.focus_ends_at : null,
+    focus_label:
+      typeof r.focus_label === "string" && r.focus_label.trim()
+        ? r.focus_label.trim()
+        : null,
+    gifts_received_count: cleanCount(r.gifts_received_count),
+    reactions_received_count: cleanCount(r.reactions_received_count),
     updated_at: typeof r.updated_at === "string" ? r.updated_at : undefined,
+  };
+}
+
+function emptyProfile(id: string): ProfileRecord {
+  return {
+    user_id: id,
+    display_name: "MinaFlow friend",
+    avatar_url: null,
+    cover_url: null,
+    currency_emoji: "⭐",
+    friend_code: "—",
+    points: 0,
+    current_streak: 0,
+    pet_type: "puppy",
+    pet_name: "Buddy",
+    companion_visible: true,
+    is_focusing: false,
+    focus_started_at: null,
+    focus_ends_at: null,
+    focus_label: null,
+    gifts_received_count: 0,
+    reactions_received_count: 0,
+  };
+}
+
+function normalizeGift(raw: unknown): GiftRecord | null {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const id = typeof r.id === "string" ? r.id : "";
+  const senderId = typeof r.sender_id === "string" ? r.sender_id : "";
+  const receiverId = typeof r.receiver_id === "string" ? r.receiver_id : "";
+  if (!id || !senderId || !receiverId) return null;
+  const amount = cleanCount(r.amount);
+  if (amount <= 0) return null;
+  return {
+    id,
+    sender_id: senderId,
+    receiver_id: receiverId,
+    amount,
+    currency_emoji:
+      typeof r.currency_emoji === "string" && r.currency_emoji.trim()
+        ? r.currency_emoji.trim()
+        : "⭐",
+    message:
+      typeof r.message === "string" && r.message.trim() ? r.message.trim() : null,
+    created_at:
+      typeof r.created_at === "string" && r.created_at
+        ? r.created_at
+        : new Date().toISOString(),
+  };
+}
+
+function normalizeInteraction(raw: unknown): FriendInteractionRecord | null {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const id = typeof r.id === "string" ? r.id : "";
+  const targetId = typeof r.target_user_id === "string" ? r.target_user_id : "";
+  const senderId = typeof r.sender_id === "string" ? r.sender_id : "";
+  const type = r.type === "comment" ? "comment" : r.type === "reaction" ? "reaction" : null;
+  if (!id || !targetId || !senderId || !type) return null;
+  return {
+    id,
+    target_user_id: targetId,
+    sender_id: senderId,
+    type,
+    emoji: typeof r.emoji === "string" && r.emoji.trim() ? r.emoji.trim() : null,
+    comment:
+      typeof r.comment === "string" && r.comment.trim()
+        ? r.comment.trim().slice(0, 140)
+        : null,
+    created_at:
+      typeof r.created_at === "string" && r.created_at
+        ? r.created_at
+        : new Date().toISOString(),
+  };
+}
+
+function normalizeDailyStat(row: Record<string, unknown>): DailyStatRow {
+  return {
+    user_id: String(row.user_id ?? ""),
+    date:
+      typeof row.date === "string"
+        ? row.date.slice(0, 10)
+        : localIso(new Date(String(row.date ?? ""))),
+    tasks_done: cleanCount(row.tasks_done),
+    tasks_total: cleanCount(row.tasks_total),
+    habits_done: cleanCount(row.habits_done),
+    habits_total: cleanCount(row.habits_total),
+    pomodoro_sessions: cleanCount(row.pomodoro_sessions),
+    pomodoro_minutes: cleanCount(row.pomodoro_minutes),
+    points_earned: Number(row.points_earned) || 0,
   };
 }
 
@@ -534,7 +755,7 @@ export async function fetchSocialOverview(): Promise<{
   const monthStart = timeframeRange("month", now).start;
   const statsStart = weekStart < monthStart ? weekStart : monthStart;
 
-  const [profilesRes, statsRes] = await Promise.all([
+  const [profilesRes, statsRes, interactionsRes] = await Promise.all([
     sb.from("profiles").select(PROFILE_COLUMNS).in("user_id", ids),
     sb
       .from("daily_stats")
@@ -544,6 +765,12 @@ export async function fetchSocialOverview(): Promise<{
       .in("user_id", ids)
       .gte("date", statsStart)
       .lte("date", today),
+    sb
+      .from("friend_interactions")
+      .select(INTERACTION_COLUMNS)
+      .in("target_user_id", ids)
+      .order("created_at", { ascending: false })
+      .limit(500),
   ]);
 
   if (profilesRes.error) {
@@ -551,6 +778,12 @@ export async function fetchSocialOverview(): Promise<{
   }
   if (statsRes.error) {
     return { data: null, error: friendlyTableError(statsRes.error.message) };
+  }
+  if (interactionsRes.error) {
+    return {
+      data: null,
+      error: friendlyTableError(interactionsRes.error.message),
+    };
   }
 
   const profileMap = new Map<string, ProfileRecord>();
@@ -561,16 +794,7 @@ export async function fetchSocialOverview(): Promise<{
   profileMap.set(uid, me);
 
   const friends: ProfileRecord[] = acceptedIds.map(
-    (id) =>
-      profileMap.get(id) ?? {
-        user_id: id,
-        display_name: "MinaFlow friend",
-        avatar_url: null,
-        currency_emoji: "⭐",
-        friend_code: "—",
-        points: 0,
-        current_streak: 0,
-      }
+    (id) => profileMap.get(id) ?? emptyProfile(id)
   );
 
   const pendingRows = (pendingRes.data ?? []) as Record<string, unknown>[];
@@ -594,21 +818,15 @@ export async function fetchSocialOverview(): Promise<{
     .filter((row) => row.friendship_id);
 
   const stats: DailyStatRow[] = ((statsRes.data ?? []) as Record<string, unknown>[]).map(
-    (row) => ({
-      user_id: String(row.user_id ?? ""),
-      date:
-        typeof row.date === "string"
-          ? row.date.slice(0, 10)
-          : localIso(new Date(String(row.date ?? ""))),
-      tasks_done: cleanCount(row.tasks_done),
-      tasks_total: cleanCount(row.tasks_total),
-      habits_done: cleanCount(row.habits_done),
-      habits_total: cleanCount(row.habits_total),
-      pomodoro_sessions: cleanCount(row.pomodoro_sessions),
-      pomodoro_minutes: cleanCount(row.pomodoro_minutes),
-      points_earned: Number(row.points_earned) || 0,
-    })
+    normalizeDailyStat
   );
+
+  const interactions: FriendInteractionRecord[] = ((interactionsRes.data ?? []) as Record<
+    string,
+    unknown
+  >[])
+    .map(normalizeInteraction)
+    .filter((x): x is FriendInteractionRecord => Boolean(x));
 
   return {
     data: {
@@ -618,6 +836,7 @@ export async function fetchSocialOverview(): Promise<{
       pendingIncoming: pending.filter((p) => p.direction === "incoming"),
       pendingOutgoing: pending.filter((p) => p.direction === "outgoing"),
       stats,
+      interactions,
     },
     error: null,
   };
@@ -706,6 +925,466 @@ export async function removeFriendship(friendshipId: string): Promise<string | n
     return error ? friendlyTableError(error.message) : null;
   } catch (e) {
     return e instanceof Error ? e.message : "Could not update friendship.";
+  }
+}
+
+// ── Focus status, gifts, reactions & friend profiles ──────────────────────────
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isFocusingNow(
+  profile: Pick<ProfileRecord, "is_focusing" | "focus_ends_at"> | null | undefined
+): boolean {
+  if (!profile || !profile.is_focusing || !profile.focus_ends_at) return false;
+  const ends = Date.parse(profile.focus_ends_at);
+  return Number.isFinite(ends) && ends > Date.now();
+}
+
+export async function setFocusStatus(input: {
+  focusing: boolean;
+  startedAt: string | null;
+  endsAt: string | null;
+}): Promise<void> {
+  try {
+    const sb = supabaseBrowser();
+    const { data: authData, error: authError } = await sb.auth.getUser();
+    if (authError || !authData.user) return;
+    const focusing = input.focusing === true;
+    const { error } = await sb
+      .from("profiles")
+      .update({
+        is_focusing: focusing,
+        focus_started_at: focusing ? input.startedAt : null,
+        focus_ends_at: focusing ? input.endsAt : null,
+        focus_label: focusing ? "Focus Session" : null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("user_id", authData.user.id);
+    if (!error) notifySocialUpdated();
+  } catch {
+    /* offline or profile table not ready yet */
+  }
+}
+
+export async function sendInteraction(input: {
+  targetUserId: string;
+  type: "reaction" | "comment";
+  emoji?: string;
+  comment?: string;
+}): Promise<string | null> {
+  try {
+    const targetUserId = input.targetUserId.trim();
+    if (!UUID_RE.test(targetUserId)) return "That friend profile is not valid.";
+    const sb = supabaseBrowser();
+    const { data: authData, error: authError } = await sb.auth.getUser();
+    const uid = authData.user?.id;
+    if (authError || !uid) return "Not signed in.";
+    if (uid === targetUserId) return "You can't support yourself here — share support with a friend.";
+
+    let emoji: string | null = null;
+    let comment: string | null = null;
+    if (input.type === "reaction") {
+      emoji = (input.emoji ?? "").trim();
+      if (!emoji || !SUPPORT_REACTIONS.includes(emoji)) {
+        return "Choose a reaction to send.";
+      }
+    } else if (input.type === "comment") {
+      comment = Array.from((input.comment ?? "").trim()).slice(0, 140).join("");
+      if (!comment) return "Write a short cheer first.";
+    } else {
+      return "Unsupported support type.";
+    }
+
+    const { error } = await sb.from("friend_interactions").insert({
+      target_user_id: targetUserId,
+      sender_id: uid,
+      type: input.type,
+      emoji,
+      comment,
+    });
+    if (error) {
+      if (error.code === "42501" || error.message.toLowerCase().includes("row-level security")) {
+        return "You can only send support to accepted friends.";
+      }
+      if (error.code === "23514") return "That support message isn't valid.";
+      return friendlyTableError(error.message);
+    }
+    notifySocialUpdated();
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : "Could not send support.";
+  }
+}
+
+function friendlyGiftError(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes("not enough") || lower.includes("insufficient")) {
+    return "You don't have enough points to send that gift.";
+  }
+  if (lower.includes("yourself")) return "You can't send a gift to yourself.";
+  if (lower.includes("accepted friends")) {
+    return "You can only send gifts to accepted friends.";
+  }
+  if (lower.includes("row-level security") || lower.includes("permission")) {
+    return "You can only send gifts to accepted friends.";
+  }
+  if (
+    lower.includes("send_gift") ||
+    lower.includes("gifts") ||
+    lower.includes("does not exist") ||
+    lower.includes("schema cache") ||
+    lower.includes("could not find")
+  ) {
+    return friendlyTableError(message);
+  }
+  return message || "Could not send gift.";
+}
+
+export async function sendGift(input: {
+  receiverId: string;
+  amount: number;
+  message?: string;
+}): Promise<{ data: SendGiftResult | null; error: string | null }> {
+  const receiverId = input.receiverId.trim();
+  if (!UUID_RE.test(receiverId)) {
+    return { data: null, error: "That friend profile is not valid." };
+  }
+  const amount = Math.floor(Number(input.amount));
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { data: null, error: "Enter a gift amount of at least 1." };
+  }
+  if (amount > 1000000) {
+    return { data: null, error: "That gift amount is too large." };
+  }
+
+  try {
+    const sb = supabaseBrowser();
+    const synced = await syncMyProfile();
+    if (synced.error && !synced.data) {
+      return { data: null, error: synced.error };
+    }
+    const g = getGamificationState();
+    if (amount > g.points) {
+      return {
+        data: null,
+        error: `You only have ${g.points} ${g.currencyEmoji} available.`,
+      };
+    }
+
+    const message = Array.from((input.message ?? "").trim()).slice(0, 200).join("");
+    const { data, error } = await sb.rpc("send_gift", {
+      p_receiver_id: receiverId,
+      p_amount: amount,
+      p_message: message || null,
+    });
+    if (error) {
+      console.warn("[Social] send_gift failed:", error);
+      return { data: null, error: friendlyGiftError(error.message) };
+    }
+
+    let row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
+    if (typeof row === "string") {
+      try {
+        row = JSON.parse(row) as Record<string, unknown>;
+      } catch {
+        row = null;
+      }
+    }
+    const senderPointsRaw = Number(row?.sender_points);
+    const senderPoints = Number.isFinite(senderPointsRaw)
+      ? Math.max(0, Math.round(senderPointsRaw))
+      : Math.max(0, g.points - amount);
+    const receiverPointsRaw = Number(row?.receiver_points);
+    const result: SendGiftResult = {
+      giftId: typeof row?.gift_id === "string" ? row.gift_id : "",
+      senderPoints,
+      receiverPoints: Number.isFinite(receiverPointsRaw)
+        ? Math.max(0, Math.round(receiverPointsRaw))
+        : 0,
+      currencyEmoji:
+        typeof row?.currency_emoji === "string" && row.currency_emoji.trim()
+          ? row.currency_emoji.trim()
+          : g.currencyEmoji,
+      amount,
+    };
+
+    syncPointsFromServer(result.senderPoints);
+    notifySocialUpdated();
+    showNoticeToast(`-${amount} ${result.currencyEmoji}`, "Gift sent");
+    return { data: result, error: null };
+  } catch (e) {
+    console.warn("[Social] sendGift failed:", e);
+    return {
+      data: null,
+      error: e instanceof Error ? friendlyGiftError(e.message) : "Could not send gift.",
+    };
+  }
+}
+
+async function fetchAllDailyStatsForUser(
+  sb: ReturnType<typeof supabaseBrowser>,
+  userId: string
+): Promise<{ data: DailyStatRow[] | null; error: string | null }> {
+  const pageSize = 1000;
+  const all: Record<string, unknown>[] = [];
+  for (let page = 0; page < 20; page += 1) {
+    const from = page * pageSize;
+    const { data, error } = await sb
+      .from("daily_stats")
+      .select(
+        "user_id,date,tasks_done,tasks_total,habits_done,habits_total,pomodoro_sessions,pomodoro_minutes,points_earned"
+      )
+      .eq("user_id", userId)
+      .order("date", { ascending: true })
+      .range(from, from + pageSize - 1);
+    if (error) return { data: null, error: error.message };
+    const rows = (data ?? []) as Record<string, unknown>[];
+    all.push(...rows);
+    if (rows.length < pageSize) break;
+  }
+  return { data: all.map(normalizeDailyStat), error: null };
+}
+
+function computeAchievements(
+  profile: ProfileRecord,
+  stats: FriendProfileStats,
+  statsRows: DailyStatRow[]
+): AchievementBadge[] {
+  const hasPerfectDay = statsRows.some(
+    (row) =>
+      (row.tasks_total > 0 && row.tasks_done >= row.tasks_total) ||
+      (row.habits_total > 0 && row.habits_done >= row.habits_total)
+  );
+  return [
+    {
+      id: "first-session",
+      label: "First Session",
+      description: "Complete your first Pomodoro focus session.",
+      emoji: "⏱️",
+      unlocked: stats.pomodoroSessions >= 1,
+    },
+    {
+      id: "streak-7",
+      label: "7-Day Streak",
+      description: "Keep a daily streak going for 7 days.",
+      emoji: "🔥",
+      unlocked: profile.current_streak >= 7,
+    },
+    {
+      id: "perfect-day",
+      label: "100% Day",
+      description: "Finish every scheduled task or habit in a single day.",
+      emoji: "🌟",
+      unlocked: hasPerfectDay,
+    },
+    {
+      id: "generous-friend",
+      label: "Generous Friend",
+      description: "Send a gift to a friend.",
+      emoji: "🎁",
+      unlocked: stats.giftsSent >= 1,
+    },
+    {
+      id: "focus-master",
+      label: "Focus Master",
+      description: "Log at least 100 Pomodoro minutes.",
+      emoji: "🧠",
+      unlocked: stats.pomodoroMinutes >= 100,
+    },
+  ];
+}
+
+export async function fetchFriendProfile(targetUserId: string): Promise<{
+  data: FriendProfileData | null;
+  error: string | null;
+}> {
+  const userId = targetUserId.trim();
+  if (!UUID_RE.test(userId)) {
+    return { data: null, error: "Profile not found." };
+  }
+  try {
+    const sb = supabaseBrowser();
+    const { data: authData, error: authError } = await sb.auth.getUser();
+    if (authError || !authData.user) {
+      return { data: null, error: "Not signed in." };
+    }
+    const uid = authData.user.id;
+    const isSelf = uid === userId;
+
+    if (isSelf) {
+      const synced = await syncMyProfile();
+      if (!synced.data) {
+        return {
+          data: null,
+          error: synced.error ?? "Could not load your profile.",
+        };
+      }
+      await syncDailyStats();
+    }
+
+    const [profileRes, statsRes, giftsRes, interactionsRes] = await Promise.all([
+      sb.from("profiles").select(PROFILE_COLUMNS).eq("user_id", userId).maybeSingle(),
+      fetchAllDailyStatsForUser(sb, userId),
+      sb
+        .from("gifts")
+        .select(GIFT_COLUMNS)
+        .or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)
+        .order("created_at", { ascending: false })
+        .limit(1000),
+      sb
+        .from("friend_interactions")
+        .select(INTERACTION_COLUMNS)
+        .eq("target_user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(500),
+    ]);
+
+    if (profileRes.error) {
+      return { data: null, error: friendlyTableError(profileRes.error.message) };
+    }
+    if (!profileRes.data) {
+      return {
+        data: null,
+        error: isSelf
+          ? "Could not find your profile."
+          : "This profile is only visible to accepted friends.",
+      };
+    }
+    if (statsRes.error) {
+      return { data: null, error: friendlyTableError(statsRes.error) };
+    }
+    if (giftsRes.error) {
+      return { data: null, error: friendlyTableError(giftsRes.error.message) };
+    }
+    if (interactionsRes.error) {
+      return { data: null, error: friendlyTableError(interactionsRes.error.message) };
+    }
+
+    const profile = normalizeProfile(profileRes.data);
+    const statsRows = statsRes.data ?? [];
+    const gifts = ((giftsRes.data ?? []) as Record<string, unknown>[])
+      .map(normalizeGift)
+      .filter((x): x is GiftRecord => Boolean(x));
+    const interactions = ((interactionsRes.data ?? []) as Record<string, unknown>[])
+      .map(normalizeInteraction)
+      .filter((x): x is FriendInteractionRecord => Boolean(x));
+
+    const otherIds = Array.from(
+      new Set(
+        [
+          ...gifts.flatMap((g) => [g.sender_id, g.receiver_id]),
+          ...interactions.map((i) => i.sender_id),
+        ].filter((id) => id && id !== userId)
+      )
+    );
+    const people: Record<string, PersonSummary> = {
+      [userId]: {
+        display_name: profile.display_name,
+        avatar_url: profile.avatar_url,
+      },
+    };
+    if (otherIds.length > 0) {
+      const { data: peopleRows } = await sb
+        .from("profiles")
+        .select("user_id,display_name,avatar_url")
+        .in("user_id", otherIds);
+      for (const raw of (peopleRows ?? []) as Record<string, unknown>[]) {
+        const id = typeof raw.user_id === "string" ? raw.user_id : "";
+        if (!id) continue;
+        people[id] = {
+          display_name:
+            typeof raw.display_name === "string" && raw.display_name.trim()
+              ? raw.display_name.trim()
+              : "MinaFlow friend",
+          avatar_url:
+            typeof raw.avatar_url === "string" && raw.avatar_url ? raw.avatar_url : null,
+        };
+      }
+    }
+
+    let tasksDone = 0;
+    let tasksTotal = 0;
+    let habitsDone = 0;
+    let habitsTotal = 0;
+    let pomodoroSessions = 0;
+    let pomodoroMinutes = 0;
+    for (const row of statsRows) {
+      tasksDone += row.tasks_done;
+      tasksTotal += row.tasks_total;
+      habitsDone += row.habits_done;
+      habitsTotal += row.habits_total;
+      pomodoroSessions += row.pomodoro_sessions;
+      pomodoroMinutes += row.pomodoro_minutes;
+    }
+
+    const receivedByEmoji = new Map<string, { amount: number; count: number }>();
+    let totalReceived = 0;
+    let receivedRows = 0;
+    let sentGiftCount = 0;
+    for (const gift of gifts) {
+      if (gift.receiver_id === userId) {
+        receivedRows += 1;
+        totalReceived += gift.amount;
+        const key = gift.currency_emoji || "⭐";
+        const current = receivedByEmoji.get(key) ?? { amount: 0, count: 0 };
+        current.amount += gift.amount;
+        current.count += 1;
+        receivedByEmoji.set(key, current);
+      }
+      if (gift.sender_id === userId) sentGiftCount += 1;
+    }
+    const received = Array.from(receivedByEmoji.entries())
+      .map(([emoji, value]) => ({ emoji, amount: value.amount, count: value.count }))
+      .sort((a, b) => b.amount - a.amount);
+
+    const reactionRows = interactions.filter(
+      (i) => i.target_user_id === userId && i.type === "reaction"
+    ).length;
+    const giftsReceived = Math.max(profile.gifts_received_count, receivedRows);
+    const reactionsReceived = Math.max(profile.reactions_received_count, reactionRows);
+
+    const stats: FriendProfileStats = {
+      tasksDone,
+      tasksTotal,
+      tasksPct: tasksTotal > 0 ? (tasksDone / tasksTotal) * 100 : null,
+      habitsDone,
+      habitsTotal,
+      habitsPct: habitsTotal > 0 ? (habitsDone / habitsTotal) * 100 : null,
+      pomodoroSessions,
+      pomodoroMinutes,
+      giftsReceived,
+      giftsSent: sentGiftCount,
+      reactionsReceived,
+    };
+
+    const wallet: WalletSummary = {
+      ownEmoji: profile.currency_emoji,
+      ownPoints: profile.points,
+      received,
+      totalReceived,
+      receivedGiftCount: giftsReceived,
+      sentGiftCount,
+    };
+
+    return {
+      data: {
+        profile,
+        viewerId: uid,
+        isSelf,
+        stats,
+        wallet,
+        badges: computeAchievements(profile, stats, statsRows),
+        gifts: gifts.slice(0, 40),
+        interactions,
+        people,
+      },
+      error: null,
+    };
+  } catch (e) {
+    console.warn("[Social] fetchFriendProfile failed:", e);
+    return {
+      data: null,
+      error: e instanceof Error ? e.message : "Could not load that profile.",
+    };
   }
 }
 
