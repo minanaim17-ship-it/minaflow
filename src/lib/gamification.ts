@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
+export type PetDisplayMode = "animated" | "photo";
+
 export type GamificationState = {
   loaded: boolean;
   name: string;
@@ -11,6 +13,7 @@ export type GamificationState = {
   petType: string;
   petName: string;
   petImageUrl: string | null;
+  petDisplayMode: PetDisplayMode;
   companionVisible: boolean;
   currencyEmoji: string;
   points: number;
@@ -37,6 +40,7 @@ const INITIAL: GamificationState = {
   petType: "puppy",
   petName: "Buddy",
   petImageUrl: null,
+  petDisplayMode: "animated",
   companionVisible: true,
   currencyEmoji: DEFAULT_CURRENCY_EMOJI,
   points: 0,
@@ -94,6 +98,7 @@ type Cached = Pick<
   | "petType"
   | "petName"
   | "petImageUrl"
+  | "petDisplayMode"
   | "companionVisible"
   | "currencyEmoji"
   | "points"
@@ -108,6 +113,14 @@ function readLocal(): Cached | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<Cached>;
     if (!parsed || typeof parsed !== "object") return null;
+    const petImageUrl =
+      typeof parsed.petImageUrl === "string" && parsed.petImageUrl ? parsed.petImageUrl : null;
+    const petDisplayMode: PetDisplayMode =
+      parsed.petDisplayMode === "animated" || parsed.petDisplayMode === "photo"
+        ? parsed.petDisplayMode
+        : petImageUrl
+        ? "photo"
+        : "animated";
     return {
       name: typeof parsed.name === "string" && parsed.name.trim() ? parsed.name : INITIAL.name,
       avatarUrl: typeof parsed.avatarUrl === "string" && parsed.avatarUrl ? parsed.avatarUrl : null,
@@ -120,10 +133,8 @@ function readLocal(): Cached | null {
         typeof parsed.petName === "string" && parsed.petName.trim()
           ? parsed.petName.trim()
           : INITIAL.petName,
-      petImageUrl:
-        typeof parsed.petImageUrl === "string" && parsed.petImageUrl
-          ? parsed.petImageUrl
-          : null,
+      petImageUrl,
+      petDisplayMode,
       companionVisible: parsed.companionVisible !== false,
       currencyEmoji:
         typeof parsed.currencyEmoji === "string" && parsed.currencyEmoji.trim()
@@ -158,6 +169,7 @@ function saveLocal() {
       petType: s.petType,
       petName: s.petName,
       petImageUrl: s.petImageUrl,
+      petDisplayMode: s.petDisplayMode,
       companionVisible: s.companionVisible,
       currencyEmoji: s.currencyEmoji,
       points: s.points,
@@ -240,6 +252,7 @@ async function pushMetadata(extra?: Record<string, unknown>): Promise<string | n
         pet_type: s.petType,
         pet_name: s.petName,
         pet_image_url: s.petImageUrl,
+        pet_display_mode: s.petDisplayMode,
         companion_visible: s.companionVisible,
         ...(extra ?? {}),
       },
@@ -362,6 +375,11 @@ export function initGamification(): Promise<void> {
             : null
           : cached?.petImageUrl ?? null;
 
+      const petDisplayMode: PetDisplayMode =
+        meta.pet_display_mode === "animated" || meta.pet_display_mode === "photo"
+          ? meta.pet_display_mode
+          : cached?.petDisplayMode ?? (petImageUrl ? "photo" : "animated");
+
       const companionVisible =
         "companion_visible" in meta
           ? meta.companion_visible !== false
@@ -393,6 +411,7 @@ export function initGamification(): Promise<void> {
         petType,
         petName,
         petImageUrl,
+        petDisplayMode,
         companionVisible,
         currencyEmoji,
         points,
@@ -412,6 +431,7 @@ export function initGamification(): Promise<void> {
         !("pet_type" in meta) ||
         !("pet_name" in meta) ||
         !("pet_image_url" in meta) ||
+        !("pet_display_mode" in meta) ||
         !("companion_visible" in meta) ||
         streak !== rawStreak;
       if (needsSeed) schedulePersist();
@@ -484,6 +504,7 @@ export async function saveProfile(input: {
   petType?: string;
   petName?: string;
   petImageUrl?: string | null;
+  petDisplayMode?: PetDisplayMode;
   companionVisible?: boolean;
 }): Promise<string | null> {
   const name = input.name.trim();
@@ -495,6 +516,8 @@ export async function saveProfile(input: {
   const hasPetType = typeof input.petType === "string" && input.petType.trim() !== "";
   const hasPetName = typeof input.petName === "string";
   const hasPetImage = Object.prototype.hasOwnProperty.call(input, "petImageUrl");
+  const hasPetDisplayMode =
+    input.petDisplayMode === "animated" || input.petDisplayMode === "photo";
   const hasCompanionVisible = typeof input.companionVisible === "boolean";
   const petName = hasPetName
     ? Array.from(input.petName!.trim()).slice(0, 24).join("") || INITIAL.petName
@@ -510,6 +533,7 @@ export async function saveProfile(input: {
     ...(hasPetType ? { petType: input.petType!.trim() } : {}),
     ...(hasPetName ? { petName } : {}),
     ...(hasPetImage ? { petImageUrl: input.petImageUrl ?? null } : {}),
+    ...(hasPetDisplayMode ? { petDisplayMode: input.petDisplayMode! } : {}),
     ...(hasCompanionVisible ? { companionVisible: input.companionVisible! } : {}),
   };
   saveLocal();

@@ -6,7 +6,6 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 import { setCompanionVisible, useGamification } from "@/lib/gamification";
 import { loadState, subscribe as subscribeStudy } from "@/lib/study";
@@ -123,8 +122,6 @@ export function PetAvatar({
   );
 }
 
-const POS_KEY = "minaflow.companion.pos.v1";
-
 const PET_MESSAGES = [
   "Good job, let's focus!",
   "Woof! Keep going!",
@@ -143,6 +140,258 @@ const CELEBRATE_MESSAGES = [
   "That's the spirit! Keep going! 🔥",
 ];
 
+const SHADOW = (
+  <ellipse cx="56" cy="84" rx="33" ry="3.5" fill="rgba(0,0,0,0.35)" className="mf-pet-shadow" />
+);
+
+function PuppySprite() {
+  return (
+    <svg viewBox="0 0 110 86" className="mf-pet-svg" aria-hidden="true" focusable="false">
+      {SHADOW}
+      <g className="mf-pet-body-group">
+        <path
+          className="mf-pet-tail mf-pet-origin-br"
+          d="M29 53 C18 51 11 43 9 31"
+          fill="none"
+          stroke="#E39A4D"
+          strokeWidth="8"
+          strokeLinecap="round"
+        />
+        <rect className="mf-pet-leg mf-pet-leg-a" x="33" y="61" width="10" height="22" rx="5" fill="#D98D42" />
+        <rect className="mf-pet-leg mf-pet-leg-b" x="47" y="61" width="10" height="22" rx="5" fill="#E3A052" />
+        <ellipse cx="51" cy="54" rx="30" ry="17" fill="#F2B56B" />
+        <ellipse cx="64" cy="59" rx="14" ry="11" fill="#FBE3C2" />
+        <rect className="mf-pet-leg mf-pet-leg-b" x="61" y="61" width="11" height="22" rx="5.5" fill="#E9A557" />
+        <rect className="mf-pet-leg mf-pet-leg-a" x="74" y="61" width="11" height="22" rx="5.5" fill="#F2B56B" />
+        <path d="M63 50 Q76 58 90 49" fill="none" stroke="#8B5CF6" strokeWidth="5" strokeLinecap="round" />
+        <circle cx="77" cy="56" r="3.4" fill="#FACC15" />
+        <g className="mf-pet-head">
+          <ellipse cx="61" cy="31" rx="9" ry="17" transform="rotate(16 61 31)" fill="#C97B34" />
+          <ellipse cx="95" cy="30" rx="9" ry="17" transform="rotate(-16 95 30)" fill="#C97B34" />
+          <ellipse cx="78" cy="37" rx="23" ry="21" fill="#F2B56B" />
+          <ellipse cx="82" cy="45" rx="15" ry="11" fill="#FBE3C2" />
+          <g className="mf-pet-eye">
+            <circle cx="70" cy="34" r="3.4" fill="#2A1E17" />
+            <circle cx="87" cy="34" r="3.4" fill="#2A1E17" />
+            <circle cx="71" cy="33" r="1.1" fill="#fff" opacity="0.9" />
+            <circle cx="88" cy="33" r="1.1" fill="#fff" opacity="0.9" />
+          </g>
+          <ellipse cx="83" cy="41" rx="4.2" ry="3.2" fill="#2A1E17" />
+          <path d="M79 48 Q83 52 87 48" fill="none" stroke="#7C3A1D" strokeWidth="2" strokeLinecap="round" />
+          <path className="mf-pet-tongue" d="M81 49 Q83 58 87 50 Z" fill="#F78FA7" stroke="#E66B88" strokeWidth="1" />
+        </g>
+      </g>
+    </svg>
+  );
+}
+
+function CatSprite() {
+  return (
+    <svg viewBox="0 0 110 86" className="mf-pet-svg" aria-hidden="true" focusable="false">
+      {SHADOW}
+      <g className="mf-pet-body-group">
+        <path
+          className="mf-pet-tail mf-pet-origin-br"
+          d="M26 54 C12 54 6 40 12 28 C16 21 23 21 25 27"
+          fill="none"
+          stroke="#A897EA"
+          strokeWidth="7"
+          strokeLinecap="round"
+        />
+        <rect className="mf-pet-leg mf-pet-leg-a" x="34" y="61" width="9" height="22" rx="4.5" fill="#A897EA" />
+        <rect className="mf-pet-leg mf-pet-leg-b" x="47" y="61" width="9" height="22" rx="4.5" fill="#B9ABF3" />
+        <ellipse cx="50" cy="55" rx="28" ry="15" fill="#C9BDF7" />
+        <ellipse cx="61" cy="59" rx="12" ry="9" fill="#F1ECFF" />
+        <rect className="mf-pet-leg mf-pet-leg-b" x="60" y="61" width="9.5" height="22" rx="4.7" fill="#B9ABF3" />
+        <rect className="mf-pet-leg mf-pet-leg-a" x="73" y="61" width="9.5" height="22" rx="4.7" fill="#C9BDF7" />
+        <g className="mf-pet-head">
+          <path d="M61 26 L58 9 L73 20 Z" fill="#C9BDF7" />
+          <path d="M62 23 L60 13 L69 20 Z" fill="#F5A9C8" />
+          <path d="M86 19 L98 8 L99 27 Z" fill="#C9BDF7" />
+          <path d="M89 20 L96 13 L97 25 Z" fill="#F5A9C8" />
+          <ellipse cx="78" cy="36" rx="22" ry="20" fill="#C9BDF7" />
+          <ellipse cx="81" cy="43" rx="13" ry="9" fill="#F1ECFF" />
+          <g className="mf-pet-eye">
+            <ellipse cx="70" cy="34" rx="3.2" ry="3.6" fill="#1E1B2E" />
+            <ellipse cx="86" cy="34" rx="3.2" ry="3.6" fill="#1E1B2E" />
+            <circle cx="71" cy="33" r="1" fill="#fff" />
+            <circle cx="87" cy="33" r="1" fill="#fff" />
+          </g>
+          <path d="M81 41 L84 43.5 L81 45.5 L78 43.5 Z" fill="#F472B6" />
+          <path d="M78 47 Q81 50 84 47" fill="none" stroke="#6D5BA8" strokeWidth="1.8" strokeLinecap="round" />
+          <path
+            d="M65 43 L54 41 M65 47 L54 49 M92 43 L101 41 M92 47 L101 49"
+            stroke="rgba(255,255,255,0.75)"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          />
+        </g>
+      </g>
+    </svg>
+  );
+}
+
+function FoxSprite() {
+  return (
+    <svg viewBox="0 0 110 86" className="mf-pet-svg" aria-hidden="true" focusable="false">
+      {SHADOW}
+      <g className="mf-pet-body-group">
+        <path
+          className="mf-pet-tail mf-pet-origin-br"
+          d="M29 54 C16 58 5 48 7 32 C16 33 25 40 31 48 Z"
+          fill="#FB923C"
+        />
+        <path d="M7 32 C13 34 19 37 23 42 C16 42 10 39 7 32 Z" fill="#FFF7ED" />
+        <rect className="mf-pet-leg mf-pet-leg-a" x="34" y="61" width="10" height="22" rx="5" fill="#C2410C" />
+        <rect className="mf-pet-leg mf-pet-leg-b" x="47" y="61" width="10" height="22" rx="5" fill="#D9531A" />
+        <ellipse cx="51" cy="54" rx="29" ry="16" fill="#F97316" />
+        <ellipse cx="64" cy="58" rx="13" ry="10" fill="#FFF7ED" />
+        <rect className="mf-pet-leg mf-pet-leg-b" x="60" y="61" width="10.5" height="22" rx="5.2" fill="#EA580C" />
+        <rect className="mf-pet-leg mf-pet-leg-a" x="73" y="61" width="10.5" height="22" rx="5.2" fill="#F97316" />
+        <g className="mf-pet-head">
+          <path d="M60 25 L58 7 L74 19 Z" fill="#F97316" />
+          <path d="M61 21 L60 12 L69 18 Z" fill="#7C2D12" />
+          <path d="M88 19 L99 6 L100 27 Z" fill="#F97316" />
+          <path d="M90 19 L97 12 L97 24 Z" fill="#7C2D12" />
+          <ellipse cx="78" cy="36" rx="22" ry="20" fill="#F97316" />
+          <path d="M63 40 Q68 48 78 47 Q88 48 93 40 Q86 58 78 57 Q70 58 63 40 Z" fill="#FFF7ED" />
+          <g className="mf-pet-eye">
+            <circle cx="70" cy="34" r="3.2" fill="#1C1917" />
+            <circle cx="86" cy="34" r="3.2" fill="#1C1917" />
+            <circle cx="71" cy="33" r="1" fill="#fff" />
+            <circle cx="87" cy="33" r="1" fill="#fff" />
+          </g>
+          <ellipse cx="80" cy="44" rx="4" ry="3" fill="#1C1917" />
+          <path d="M77 50 Q80 53 83 50" fill="none" stroke="#7C2D12" strokeWidth="1.8" strokeLinecap="round" />
+        </g>
+      </g>
+    </svg>
+  );
+}
+
+function PandaSprite() {
+  return (
+    <svg viewBox="0 0 110 86" className="mf-pet-svg" aria-hidden="true" focusable="false">
+      {SHADOW}
+      <g className="mf-pet-body-group">
+        <circle className="mf-pet-tail mf-pet-origin-br" cx="22" cy="52" r="6" fill="#1E293B" />
+        <rect className="mf-pet-leg mf-pet-leg-a" x="32" y="61" width="11" height="22" rx="5.5" fill="#1E293B" />
+        <rect className="mf-pet-leg mf-pet-leg-b" x="46" y="61" width="11" height="22" rx="5.5" fill="#334155" />
+        <ellipse cx="51" cy="54" rx="30" ry="17" fill="#F8FAFC" />
+        <ellipse cx="66" cy="54" rx="11" ry="16" fill="#1E293B" />
+        <rect className="mf-pet-leg mf-pet-leg-b" x="60" y="61" width="11.5" height="22" rx="5.7" fill="#334155" />
+        <rect className="mf-pet-leg mf-pet-leg-a" x="73" y="61" width="11.5" height="22" rx="5.7" fill="#1E293B" />
+        <g className="mf-pet-head">
+          <circle cx="61" cy="18" r="9" fill="#1E293B" />
+          <circle cx="95" cy="18" r="9" fill="#1E293B" />
+          <ellipse cx="78" cy="36" rx="23" ry="21" fill="#F8FAFC" />
+          <ellipse cx="69" cy="34" rx="7" ry="9" transform="rotate(-20 69 34)" fill="#1E293B" />
+          <ellipse cx="87" cy="34" rx="7" ry="9" transform="rotate(20 87 34)" fill="#1E293B" />
+          <g className="mf-pet-eye">
+            <circle cx="70" cy="34" r="2.4" fill="#fff" />
+            <circle cx="86" cy="34" r="2.4" fill="#fff" />
+            <circle cx="70.5" cy="34.3" r="1.2" fill="#0F172A" />
+            <circle cx="86.5" cy="34.3" r="1.2" fill="#0F172A" />
+          </g>
+          <ellipse cx="79" cy="43" rx="4" ry="3" fill="#0F172A" />
+          <path d="M75 49 Q79 53 83 49" fill="none" stroke="#475569" strokeWidth="1.8" strokeLinecap="round" />
+        </g>
+      </g>
+    </svg>
+  );
+}
+
+function RobotSprite() {
+  return (
+    <svg viewBox="0 0 110 86" className="mf-pet-svg" aria-hidden="true" focusable="false">
+      {SHADOW}
+      <g className="mf-pet-body-group">
+        <rect className="mf-pet-leg mf-pet-leg-a" x="42" y="66" width="10" height="17" rx="4.5" fill="#64748B" />
+        <rect className="mf-pet-leg mf-pet-leg-b" x="58" y="66" width="10" height="17" rx="4.5" fill="#94A3B8" />
+        <rect x="23" y="48" width="10" height="19" rx="5" fill="#94A3B8" />
+        <rect x="77" y="48" width="10" height="19" rx="5" fill="#94A3B8" />
+        <rect x="31" y="42" width="48" height="30" rx="13" fill="#CBD5E1" />
+        <rect x="43" y="50" width="24" height="13" rx="6" fill="#1E293B" />
+        <circle cx="50" cy="56.5" r="2.6" fill="#A78BFA" />
+        <circle cx="60" cy="56.5" r="2.6" fill="#A78BFA" />
+        <g className="mf-pet-head">
+          <g className="mf-pet-tail mf-pet-origin-bottom">
+            <line x1="55" y1="17" x2="55" y2="8" stroke="#94A3B8" strokeWidth="3" strokeLinecap="round" />
+            <circle cx="55" cy="6" r="4" fill="#A78BFA" />
+          </g>
+          <rect x="27" y="27" width="8" height="13" rx="4" fill="#94A3B8" />
+          <rect x="75" y="27" width="8" height="13" rx="4" fill="#94A3B8" />
+          <rect x="30" y="16" width="50" height="31" rx="14" fill="#E2E8F0" />
+          <rect x="37" y="22" width="36" height="19" rx="8" fill="#0F172A" />
+          <g className="mf-pet-eye">
+            <circle cx="48" cy="31.5" r="3.1" fill="#A78BFA" />
+            <circle cx="61" cy="31.5" r="3.1" fill="#A78BFA" />
+            <circle cx="49" cy="30.5" r="1" fill="#E0E7FF" />
+            <circle cx="62" cy="30.5" r="1" fill="#E0E7FF" />
+          </g>
+          <path d="M51 38 Q55 41 59 38" fill="none" stroke="#8B5CF6" strokeWidth="2" strokeLinecap="round" />
+        </g>
+      </g>
+    </svg>
+  );
+}
+
+function OwlSprite() {
+  return (
+    <svg viewBox="0 0 110 86" className="mf-pet-svg" aria-hidden="true" focusable="false">
+      {SHADOW}
+      <g className="mf-pet-body-group">
+        <path
+          className="mf-pet-tail mf-pet-origin-top"
+          d="M46 64 L40 82 L50 78 L55 84 L60 79 L67 82 L64 64 Z"
+          fill="#7C3AED"
+        />
+        <g className="mf-pet-leg mf-pet-leg-a">
+          <path d="M47 74 L47 81 M43 82 L47 81 L51 82" stroke="#F59E0B" strokeWidth="3" strokeLinecap="round" fill="none" />
+        </g>
+        <g className="mf-pet-leg mf-pet-leg-b">
+          <path d="M63 74 L63 81 M59 82 L63 81 L67 82" stroke="#F59E0B" strokeWidth="3" strokeLinecap="round" fill="none" />
+        </g>
+        <ellipse cx="55" cy="48" rx="26" ry="29" fill="#8B5CF6" />
+        <ellipse cx="55" cy="55" rx="17" ry="18" fill="#EDE9FE" />
+        <path d="M32 43 C21 49 19 61 28 69 C33 63 35 53 36 46 Z" fill="#7C3AED" />
+        <path d="M78 43 C89 49 91 61 82 69 C77 63 75 53 74 46 Z" fill="#7C3AED" />
+        <g className="mf-pet-head">
+          <path d="M37 22 L38 8 L49 18 Z" fill="#7C3AED" />
+          <path d="M73 22 L72 8 L61 18 Z" fill="#7C3AED" />
+          <circle cx="45" cy="37" r="11" fill="#FDE68A" />
+          <circle cx="65" cy="37" r="11" fill="#FDE68A" />
+          <g className="mf-pet-eye">
+            <circle cx="45" cy="37" r="5" fill="#1E1B2E" />
+            <circle cx="65" cy="37" r="5" fill="#1E1B2E" />
+            <circle cx="46.5" cy="35.5" r="1.6" fill="#fff" />
+            <circle cx="66.5" cy="35.5" r="1.6" fill="#fff" />
+          </g>
+          <path d="M55 37 L49 45 L61 45 Z" fill="#F59E0B" />
+        </g>
+      </g>
+    </svg>
+  );
+}
+
+function PetSprite({ type }: { type: string }) {
+  switch (type) {
+    case "cat":
+      return <CatSprite />;
+    case "fox":
+      return <FoxSprite />;
+    case "panda":
+      return <PandaSprite />;
+    case "robot":
+      return <RobotSprite />;
+    case "owl":
+      return <OwlSprite />;
+    case "puppy":
+    default:
+      return <PuppySprite />;
+  }
+}
+
 type Particle = {
   id: number;
   emoji: string;
@@ -152,58 +401,81 @@ type Particle = {
   delay: number;
 };
 
-type DragState = {
-  pointerId: number;
-  startX: number;
-  startY: number;
-  originX: number;
-  originY: number;
-  moved: boolean;
-};
-
-type CompanionPosition = { x: number; y: number };
-
-function clampCompanionPosition(x: number, y: number): CompanionPosition {
-  if (typeof window === "undefined") return { x: 0, y: 0 };
-  const baseBottom = window.innerWidth >= 768 ? 24 : 84;
-  const maxX = Math.min(
-    Math.max(0, window.innerWidth - 100),
-    Math.max(0, window.innerWidth - 268)
-  );
-  const maxY = Math.max(0, window.innerHeight - baseBottom - 64 - 150);
-  return {
-    x: Math.max(0, Math.min(Number.isFinite(x) ? x : 0, maxX)),
-    y: Math.max(0, Math.min(Number.isFinite(y) ? y : 0, maxY)),
-  };
-}
+type RoamMode = "idle" | "walk" | "sleep";
+type EdgeAlign = "left" | "center" | "right";
 
 export default function FloatingCompanion() {
   const state = useGamification();
-  const [bounceKey, setBounceKey] = useState(0);
+  const [mode, setMode] = useState<RoamMode>("idle");
+  const [facing, setFacing] = useState<1 | -1>(1);
+  const [focusing, setFocusing] = useState(false);
+  const [happy, setHappy] = useState(false);
+  const [happyKey, setHappyKey] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [particles, setParticles] = useState<Particle[]>([]);
-  const [focusing, setFocusing] = useState(false);
-  const [pos, setPos] = useState<CompanionPosition>({ x: 0, y: 0 });
+  const [bubbleAlign, setBubbleAlign] = useState<EdgeAlign>("center");
+  const [tagAlign, setTagAlign] = useState<EdgeAlign>("center");
+  const [tagFlash, setTagFlash] = useState(false);
 
-  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const anchorRef = useRef<HTMLDivElement | null>(null);
+  const xRef = useRef<number | null>(null);
+  const facingRef = useRef<1 | -1>(1);
+  const happyUntilRef = useRef(0);
+  const happyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const messageTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tagTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const particleTimers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const particleSeq = useRef(0);
-  const posRef = useRef<CompanionPosition>({ x: 0, y: 0 });
-  const dragRef = useRef<DragState | null>(null);
-  const suppressClickRef = useRef(false);
+
+  const useCustomPhoto =
+    Boolean(state.petImageUrl) && state.petDisplayMode === "photo";
+
+  const applyX = useCallback((nextX: number) => {
+    xRef.current = nextX;
+    if (anchorRef.current) {
+      anchorRef.current.style.transform = `translate3d(${nextX}px, 0, 0)`;
+    }
+  }, []);
+
+  const edgeAlign = useCallback((halfWidth: number): EdgeAlign => {
+    if (typeof window === "undefined") return "center";
+    const x = xRef.current ?? 0;
+    const width =
+      anchorRef.current?.offsetWidth ?? (window.innerWidth < 768 ? 66 : 90);
+    const centerX = x + width / 2;
+    if (centerX < halfWidth + 12) return "left";
+    if (window.innerWidth - centerX < halfWidth + 12) return "right";
+    return "center";
+  }, []);
+
+  const setFacingDirection = useCallback((dir: 1 | -1) => {
+    facingRef.current = dir;
+    setFacing(dir);
+  }, []);
 
   const showReaction = useCallback(
     (nextMessage: string, emojis: string[], count = 6) => {
-      setBounceKey((k) => k + 1);
+      setHappyKey((k) => k + 1);
+      setHappy(true);
+      happyUntilRef.current = performance.now() + 900;
+      if (happyTimer.current) clearTimeout(happyTimer.current);
+      happyTimer.current = setTimeout(() => setHappy(false), 900);
+
       setMessage(nextMessage);
-      if (hideTimer.current) clearTimeout(hideTimer.current);
-      hideTimer.current = setTimeout(() => setMessage(null), 4200);
+      if (messageTimer.current) clearTimeout(messageTimer.current);
+      messageTimer.current = setTimeout(() => setMessage(null), 4200);
+
+      setBubbleAlign(edgeAlign(122));
+      setTagAlign(edgeAlign(62));
+      setTagFlash(true);
+      if (tagTimer.current) clearTimeout(tagTimer.current);
+      tagTimer.current = setTimeout(() => setTagFlash(false), 2200);
 
       const batch: Particle[] = Array.from({ length: count }, () => ({
         id: ++particleSeq.current,
         emoji: emojis[Math.floor(Math.random() * emojis.length)],
-        left: 50 + (Math.random() * 44 - 22),
-        drift: Math.random() * 44 - 22,
+        left: 50 + (Math.random() * 58 - 29),
+        drift: Math.random() * 48 - 24,
         rot: Math.random() * 70 - 35,
         delay: Math.random() * 140,
       }));
@@ -215,13 +487,15 @@ export default function FloatingCompanion() {
       }, 1250);
       particleTimers.current.add(timer);
     },
-    []
+    [edgeAlign]
   );
 
   useEffect(() => {
     const timers = particleTimers.current;
     return () => {
-      if (hideTimer.current) clearTimeout(hideTimer.current);
+      if (happyTimer.current) clearTimeout(happyTimer.current);
+      if (messageTimer.current) clearTimeout(messageTimer.current);
+      if (tagTimer.current) clearTimeout(tagTimer.current);
       timers.forEach((timer) => clearTimeout(timer));
       timers.clear();
     };
@@ -268,202 +542,237 @@ export default function FloatingCompanion() {
   }, [showReaction]);
 
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(POS_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as Partial<CompanionPosition>;
-      const x = Number(parsed.x);
-      const y = Number(parsed.y);
-      if (Number.isFinite(x) && Number.isFinite(y)) {
-        const next = clampCompanionPosition(x, y);
-        posRef.current = next;
-        setPos(next);
-      }
-    } catch {
-      /* localStorage unavailable or corrupt */
-    }
-  }, []);
+    if (focusing) setMode("sleep");
+  }, [focusing]);
 
   useEffect(() => {
+    if (!state.loaded || !state.companionVisible || focusing) return;
+
+    let raf = 0;
+    let last = performance.now();
+    let roamingMode: "walk" | "idle" = "idle";
+    let targetX = 0;
+    let pausedUntil = last + 900;
+
+    const measure = () => {
+      const width =
+        anchorRef.current?.offsetWidth ?? (window.innerWidth < 768 ? 66 : 90);
+      const min = 8;
+      const max = Math.max(min, window.innerWidth - width - 8);
+      return { min, max, width };
+    };
+
+    const bounds = measure();
+    if (xRef.current === null) {
+      xRef.current = Math.max(bounds.min, bounds.max - 18);
+    }
+    let currentX = Math.max(bounds.min, Math.min(xRef.current, bounds.max));
+    xRef.current = currentX;
+    applyX(currentX);
+    setMode("idle");
+
+    const pickTarget = () => {
+      const b = measure();
+      const span = b.max - b.min;
+      if (span < 24) {
+        targetX = b.max;
+      } else {
+        let candidate = currentX;
+        const minMove = Math.min(160, span * 0.35);
+        for (let i = 0; i < 10; i++) {
+          candidate = b.min + Math.random() * span;
+          if (Math.abs(candidate - currentX) > minMove) break;
+        }
+        targetX = Math.max(b.min, Math.min(b.max, candidate));
+      }
+      setFacingDirection(targetX >= currentX ? 1 : -1);
+      setMode("walk");
+    };
+
+    const step = (now: number) => {
+      const dt = Math.min(64, Math.max(0, now - last)) / 1000;
+      last = now;
+      if (now >= happyUntilRef.current) {
+        if (roamingMode === "walk") {
+          const speed = window.innerWidth < 768 ? 36 : 48;
+          const move = speed * dt;
+          const diff = targetX - currentX;
+          if (Math.abs(diff) <= move) {
+            currentX = targetX;
+            xRef.current = currentX;
+            applyX(currentX);
+            roamingMode = "idle";
+            setMode("idle");
+            pausedUntil = now + 2400 + Math.random() * 2800;
+          } else {
+            currentX += Math.sign(diff) * move;
+            xRef.current = currentX;
+            applyX(currentX);
+          }
+        } else if (now >= pausedUntil) {
+          pickTarget();
+          roamingMode = "walk";
+        }
+      }
+      raf = requestAnimationFrame(step);
+    };
+
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [
+    state.loaded,
+    state.companionVisible,
+    focusing,
+    useCustomPhoto,
+    applyX,
+    setFacingDirection,
+  ]);
+
+  useEffect(() => {
+    if (!state.loaded) return;
     const onResize = () => {
-      const next = clampCompanionPosition(posRef.current.x, posRef.current.y);
-      posRef.current = next;
-      setPos(next);
+      if (xRef.current === null) return;
+      const width =
+        anchorRef.current?.offsetWidth ?? (window.innerWidth < 768 ? 66 : 90);
+      const max = Math.max(8, window.innerWidth - width - 8);
+      const next = Math.max(8, Math.min(xRef.current, max));
+      applyX(next);
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
-  }, []);
+  }, [state.loaded, applyX]);
 
   if (!state.loaded || !state.companionVisible) return null;
 
   const pet = getPetOption(state.petType);
   const petName = state.petName?.trim() || pet.label;
+  const visualState = happy
+    ? "happy"
+    : focusing
+    ? "sleeping"
+    : mode === "walk"
+    ? "walking"
+    : "idle";
+  const petStateClass = `mf-pet-${visualState}`;
+  const spriteKey = `${useCustomPhoto ? "photo" : state.petType}-${visualState}-${
+    visualState === "happy" ? happyKey : 0
+  }`;
+  const bubblePosition =
+    bubbleAlign === "left"
+      ? "left-0"
+      : bubbleAlign === "right"
+      ? "right-0"
+      : "left-0 right-0 mx-auto";
+  const tagPosition =
+    tagAlign === "left"
+      ? "left-0"
+      : tagAlign === "right"
+      ? "right-0"
+      : "left-1/2 -translate-x-1/2";
+  const initialX =
+    xRef.current ??
+    (typeof window === "undefined" ? 0 : Math.max(8, window.innerWidth - 130));
 
   function handleTap() {
     const next = PET_MESSAGES[Math.floor(Math.random() * PET_MESSAGES.length)];
-    showReaction(next, ["❤️", "🐾", "✨"], 6);
-  }
-
-  function handlePetClick() {
-    if (suppressClickRef.current) {
-      suppressClickRef.current = false;
-      return;
-    }
-    handleTap();
+    showReaction(next, ["❤️", "🐾", "✨"], 7);
   }
 
   function handleHide(e: React.MouseEvent) {
     e.stopPropagation();
     setMessage(null);
-    if (hideTimer.current) clearTimeout(hideTimer.current);
+    if (messageTimer.current) clearTimeout(messageTimer.current);
     setCompanionVisible(false);
   }
 
-  function handlePointerDown(e: ReactPointerEvent<HTMLButtonElement>) {
-    if (e.pointerType === "mouse" && e.button !== 0) return;
-    dragRef.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      originX: posRef.current.x,
-      originY: posRef.current.y,
-      moved: false,
-    };
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      /* pointer capture unsupported */
-    }
-  }
-
-  function handlePointerMove(e: ReactPointerEvent<HTMLButtonElement>) {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
-    const dx = e.clientX - drag.startX;
-    const dy = e.clientY - drag.startY;
-    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
-    drag.moved = true;
-    const next = clampCompanionPosition(drag.originX - dx, drag.originY - dy);
-    posRef.current = next;
-    setPos(next);
-  }
-
-  function handlePointerEnd(e: ReactPointerEvent<HTMLButtonElement>) {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      /* pointer capture unsupported */
-    }
-    dragRef.current = null;
-    if (drag.moved) {
-      suppressClickRef.current = true;
-      window.setTimeout(() => {
-        suppressClickRef.current = false;
-      }, 100);
-      try {
-        window.localStorage.setItem(POS_KEY, JSON.stringify(posRef.current));
-      } catch {
-        /* localStorage unavailable */
-      }
-    }
-  }
-
-  function handlePointerCancel() {
-    dragRef.current = null;
-  }
-
   return (
-    <div
-      className="pointer-events-none fixed bottom-[5.25rem] right-3 z-30 md:bottom-6 md:right-6"
-      style={{ transform: `translate3d(-${pos.x}px, -${pos.y}px, 0)` }}
-    >
-      <div className="flex flex-col items-end gap-2">
-        {message && (
-          <div className="mf-pet-pop pointer-events-auto flex max-w-[15rem] items-start gap-2 rounded-2xl rounded-br-md border border-accent/30 bg-card/95 px-3 py-2 text-xs leading-relaxed text-slate-100 shadow-cardHover backdrop-blur-md">
-            <span className="min-w-0">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-0 overflow-visible">
+      <div
+        ref={anchorRef}
+        className="absolute bottom-[5.25rem] left-0 will-change-transform md:bottom-0"
+        style={{ transform: `translate3d(${initialX}px, 0, 0)` }}
+      >
+        <div className="group pointer-events-none relative flex w-fit flex-col items-center">
+          {message && (
+            <div
+              role="status"
+              aria-live="polite"
+              className={`mf-pet-pop pointer-events-none absolute bottom-full z-30 mb-9 w-max max-w-[min(15rem,calc(100vw-1.5rem))] rounded-2xl border border-accent/30 bg-card/95 px-3 py-2 text-xs leading-relaxed text-slate-100 shadow-cardHover backdrop-blur-md ${bubblePosition}`}
+            >
               <span className="mr-1 font-semibold text-accentLight">{petName}:</span>
               {message}
+            </div>
+          )}
+
+          <div
+            className={`pointer-events-none absolute bottom-full z-10 mb-2 whitespace-nowrap rounded-full border border-white/10 bg-card/95 px-2 py-0.5 text-[10px] font-medium text-slate-100 shadow backdrop-blur-md transition-opacity duration-200 ${tagPosition} ${
+              tagFlash
+                ? "opacity-100"
+                : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+            }`}
+          >
+            {petName}
+          </div>
+
+          {focusing && (
+            <span
+              aria-hidden="true"
+              className="mf-pet-focus-aura pointer-events-none absolute bottom-0 left-1/2 z-0 h-[78%] w-[135%] -translate-x-1/2 rounded-full bg-accent/25 blur-xl"
+            />
+          )}
+
+          {focusing && (
+            <span
+              aria-hidden="true"
+              className="mf-pet-zzz pointer-events-none absolute -top-4 right-0 z-20 text-[11px] font-semibold tracking-tight text-accentLight drop-shadow"
+            >
+              Zzz
             </span>
-            <button
-              type="button"
-              onClick={handleHide}
-              className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-mute transition hover:bg-white/5 hover:text-white"
-            >
-              Hide
-            </button>
-          </div>
-        )}
+          )}
 
-        {focusing && (
-          <div className="mf-pet-pop pointer-events-none inline-flex items-center gap-1.5 rounded-full border border-accent/45 bg-card/95 px-2.5 py-1 text-[10px] font-medium text-accentLight shadow-glow backdrop-blur-md">
-            <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
-            Focusing...
-          </div>
-        )}
-
-        <div className="relative h-16 w-16">
-          <div className="mf-pet-float relative h-16 w-16">
-            <span
-              aria-hidden="true"
-              className="mf-pet-aura pointer-events-none absolute -inset-2 rounded-full bg-accent/25 blur-md"
-            />
-            <span
-              aria-hidden="true"
-              className={`mf-pet-ring pointer-events-none absolute -inset-0.5 rounded-full border-2 ${
-                focusing ? "border-accent/80" : "border-accent/45"
-              }`}
-            />
-            <button
-              type="button"
-              onClick={handlePetClick}
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerEnd}
-              onPointerCancel={handlePointerCancel}
-              aria-label={`${petName} companion. Tap for a message or drag to move.`}
-              title={
-                focusing
-                  ? `${petName} · Focusing...`
-                  : `${petName} · tap for a message, drag to move`
-              }
-              className={`pointer-events-auto relative flex h-16 w-16 touch-none select-none items-center justify-center rounded-full border bg-card/95 p-0 shadow-cardHover backdrop-blur-md transition-colors hover:border-accent/70 active:scale-95 ${
-                focusing
-                  ? "mf-pet-focus-ring border-accent/80"
-                  : state.petImageUrl
-                  ? "mf-pet-photo-glow border-accent/45"
-                  : "border-accent/35"
-              }`}
-            >
-              <span
-                key={bounceKey}
-                className={bounceKey > 0 ? "mf-pet-bounce inline-flex" : "inline-flex"}
+          <button
+            type="button"
+            onClick={handleTap}
+            onMouseEnter={() => setTagAlign(edgeAlign(62))}
+            onFocus={() => setTagAlign(edgeAlign(62))}
+            aria-label={`${petName} companion. Tap to say hi.`}
+            title={focusing ? `${petName} · Focusing...` : `${petName} · tap to say hi`}
+            className="mf-pet-button pointer-events-auto relative z-10 block cursor-pointer select-none rounded-xl border-0 bg-transparent p-0 leading-none outline-none focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          >
+            <div className="mf-pet-facing" style={{ transform: `scaleX(${facing})` }}>
+              <div
+                key={spriteKey}
+                className={`mf-pet-anim ${petStateClass} ${
+                  useCustomPhoto ? "mf-pet-custom-anim" : ""
+                }`}
               >
-                <span className="mf-pet-breathe inline-flex">
-                  <PetAvatar
-                    type={state.petType}
-                    imageUrl={state.petImageUrl}
-                    size={56}
-                    rounded="full"
+                {useCustomPhoto ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={state.petImageUrl!}
                     alt={petName}
+                    draggable={false}
+                    className="mf-pet-custom-photo h-[54px] w-[54px] rounded-2xl object-cover md:h-[78px] md:w-[78px]"
                   />
-                </span>
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={handleHide}
-              aria-label="Hide companion"
-              title="Hide companion"
-              className="pointer-events-auto absolute -right-1 -top-1 z-20 flex h-5 w-5 items-center justify-center rounded-full border border-white/15 bg-bg/90 text-[11px] leading-none text-mute shadow backdrop-blur transition hover:border-bad/40 hover:text-white"
-            >
-              −
-            </button>
-          </div>
+                ) : (
+                  <PetSprite type={state.petType} />
+                )}
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleHide}
+            aria-label="Hide companion"
+            title="Hide companion"
+            className="pointer-events-auto absolute -right-2 -top-1 z-30 flex h-5 w-5 items-center justify-center rounded-full border border-white/15 bg-bg/90 text-[12px] leading-none text-mute opacity-80 shadow backdrop-blur transition hover:border-bad/40 hover:text-white md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100"
+          >
+            ×
+          </button>
 
           {particles.length > 0 && (
-            <div className="pointer-events-none absolute inset-0 z-10" aria-hidden="true">
+            <div className="pointer-events-none absolute inset-0 z-20" aria-hidden="true">
               {particles.map((particle) => (
                 <span
                   key={particle.id}

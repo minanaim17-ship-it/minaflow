@@ -12,6 +12,7 @@ import {
   showNoticeToast,
   useGamification,
 } from "@/lib/gamification";
+import type { PetDisplayMode } from "@/lib/gamification";
 import {
   notifySocialUpdated,
   scheduleSocialSync,
@@ -74,6 +75,7 @@ export default function ProfileModal() {
   const [petFile, setPetFile] = useState<File | null>(null);
   const [petPreviewUrl, setPetPreviewUrl] = useState<string | null>(null);
   const [removePetImage, setRemovePetImage] = useState(false);
+  const [petDisplayMode, setPetDisplayMode] = useState<PetDisplayMode>(state.petDisplayMode);
   const [companionVisible, setCompanionVisible] = useState(state.companionVisible);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,6 +114,7 @@ export default function ProfileModal() {
     setPetFile(null);
     setPetPreviewUrl(null);
     setRemovePetImage(false);
+    setPetDisplayMode(state.petDisplayMode);
     setCompanionVisible(state.companionVisible);
     setError(null);
     setSaving(false);
@@ -139,6 +142,7 @@ export default function ProfileModal() {
     state.petType,
     state.petName,
     state.petImageUrl,
+    state.petDisplayMode,
     state.companionVisible,
   ]);
 
@@ -242,11 +246,13 @@ export default function ProfileModal() {
     }
     setRemovePetImage(false);
     setPetFile(next);
+    setPetDisplayMode("photo");
   }
 
   function clearPetImage() {
     setPetFile(null);
     setRemovePetImage(true);
+    setPetDisplayMode("animated");
     setError(null);
     if (petInputRef.current) petInputRef.current.value = "";
   }
@@ -265,6 +271,7 @@ export default function ProfileModal() {
     let nextAvatarUrl: string | null = removeAvatar ? null : state.avatarUrl;
     let nextCoverUrl: string | null = removeCover ? null : state.coverUrl;
     let nextPetImageUrl: string | null = removePetImage ? null : state.petImageUrl;
+    let nextPetDisplayMode: PetDisplayMode = petDisplayMode;
 
     if (file) {
       try {
@@ -393,6 +400,7 @@ export default function ProfileModal() {
           return;
         }
         nextPetImageUrl = `${publicData.publicUrl}?v=${Date.now()}`;
+        nextPetDisplayMode = "photo";
       } catch (err) {
         console.error("[ProfileModal] Pet upload failed:", err);
         setError(err instanceof Error ? err.message : "Could not upload pet photo.");
@@ -400,6 +408,8 @@ export default function ProfileModal() {
         return;
       }
     }
+
+    if (!nextPetImageUrl) nextPetDisplayMode = "animated";
 
     const saveError = await saveProfile({
       name: trimmedName,
@@ -409,6 +419,7 @@ export default function ProfileModal() {
       petType,
       petName,
       petImageUrl: nextPetImageUrl,
+      petDisplayMode: nextPetDisplayMode,
       companionVisible,
     });
     if (saveError) {
@@ -589,6 +600,9 @@ export default function ProfileModal() {
   const currentAvatar = removeAvatar ? null : previewUrl ?? state.avatarUrl;
   const currentCover = removeCover ? null : coverPreviewUrl ?? state.coverUrl;
   const currentPetImage = removePetImage ? null : petPreviewUrl ?? state.petImageUrl;
+  const hasCustomPetPhoto = Boolean(currentPetImage);
+  const effectivePetMode: PetDisplayMode =
+    hasCustomPetPhoto && petDisplayMode === "photo" ? "photo" : "animated";
 
   return (
     <div
@@ -777,7 +791,7 @@ export default function ProfileModal() {
         <div className="mb-5 rounded-xl border border-white/10 bg-surface/50 p-3.5">
           <div className="text-xs font-semibold text-slate-100">Companion Pet</div>
           <p className="mt-0.5 text-[11px] leading-relaxed text-mute">
-            Pick a cute mini avatar that hangs out in the corner of MinaFlow, or upload your own pet photo. Tap it anytime for a little boost.
+            Pick a full-body animated pet that roams along the bottom of MinaFlow, or upload your own pet photo/GIF. Tap it anytime for a little boost.
           </p>
 
           <div className="mt-3 rounded-xl border border-white/10 bg-card/70 p-3">
@@ -791,11 +805,15 @@ export default function ProfileModal() {
               />
               <div className="min-w-0 flex-1">
                 <div className="text-[11px] font-medium text-slate-200">
-                  {currentPetImage ? "Custom pet photo active" : "Built-in companion"}
+                  {effectivePetMode === "photo"
+                    ? "Custom photo/GIF roaming active"
+                    : "Full-body animated pet active"}
                 </div>
                 <p className="mt-0.5 text-[10px] leading-relaxed text-mute">
-                  {currentPetImage
-                    ? "Your photo or GIF is used in the floating companion and on your profile."
+                  {effectivePetMode === "photo"
+                    ? "Your photo or GIF walks along the bottom edge of the screen and is shown on your profile."
+                    : currentPetImage
+                    ? "Your saved photo stays on your profile, while your animated pet roams the app."
                     : "Upload your own dog, cat, or animated GIF. PNG, JPG, WebP or GIF up to 5 MB."}
                 </p>
               </div>
@@ -831,9 +849,44 @@ export default function ProfileModal() {
             />
           </div>
 
-          <div className="mt-3 text-[11px] font-medium text-mute">
-            Built-in pets {currentPetImage ? "(used after removing your photo)" : ""}
+          <div className="mt-3">
+            <div className="text-[11px] font-medium text-mute">Companion style</div>
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setPetDisplayMode("animated")}
+                disabled={saving}
+                aria-pressed={effectivePetMode === "animated"}
+                className={`rounded-xl border px-2.5 py-2 text-[11px] font-medium transition active:scale-[0.98] ${
+                  effectivePetMode === "animated"
+                    ? "border-accent bg-accent/20 text-white shadow-glow"
+                    : "border-white/10 bg-card text-mute hover:border-white/25 hover:text-slate-200"
+                }`}
+              >
+                Full-Body Animated Pet
+              </button>
+              <button
+                type="button"
+                onClick={() => setPetDisplayMode("photo")}
+                disabled={saving || !hasCustomPetPhoto}
+                aria-pressed={effectivePetMode === "photo"}
+                className={`rounded-xl border px-2.5 py-2 text-[11px] font-medium transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 ${
+                  effectivePetMode === "photo"
+                    ? "border-accent bg-accent/20 text-white shadow-glow"
+                    : "border-white/10 bg-card text-mute hover:border-white/25 hover:text-slate-200"
+                }`}
+              >
+                Custom Photo/GIF
+              </button>
+            </div>
+            {!hasCustomPetPhoto && (
+              <p className="mt-1 text-[10px] text-mute">
+                Upload a photo or GIF above to unlock the custom roaming style.
+              </p>
+            )}
           </div>
+
+          <div className="mt-3 text-[11px] font-medium text-mute">Built-in pets</div>
           <div className="mt-1.5 grid grid-cols-3 gap-2 sm:grid-cols-6">
             {PET_OPTIONS.map((pet) => {
               const active = petType === pet.id;
@@ -841,7 +894,10 @@ export default function ProfileModal() {
                 <button
                   key={pet.id}
                   type="button"
-                  onClick={() => setPetType(pet.id)}
+                  onClick={() => {
+                    setPetType(pet.id);
+                    setPetDisplayMode("animated");
+                  }}
                   disabled={saving}
                   aria-label={`Choose ${pet.label} companion`}
                   aria-pressed={active}
