@@ -7,10 +7,20 @@ export type PetDisplayMode = "animated" | "photo";
 
 export const EXCLUSIVE_DOG_PET_TYPE = "my_dog";
 const LEGACY_EXCLUSIVE_DOG_PET_TYPE = "my-dog";
+export const BUNDOQ_PIXEL_PET_TYPE = "bundoq_pixel";
+const BUNDOQ_PIXEL_EMAILS = new Set(["naimmina464@gmail.com", "claraaa17aa@gmail.com"]);
 
 export function isExclusiveDogPetType(type: string | null | undefined): boolean {
   const value = (type ?? "").trim();
   return value === EXCLUSIVE_DOG_PET_TYPE || value === LEGACY_EXCLUSIVE_DOG_PET_TYPE;
+}
+
+export function isBundoqPixelPetType(type: string | null | undefined): boolean {
+  return (type ?? "").trim() === BUNDOQ_PIXEL_PET_TYPE;
+}
+
+export function isBundoqPixelAllowedEmail(email: string | null | undefined): boolean {
+  return BUNDOQ_PIXEL_EMAILS.has((email ?? "").trim().toLowerCase());
 }
 
 export type GamificationState = {
@@ -24,6 +34,7 @@ export type GamificationState = {
   petDisplayMode: PetDisplayMode;
   companionVisible: boolean;
   canUseExclusiveDog: boolean;
+  canUseBundoqPixel: boolean;
   currencyEmoji: string;
   points: number;
   streak: number;
@@ -52,6 +63,7 @@ const INITIAL: GamificationState = {
   petDisplayMode: "animated",
   companionVisible: true,
   canUseExclusiveDog: false,
+  canUseBundoqPixel: false,
   currencyEmoji: DEFAULT_CURRENCY_EMOJI,
   points: 0,
   streak: 0,
@@ -61,6 +73,7 @@ const INITIAL: GamificationState = {
 
 let memoryState: GamificationState = { ...INITIAL };
 let mutationCount = 0;
+let currentUserEmail: string | null = null;
 const listeners = new Set<() => void>();
 
 export function getState() {
@@ -321,10 +334,16 @@ export function initGamification(): Promise<void> {
       const sb = supabaseBrowser();
       const { data, error } = await sb.auth.getUser();
       if (error || !data.user) return;
+      currentUserEmail = data.user.email ?? null;
       if (mutationCount !== startMutations) {
         // A productive action or profile save happened before remote metadata
         // finished loading — keep the fresh local state and push it instead.
-        memoryState = { ...memoryState, loaded: true };
+        memoryState = {
+          ...memoryState,
+          loaded: true,
+          canUseBundoqPixel:
+            memoryState.canUseExclusiveDog || isBundoqPixelAllowedEmail(currentUserEmail),
+        };
         saveLocal();
         emit();
         schedulePersist();
@@ -423,6 +442,8 @@ export function initGamification(): Promise<void> {
         petImageUrl,
         petDisplayMode,
         companionVisible,
+        canUseBundoqPixel:
+          memoryState.canUseExclusiveDog || isBundoqPixelAllowedEmail(currentUserEmail),
         currencyEmoji,
         points,
         streak,
@@ -529,6 +550,10 @@ export async function saveProfile(input: {
     ? memoryState.canUseExclusiveDog
       ? EXCLUSIVE_DOG_PET_TYPE
       : "puppy"
+    : isBundoqPixelPetType(requestedPetType)
+    ? memoryState.canUseBundoqPixel
+      ? BUNDOQ_PIXEL_PET_TYPE
+      : "puppy"
     : requestedPetType;
   const hasPetName = typeof input.petName === "string";
   const hasPetImage = Object.prototype.hasOwnProperty.call(input, "petImageUrl");
@@ -560,8 +585,18 @@ export async function saveProfile(input: {
 
 export function setExclusiveDogAccess(allowed: boolean): void {
   const next = allowed === true;
-  if (memoryState.canUseExclusiveDog === next) return;
-  memoryState = { ...memoryState, canUseExclusiveDog: next };
+  const nextPixel = next || isBundoqPixelAllowedEmail(currentUserEmail);
+  if (
+    memoryState.canUseExclusiveDog === next &&
+    memoryState.canUseBundoqPixel === nextPixel
+  ) {
+    return;
+  }
+  memoryState = {
+    ...memoryState,
+    canUseExclusiveDog: next,
+    canUseBundoqPixel: nextPixel,
+  };
   emit();
 }
 
@@ -590,6 +625,7 @@ export async function refreshGamificationFromServer(): Promise<void> {
     const sb = supabaseBrowser();
     const { data, error } = await sb.auth.getUser();
     if (error || !data.user) return;
+    currentUserEmail = data.user.email ?? null;
     const meta = (data.user.user_metadata ?? {}) as Record<string, unknown>;
     const metaPoints =
       typeof meta.points === "number" && Number.isFinite(meta.points)

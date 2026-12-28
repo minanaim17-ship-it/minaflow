@@ -2,9 +2,12 @@
 
 import { supabaseBrowser } from "@/lib/supabase/client";
 import {
+  BUNDOQ_PIXEL_PET_TYPE,
   EXCLUSIVE_DOG_PET_TYPE,
   getState as getGamificationState,
   initGamification,
+  isBundoqPixelAllowedEmail,
+  isBundoqPixelPetType,
   isExclusiveDogPetType,
   refreshGamificationFromServer,
   setExclusiveDogAccess,
@@ -283,9 +286,15 @@ export async function syncMyProfile(): Promise<{
       (emailName ? emailName.charAt(0).toUpperCase() + emailName.slice(1) : "Explorer");
 
     const requestedPetType = g.petType || "puppy";
+    const canUseBundoqPixel =
+      g.canUseBundoqPixel || isBundoqPixelAllowedEmail(user.email);
     const petType = isExclusiveDogPetType(requestedPetType)
       ? g.canUseExclusiveDog
         ? EXCLUSIVE_DOG_PET_TYPE
+        : "puppy"
+      : isBundoqPixelPetType(requestedPetType)
+      ? canUseBundoqPixel
+        ? BUNDOQ_PIXEL_PET_TYPE
         : "puppy"
       : requestedPetType;
     const payload = {

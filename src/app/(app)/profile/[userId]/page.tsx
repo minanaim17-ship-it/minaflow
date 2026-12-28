@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import Avatar from "@/components/Avatar";
 import GiftComposer from "@/components/GiftComposer";
 import { ChevronLeftIcon, EditIcon } from "@/components/Icons";
-import { PetAvatar, getPetOption, isMyDogPet } from "@/components/CompanionPet";
+import { PetAvatar, getPetOption, isBundoqPixelPet, isMyDogPet } from "@/components/CompanionPet";
 import SupportPanel, { FocusingNowBadge } from "@/components/SupportPanel";
 import { openProfileModal } from "@/lib/gamification";
 import {
@@ -147,7 +147,10 @@ export default function FriendProfilePage() {
   const { profile, viewerId, isSelf, stats, wallet, badges, gifts, interactions, people } = data;
   const pet = getPetOption(profile.pet_type);
   const dogPoseActive = isMyDogPet(profile.pet_type);
-  const customPetPhoto = dogPoseActive ? null : profile.pet_image_url;
+  const pixelDogActive = isBundoqPixelPet(profile.pet_type);
+  const exclusivePoseActive = dogPoseActive || pixelDogActive;
+  const customPetPhoto = exclusivePoseActive ? null : profile.pet_image_url;
+  const petDisplayName = pixelDogActive ? pet.label : profile.pet_name;
   const focusing = isFocusingNow(profile);
   const unlockedCount = badges.filter((b) => b.unlocked).length;
 
@@ -271,16 +274,18 @@ export default function FriendProfilePage() {
                 imageUrl={customPetPhoto}
                 size={64}
                 rounded="full"
-                alt={profile.pet_name}
+                alt={petDisplayName}
                 className={dogPoseActive ? "relative" : "relative shadow-glow"}
               />
             </div>
             <div className="min-w-0">
               <div className="truncate text-base font-semibold text-white">
-                {profile.pet_name}
+                {petDisplayName}
               </div>
               <div className="text-xs text-mute">
-                {pet.label} companion{customPetPhoto ? " · custom photo" : ""}
+                {pixelDogActive
+                  ? "Pixel Art Edition companion"
+                  : `${pet.label} companion${customPetPhoto ? " · custom photo" : ""}`}
               </div>
             </div>
           </div>

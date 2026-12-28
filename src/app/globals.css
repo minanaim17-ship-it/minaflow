@@ -353,6 +353,83 @@ button, [role="button"] {
   animation: mf-pet-dog-jump-kf 2s cubic-bezier(0.3, 0.7, 0.4, 1) both;
 }
 
+/* Pixel-art exclusive companion (Bundoq Pixel) */
+.mf-pet-pixel-sprite {
+  display: block;
+  width: 80px;
+  height: 90px;
+  background-image: url("/pet/bundoq-pixel-sheet.png");
+  background-repeat: no-repeat;
+  background-size: 400% 200%;
+  background-position: 0% 0%;
+  image-rendering: pixelated;
+  user-select: none;
+  pointer-events: none;
+  filter: drop-shadow(0 7px 8px rgba(0, 0, 0, 0.45));
+}
+@media (min-width: 768px) {
+  .mf-pet-pixel-sprite {
+    width: 112px;
+    height: 126px;
+  }
+}
+.mf-pet-pixel-anim {
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+@keyframes mf-pet-pixel-walk-bob-kf {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+.mf-pet-pixel-anim.mf-pet-walking {
+  animation: mf-pet-pixel-walk-bob-kf 0.42s ease-in-out infinite;
+}
+@keyframes mf-pet-pixel-walk-frame-kf {
+  0%, 49% { background-position: 33.33% 0%; }
+  50%, 100% { background-position: 100% 0%; }
+}
+.mf-pet-pixel-anim.mf-pet-walking .mf-pet-pixel-sprite {
+  animation: mf-pet-pixel-walk-frame-kf 0.42s linear infinite;
+}
+@keyframes mf-pet-pixel-idle-bob-kf {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  50% { transform: translateY(-1px) scale(1.008, 1.016); }
+}
+.mf-pet-pixel-anim.mf-pet-idle {
+  animation: mf-pet-pixel-idle-bob-kf 3.2s ease-in-out infinite;
+}
+@keyframes mf-pet-pixel-idle-frame-kf {
+  0%, 39% { background-position: 0% 0%; }
+  40%, 69% { background-position: 0% 100%; }
+  70%, 100% { background-position: 100% 100%; }
+}
+.mf-pet-pixel-anim.mf-pet-idle .mf-pet-pixel-sprite {
+  animation: mf-pet-pixel-idle-frame-kf 9s linear infinite;
+}
+@keyframes mf-pet-pixel-sleep-kf {
+  0%, 100% { transform: translateY(1px) scale(1, 0.988); opacity: 0.9; }
+  50% { transform: translateY(0) scale(1.014, 1); opacity: 1; }
+}
+.mf-pet-pixel-anim.mf-pet-sleeping .mf-pet-pixel-sprite {
+  background-position: 66.66% 100%;
+  animation: mf-pet-pixel-sleep-kf 3.6s ease-in-out infinite;
+}
+@keyframes mf-pet-pixel-jump-kf {
+  0% { transform: translateY(0) scale(1, 1) rotate(0deg); }
+  12% { transform: translateY(0) scale(1.05, 0.95) rotate(0deg); }
+  28% { transform: translateY(-16px) scale(0.98, 1.03) rotate(-2deg); }
+  44% { transform: translateY(0) scale(1.035, 0.965) rotate(1deg); }
+  60% { transform: translateY(-8px) scale(0.99, 1.015) rotate(-1deg); }
+  76% { transform: translateY(0) scale(1.015, 0.985) rotate(0deg); }
+  88%, 100% { transform: translateY(0) scale(1, 1) rotate(0deg); }
+}
+.mf-pet-pixel-anim.mf-pet-happy {
+  animation: mf-pet-pixel-jump-kf 1.5s cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+.mf-pet-pixel-anim.mf-pet-happy .mf-pet-pixel-sprite {
+  background-position: 33.33% 100%;
+}
+
 /* Focus aura + Zzz */
 @keyframes mf-pet-focus-aura-kf {
   0%, 100% { opacity: 0.45; transform: translateX(-50%) scale(0.92); }

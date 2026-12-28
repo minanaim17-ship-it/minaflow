@@ -8,7 +8,9 @@ import {
   type CSSProperties,
 } from "react";
 import {
+  BUNDOQ_PIXEL_PET_TYPE,
   EXCLUSIVE_DOG_PET_TYPE,
+  isBundoqPixelPetType,
   isExclusiveDogPetType,
   setCompanionVisible,
   useGamification,
@@ -92,8 +94,24 @@ export function isMyDogPet(type: string): boolean {
   return isExclusiveDogPetType(type);
 }
 
+export const BUNDOQ_PIXEL_PET_ID = BUNDOQ_PIXEL_PET_TYPE;
+export const BUNDOQ_PIXEL_SHEET_URL = "/pet/bundoq-pixel-sheet.png";
+
+export const BUNDOQ_PIXEL_OPTION: PetOption = {
+  id: BUNDOQ_PIXEL_PET_ID,
+  label: "بندق 🥺",
+  emoji: "🥺",
+  gradient: "from-sky-400/30 via-blue-400/15 to-transparent",
+  ring: "ring-sky-400/35",
+};
+
+export function isBundoqPixelPet(type: string): boolean {
+  return isBundoqPixelPetType(type);
+}
+
 export function getPetOption(type: string): PetOption {
   if (isMyDogPet(type)) return MY_DOG_OPTION;
+  if (isBundoqPixelPet(type)) return BUNDOQ_PIXEL_OPTION;
   return PET_OPTIONS.find((p) => p.id === type) ?? PET_OPTIONS[0];
 }
 
@@ -129,6 +147,26 @@ export function PetAvatar({
           alt={alt || `${pet.label} companion`}
           draggable={false}
           className="h-full w-full object-cover"
+        />
+      </span>
+    );
+  }
+
+  if (isBundoqPixelPet(type)) {
+    return (
+      <span
+        style={{ width: size, height: size }}
+        className={`inline-flex shrink-0 items-center justify-center overflow-hidden ${className}`}
+        role="img"
+        aria-label={alt || `${pet.label} companion`}
+      >
+        <span
+          className="mf-pet-pixel-sprite"
+          style={{
+            width: Math.round((size * 8) / 9),
+            height: size,
+            backgroundPosition: "0% 0%",
+          }}
         />
       </span>
     );
@@ -474,6 +512,7 @@ export default function FloatingCompanion() {
   const useCustomPhoto =
     Boolean(state.petImageUrl) && state.petDisplayMode === "photo";
   const usePoseDog = !useCustomPhoto && isMyDogPet(state.petType);
+  const usePixelDog = !useCustomPhoto && isBundoqPixelPet(state.petType);
 
   const applyX = useCallback((nextX: number) => {
     xRef.current = nextX;
@@ -500,7 +539,7 @@ export default function FloatingCompanion() {
 
   const showReaction = useCallback(
     (nextMessage: string, emojis: string[], count = 6) => {
-      const happyDuration = usePoseDog ? HAPPY_MS : 900;
+      const happyDuration = usePixelDog ? 1500 : usePoseDog ? HAPPY_MS : 900;
       setHappyKey((k) => k + 1);
       setHappy(true);
       happyUntilRef.current = performance.now() + happyDuration;
@@ -533,16 +572,22 @@ export default function FloatingCompanion() {
       }, 1250);
       particleTimers.current.add(timer);
     },
-    [edgeAlign, usePoseDog]
+    [edgeAlign, usePoseDog, usePixelDog]
   );
 
   useEffect(() => {
-    if (!state.loaded || !usePoseDog) return;
+    if (!state.loaded) return;
+    if (usePixelDog) {
+      const img = new Image();
+      img.src = BUNDOQ_PIXEL_SHEET_URL;
+      return;
+    }
+    if (!usePoseDog) return;
     Object.values(DOG_POSE_URLS).forEach((src) => {
       const img = new Image();
       img.src = src;
     });
-  }, [state.loaded, usePoseDog]);
+  }, [state.loaded, usePoseDog, usePixelDog]);
 
   useEffect(() => {
     const timers = particleTimers.current;
@@ -699,7 +744,9 @@ export default function FloatingCompanion() {
   if (!state.loaded || !state.companionVisible) return null;
 
   const pet = getPetOption(state.petType);
-  const petName = state.petName?.trim() || pet.label;
+  const petName = usePixelDog
+    ? BUNDOQ_PIXEL_OPTION.label
+    : state.petName?.trim() || pet.label;
   const visualState = happy
     ? "happy"
     : focusing
@@ -707,6 +754,13 @@ export default function FloatingCompanion() {
     : mode === "walk"
     ? "walking"
     : "idle";
+  const pixelFramePosition = happy
+    ? "33.33% 100%"
+    : focusing
+    ? "66.66% 100%"
+    : mode === "walk"
+    ? "33.33% 0%"
+    : "0% 0%";
   const petStateClass = `mf-pet-${visualState}`;
   const spriteKey = `${useCustomPhoto ? "photo" : state.petType}-${visualState}-${
     visualState === "happy" ? happyKey : 0
@@ -798,9 +852,18 @@ export default function FloatingCompanion() {
                 key={spriteKey}
                 className={`mf-pet-anim ${petStateClass} ${
                   useCustomPhoto ? "mf-pet-custom-anim" : ""
-                } ${usePoseDog ? "mf-pet-dog-anim" : ""}`}
+                } ${usePoseDog ? "mf-pet-dog-anim" : ""} ${
+                  usePixelDog ? "mf-pet-pixel-anim" : ""
+                }`}
               >
-                {usePoseDog ? (
+                {usePixelDog ? (
+                  <span
+                    role="img"
+                    aria-label={petName}
+                    className="mf-pet-pixel-sprite"
+                    style={{ backgroundPosition: pixelFramePosition }}
+                  />
+                ) : usePoseDog ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={DOG_POSE_URLS[visualState]}

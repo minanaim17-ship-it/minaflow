@@ -3,7 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import Avatar from "@/components/Avatar";
 import SocialNotificationsSettings from "@/components/SocialNotificationsSettings";
-import { MY_DOG_PET_ID, PET_OPTIONS, PetAvatar, isMyDogPet } from "@/components/CompanionPet";
+import {
+  BUNDOQ_PIXEL_PET_ID,
+  MY_DOG_PET_ID,
+  PET_OPTIONS,
+  PetAvatar,
+  isBundoqPixelPet,
+  isMyDogPet,
+} from "@/components/CompanionPet";
 import { EditIcon, LockIcon, TrashIcon, XIcon } from "@/components/Icons";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import {
@@ -422,6 +429,10 @@ export default function ProfileModal() {
       ? state.canUseExclusiveDog
         ? MY_DOG_PET_ID
         : "puppy"
+      : isBundoqPixelPet(petType)
+      ? state.canUseBundoqPixel
+        ? BUNDOQ_PIXEL_PET_ID
+        : "puppy"
       : petType;
 
     const saveError = await saveProfile({
@@ -617,6 +628,7 @@ export default function ProfileModal() {
   const effectivePetMode: PetDisplayMode =
     hasCustomPetPhoto && petDisplayMode === "photo" ? "photo" : "animated";
   const dogPoseActive = effectivePetMode === "animated" && isMyDogPet(petType);
+  const pixelDogActive = effectivePetMode === "animated" && isBundoqPixelPet(petType);
   const previewPetImage = effectivePetMode === "photo" ? currentPetImage : null;
 
   return (
@@ -816,7 +828,7 @@ export default function ProfileModal() {
                 imageUrl={previewPetImage}
                 size={48}
                 rounded="full"
-                alt={petName || "Custom pet"}
+                alt={pixelDogActive ? "بندق 🥺" : petName || "Custom pet"}
               />
               <div className="min-w-0 flex-1">
                 <div className="text-[11px] font-medium text-slate-200">
@@ -824,6 +836,8 @@ export default function ProfileModal() {
                     ? "Custom photo/GIF roaming active"
                     : dogPoseActive
                     ? "بندق roaming active"
+                    : pixelDogActive
+                    ? "بندق 🥺 roaming active"
                     : "Full-body animated pet active"}
                 </div>
                 <p className="mt-0.5 text-[10px] leading-relaxed text-mute">
@@ -831,6 +845,8 @@ export default function ProfileModal() {
                     ? "Your photo or GIF walks along the bottom edge of the screen and is shown on your profile."
                     : dogPoseActive
                     ? "Your dog switches between walking, idle, sleeping, and jumping poses while roaming."
+                    : pixelDogActive
+                    ? "Pixel Art Edition — walks, sits, sleeps, and jumps using crisp sprite frames while roaming."
                     : currentPetImage
                     ? "Your saved photo stays on your profile, while your animated pet roams the app."
                     : "Upload your own dog, cat, or animated GIF. PNG, JPG, WebP or GIF up to 5 MB."}
@@ -938,6 +954,50 @@ export default function ProfileModal() {
                     }`}
                   >
                     Walks, idles, sleeps, and jumps with four custom transparent poses.
+                  </span>
+                </span>
+              </button>
+            </div>
+          )}
+
+          {state.canUseBundoqPixel && (
+            <div className="mt-3">
+              <div className="text-[11px] font-medium text-mute">Pixel art exclusive</div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPetType(BUNDOQ_PIXEL_PET_ID);
+                  setPetDisplayMode("animated");
+                }}
+                disabled={saving}
+                aria-pressed={pixelDogActive}
+                aria-label="Choose بندق 🥺 companion"
+                className={`mt-1.5 flex w-full items-center gap-3 rounded-xl border p-2.5 text-left transition active:scale-[0.99] ${
+                  pixelDogActive
+                    ? "border-accent bg-accent/20 text-white shadow-glow"
+                    : "border-white/10 bg-card text-slate-200 hover:border-white/25 hover:bg-surfaceHover"
+                }`}
+              >
+                <PetAvatar type={BUNDOQ_PIXEL_PET_ID} size={44} alt="" />
+                <span className="min-w-0">
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span className="block text-xs font-semibold">بندق 🥺</span>
+                    <span
+                      className={`rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${
+                        pixelDogActive
+                          ? "border-sky-300/40 bg-sky-300/15 text-sky-100"
+                          : "border-sky-400/25 bg-sky-400/10 text-sky-300"
+                      }`}
+                    >
+                      Pixel Art Edition
+                    </span>
+                  </span>
+                  <span
+                    className={`mt-0.5 block text-[10px] leading-relaxed ${
+                      pixelDogActive ? "text-slate-200" : "text-mute"
+                    }`}
+                  >
+                    A separate exclusive sprite companion that walks, sits, sleeps, and jumps.
                   </span>
                 </span>
               </button>
