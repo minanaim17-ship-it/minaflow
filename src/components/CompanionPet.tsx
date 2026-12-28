@@ -493,6 +493,8 @@ export default function FloatingCompanion() {
   const [focusing, setFocusing] = useState(false);
   const [happy, setHappy] = useState(false);
   const [happyKey, setHappyKey] = useState(0);
+  const [pixelWalkFrame, setPixelWalkFrame] = useState<0 | 1>(0);
+  const [pixelIdleFrame, setPixelIdleFrame] = useState<0 | 1 | 2>(0);
   const [message, setMessage] = useState<string | null>(null);
   const [particles, setParticles] = useState<Particle[]>([]);
   const [bubbleAlign, setBubbleAlign] = useState<EdgeAlign>("center");
@@ -513,6 +515,13 @@ export default function FloatingCompanion() {
     Boolean(state.petImageUrl) && state.petDisplayMode === "photo";
   const usePoseDog = !useCustomPhoto && isMyDogPet(state.petType);
   const usePixelDog = !useCustomPhoto && isBundoqPixelPet(state.petType);
+  const visualState = happy
+    ? "happy"
+    : focusing
+    ? "sleeping"
+    : mode === "walk"
+    ? "walking"
+    : "idle";
 
   const applyX = useCallback((nextX: number) => {
     xRef.current = nextX;
@@ -588,6 +597,33 @@ export default function FloatingCompanion() {
       img.src = src;
     });
   }, [state.loaded, usePoseDog, usePixelDog]);
+
+  useEffect(() => {
+    if (!usePixelDog || !state.loaded) return;
+    if (visualState !== "walking") {
+      setPixelWalkFrame(0);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setPixelWalkFrame((frame) => (frame === 0 ? 1 : 0));
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [usePixelDog, state.loaded, visualState]);
+
+  useEffect(() => {
+    if (!usePixelDog || !state.loaded) return;
+    if (visualState !== "idle") {
+      setPixelIdleFrame(0);
+      return;
+    }
+    setPixelIdleFrame(0);
+    let step = 0;
+    const id = window.setInterval(() => {
+      step = (step + 1) % 3;
+      setPixelIdleFrame(step as 0 | 1 | 2);
+    }, 3200);
+    return () => window.clearInterval(id);
+  }, [usePixelDog, state.loaded, visualState]);
 
   useEffect(() => {
     const timers = particleTimers.current;
@@ -747,20 +783,20 @@ export default function FloatingCompanion() {
   const petName = usePixelDog
     ? BUNDOQ_PIXEL_OPTION.label
     : state.petName?.trim() || pet.label;
-  const visualState = happy
-    ? "happy"
-    : focusing
-    ? "sleeping"
-    : mode === "walk"
-    ? "walking"
-    : "idle";
-  const pixelFramePosition = happy
-    ? "33.33% 100%"
-    : focusing
-    ? "66.66% 100%"
-    : mode === "walk"
-    ? "33.33% 0%"
-    : "0% 0%";
+  const pixelFramePosition =
+    visualState === "happy"
+      ? "33.33% 100%"
+      : visualState === "sleeping"
+      ? "66.66% 100%"
+      : visualState === "walking"
+      ? pixelWalkFrame === 0
+        ? "33.333% 0%"
+        : "100% 0%"
+      : pixelIdleFrame === 0
+      ? "0% 0%"
+      : pixelIdleFrame === 1
+      ? "0% 100%"
+      : "100% 100%";
   const petStateClass = `mf-pet-${visualState}`;
   const spriteKey = `${useCustomPhoto ? "photo" : state.petType}-${visualState}-${
     visualState === "happy" ? happyKey : 0
