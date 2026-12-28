@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   addSubject,
   clearSessions,
+  deleteSession,
   focusMinutesOn,
   formatClock,
   loadState,
@@ -19,6 +20,7 @@ import {
   subscribe,
   todayKey,
   type Mode,
+  type Session,
   type StudyState,
 } from "@/lib/study";
 import {
@@ -204,6 +206,9 @@ export default function StudyPage() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [clearError, setClearError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Session | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const alarm = usePomodoroAlarm();
 
   useEffect(() => {
@@ -214,6 +219,15 @@ export default function StudyPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [confirmClear, clearing]);
+
+  useEffect(() => {
+    if (!pendingDelete) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !deletingId) setPendingDelete(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pendingDelete, deletingId]);
 
   useEffect(() => {
     try {
@@ -338,6 +352,20 @@ export default function StudyPage() {
     }
     setConfirmClear(false);
     showNoticeToast("Pomodoro sessions cleared", "Focus stats reset to 0");
+  }
+
+  async function handleDeleteSession() {
+    if (!pendingDelete || deletingId) return;
+    setDeletingId(pendingDelete.id);
+    setDeleteError(null);
+    const deleteErr = await deleteSession(pendingDelete.id);
+    setDeletingId(null);
+    if (deleteErr) {
+      setDeleteError(deleteErr);
+      return;
+    }
+    setPendingDelete(null);
+    showNoticeToast("Session deleted", "Focus stats updated");
   }
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -682,22 +710,36 @@ export default function StudyPage() {
                 return (
                   <div
                     key={session.id}
-                    className="flex items-center justify-between rounded-xl border border-white/5 bg-surface/60 px-3 py-2.5"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-white/5 bg-surface/60 px-3 py-2.5"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent/15 text-sm">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent/15 text-sm">
                         🍅
                       </div>
-                      <div>
-                        <p className="text-sm font-medium text-slate-100">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-slate-100">
                           {session.subjectName || "Free study"}
                         </p>
                         <p className="text-[11px] text-mute">{safeTime(session.startedAt)}</p>
                       </div>
                     </div>
-                    <span className="font-mono text-xs font-semibold text-accentLight">
-                      {durationMin}m
-                    </span>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="font-mono text-xs font-semibold text-accentLight">
+                        {durationMin}m
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteError(null);
+                          setPendingDelete(session);
+                        }}
+                        disabled={deletingId !== null}
+                        aria-label={`Delete ${session.subjectName || "Free study"} session at ${safeTime(session.startedAt)}`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-mute transition hover:bg-bad/10 hover:text-bad active:bg-bad/15 active:text-bad focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bad/40 disabled:opacity-50"
+                      >
+                        <TrashIcon className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 );
               })}
@@ -721,21 +763,87 @@ export default function StudyPage() {
                   return (
                     <div
                       key={session.id}
-                      className="flex items-center justify-between rounded-xl border border-white/5 bg-surface/40 px-3 py-2"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-white/5 bg-surface/40 px-3 py-2"
                     >
-                      <div>
-                        <p className="text-xs font-medium text-slate-200">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-medium text-slate-200">
                           {session.subjectName || "Free study"}
                         </p>
                         <p className="text-[11px] text-mute">{safeDate(session.startedAt)}</p>
                       </div>
-                      <span className="font-mono text-xs text-mute">{durationMin}m</span>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <span className="font-mono text-xs text-mute">{durationMin}m</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteError(null);
+                            setPendingDelete(session);
+                          }}
+                          disabled={deletingId !== null}
+                          aria-label={`Delete ${session.subjectName || "Free study"} session on ${safeDate(session.startedAt)}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-mute transition hover:bg-bad/10 hover:text-bad active:bg-bad/15 active:text-bad focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bad/40 disabled:opacity-50"
+                        >
+                          <TrashIcon className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
             </div>
           )}
         </section>
+      )}
+
+      {pendingDelete && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !deletingId) setPendingDelete(null);
+          }}
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Confirm delete session"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-bad/25 bg-card p-5 shadow-cardHover">
+            <div className="mb-3 flex items-center gap-2">
+              <TrashIcon className="h-4 w-4 text-bad" />
+              <h3 className="text-sm font-semibold text-white">Delete Session?</h3>
+            </div>
+            <p className="text-sm leading-relaxed text-slate-200">
+              Delete this Pomodoro session? This cannot be undone.
+            </p>
+            <div className="mt-3 rounded-xl border border-white/5 bg-surface/60 px-3 py-2 text-xs text-slate-200">
+              <span className="font-medium">{pendingDelete.subjectName || "Free study"}</span>
+              {" · "}
+              {Math.max(1, Math.round((Number(pendingDelete.seconds) || 60) / 60))}m
+              {" · "}
+              {safeDate(pendingDelete.startedAt)} · {safeTime(pendingDelete.startedAt)}
+            </div>
+            {deleteError && (
+              <div className="mt-3 rounded-xl border border-bad/30 bg-bad/10 px-3 py-2.5 text-xs leading-relaxed text-bad">
+                {deleteError}
+              </div>
+            )}
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => !deletingId && setPendingDelete(null)}
+                className="btn-secondary text-xs"
+                disabled={deletingId !== null}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteSession}
+                className="btn-danger text-xs"
+                disabled={deletingId !== null}
+              >
+                {deletingId ? "Deleting…" : "Delete Session"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {confirmClear && (

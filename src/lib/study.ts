@@ -485,6 +485,145 @@ export async function clearSessions(): Promise<string | null> {
   }
 }
 
+function sessionDayKey(iso: string): string {
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return "";
+  const d = new Date(ts);
+  try {
+    return d.toLocaleDateString("en-CA");
+  } catch {
+    return d.toISOString().slice(0, 10);
+  }
+}
+
+async function resyncDayPomodoroStats(
+  sb: ReturnType<typeof supabaseBrowser>,
+  uid: string,
+  day: string,
+  localRemaining: Session[]
+): Promise<string | null> {
+  const startInstant = new Date(`${day}T00:00:00`).toISOString();
+  const endInstant = new Date(`${day}T23:59:59.999`).toISOString();
+
+  let count = 0;
+  let seconds = 0;
+  let synced = false;
+
+  const { data: rows, error } = await sb
+    .from("study_sessions")
+    .select("seconds")
+    .eq("user_id", uid)
+    .eq("kind", "focus")
+    .gte("started_at", startInstant)
+    .lte("started_at", endInstant);
+  if (!error && Array.isArray(rows)) {
+    synced = true;
+    count = rows.length;
+    seconds = rows.reduce(
+      (sum, row) => sum + Math.max(0, Number((row as { seconds?: unknown }).seconds) || 0),
+      0
+    );
+  } else if (error && !isMissingTableError(error)) {
+    console.warn("[Study] Could not read study_sessions for daily resync:", error.message);
+  }
+
+  if (!synced) {
+    const { data: fallbackRows, error: fallbackError } = await sb
+      .from("focus_sessions")
+      .select("seconds")
+      .eq("user_id", uid)
+      .eq("kind", "focus")
+      .gte("started_at", startInstant)
+      .lte("started_at", endInstant);
+    if (!fallbackError && Array.isArray(fallbackRows)) {
+      synced = true;
+      count = fallbackRows.length;
+      seconds = fallbackRows.reduce(
+        (sum, row) => sum + Math.max(0, Number((row as { seconds?: unknown }).seconds) || 0),
+        0
+      );
+    } else if (fallbackError && !isMissingTableError(fallbackError)) {
+      console.warn("[Study] Could not read focus_sessions for daily resync:", fallbackError.message);
+    }
+  }
+
+  if (!synced) {
+    const localDay = localRemaining.filter(
+      (s) => s.kind === "focus" && sessionDayKey(s.startedAt) === day
+    );
+    count = localDay.length;
+    seconds = localDay.reduce((sum, s) => sum + Math.max(0, Number(s.seconds) || 0), 0);
+  }
+
+  const pomodoroSessions = Math.max(0, Math.round(count));
+  const pomodoroMinutes = Math.max(0, Math.round(seconds / 60));
+
+  const { error: statsError } = await sb
+    .from("daily_stats")
+    .upsert(
+      {
+        user_id: uid,
+        date: day,
+        pomodoro_sessions: pomodoroSessions,
+        pomodoro_minutes: pomodoroMinutes,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id,date" }
+    );
+  if (statsError) {
+    if (isMissingTableError(statsError)) {
+      console.warn("[Study] daily_stats table is unavailable; skipped leaderboard stats resync.");
+      return null;
+    }
+    return statsError.message;
+  }
+  return null;
+}
+
+export async function deleteSession(sessionId: string): Promise<string | null> {
+  try {
+    const sb = supabaseBrowser();
+    const { data: authData, error: authError } = await sb.auth.getUser();
+    if (authError || !authData.user) {
+      return "Your session expired. Please sign in again.";
+    }
+    const uid = authData.user.id;
+    const session = loadState().sessions.find((s) => s.id === sessionId);
+    if (!session) return "Session not found.";
+
+    const { error: studyErr } = await sb
+      .from("study_sessions")
+      .delete()
+      .eq("id", sessionId)
+      .eq("user_id", uid);
+    if (studyErr) {
+      if (!isMissingTableError(studyErr)) return studyErr.message;
+      const { error: focusErr } = await sb
+        .from("focus_sessions")
+        .delete()
+        .eq("user_id", uid)
+        .eq("kind", session.kind)
+        .eq("seconds", session.seconds)
+        .eq("started_at", session.startedAt);
+      if (focusErr && !isMissingTableError(focusErr)) return focusErr.message;
+    }
+
+    const day = sessionDayKey(session.startedAt);
+    const remaining = loadState().sessions.filter((s) => s.id !== sessionId);
+    update((s) => ({ ...s, sessions: s.sessions.filter((x) => x.id !== sessionId) }));
+
+    if (day) {
+      const statsErr = await resyncDayPomodoroStats(sb, uid, day, remaining);
+      if (statsErr) {
+        return `Session deleted, but syncing leaderboard stats failed: ${statsErr}`;
+      }
+    }
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : "Could not delete session.";
+  }
+}
+
 export async function pullRemote() {
   try {
     const sb = supabaseBrowser();
