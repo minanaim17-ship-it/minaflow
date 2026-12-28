@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckIcon } from "@/components/Icons";
+import ProtectedText from "@/components/ProtectedText";
 
 export type Subtask = { id?: string; title: string; done: boolean };
 
@@ -41,7 +42,7 @@ export default function SubtaskList({
               sub.done ? "line-through text-mute" : "text-slate-300"
             }`}
           >
-            {sub.title}
+            <ProtectedText text={sub.title} />
           </span>
         </div>
       ))}

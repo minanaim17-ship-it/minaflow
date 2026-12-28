@@ -5,7 +5,19 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { readCache, writeCache } from "@/lib/cache";
 import { awardPoints } from "@/lib/gamification";
 import { scheduleSocialSync } from "@/lib/social";
+import {
+  LOCKED_PLACEHOLDER,
+  decryptField,
+  decryptNullable,
+  encryptField,
+  encryptNullable,
+  initE2EE,
+  isE2EEEnabled,
+  isE2EELocked,
+  useE2EE,
+} from "@/lib/e2ee";
 import SubtaskList, { type Subtask } from "@/components/SubtaskList";
+import ProtectedText from "@/components/ProtectedText";
 import {
   PlusIcon,
   SearchIcon,
@@ -123,6 +135,7 @@ function TaskSkeleton() {
 
 export default function Tasks() {
   const sb = useMemo(() => supabaseBrowser(), []);
+  const e2ee = useE2EE();
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [err, setErr] = useState("");
@@ -141,30 +154,72 @@ export default function Tasks() {
 
   // Load once; mutations update state optimistically instead of re-fetching
   const load = useCallback(async () => {
+    await initE2EE();
     const [t, p] = await Promise.all([
       sb.from("tasks").select("*, subtasks(title,done)").order("created_at", { ascending: false }),
       sb.from("projects").select("id,name").order("name"),
     ]);
     if (t.error) { setErr(t.error.message); return; }
-    setTasks(t.data as Task[]);
-    writeCache("tasks", t.data);
+    const decrypted = await Promise.all(
+      ((t.data as Task[]) ?? []).map(async (task) => {
+        const subtasks = await Promise.all(
+          (task.subtasks ?? []).map(async (sub) => ({
+            ...sub,
+            title: await decryptField(sub.title),
+          }))
+        );
+        return {
+          ...task,
+          title: await decryptField(task.title),
+          description: await decryptNullable(task.description),
+          notes: await decryptNullable(task.notes),
+          subtasks,
+        };
+      })
+    );
+    setTasks(decrypted);
+    if (!isE2EEEnabled()) writeCache("tasks", decrypted);
     if (p.data) setProjects(p.data);
   }, [sb]);
 
   useEffect(() => {
-    const cached = readCache<Task[]>("tasks");
-    if (cached) setTasks(cached);
-    load();
-  }, [load]);
+    let cancelled = false;
+    (async () => {
+      await initE2EE();
+      if (cancelled) return;
+      if (isE2EELocked()) {
+        setTasks(null);
+      } else if (!isE2EEEnabled()) {
+        const cached = readCache<Task[]>("tasks");
+        if (cached) setTasks(cached);
+      }
+      if (!cancelled) await load();
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [load, e2ee.epoch]);
 
   // ── Quick Add ─────────────────────────────────────────────────────────────
   async function quickAdd(e: React.FormEvent) {
     e.preventDefault();
-    if (!quick.trim()) return;
+    const title = quick.trim();
+    if (!title) return;
+    if (isE2EELocked()) {
+      setErr("Unlock Privacy Lock in Edit Profile to add encrypted tasks.");
+      return;
+    }
+    let dbTitle: string;
+    try {
+      dbTitle = await encryptField(title);
+    } catch (err) {
+      setErr(err instanceof Error ? err.message : "Could not encrypt task title.");
+      return;
+    }
     const tempId = uid();
     const optimistic: Task = {
       id: tempId,
-      title: quick.trim(),
+      title,
       description: null,
       notes: null,
       category: null,
@@ -182,12 +237,13 @@ export default function Tasks() {
     setQuick("");
     const { data, error } = await sb
       .from("tasks")
-      .insert({ title: optimistic.title })
+      .insert({ title: dbTitle })
       .select("id,created_at")
       .single();
     if (error) {
       setErr(error.message);
       setTasks((prev) => prev?.filter((t) => t.id !== tempId) ?? null);
+      setQuick(title);
       return;
     }
     setTasks((prev) =>
@@ -222,26 +278,53 @@ export default function Tasks() {
     }
     // Create next recurrence if needed
     if (done && t.recurrence && t.due_date) {
-      const { data } = await sb
-        .from("tasks")
-        .insert({
-          title: t.title,
-          description: t.description,
-          notes: t.notes,
-          category: t.category,
-          priority: t.priority,
-          project_id: t.project_id,
-          estimated_minutes: t.estimated_minutes,
-          recurrence: t.recurrence,
-          due_date: nextDue(t.due_date, t.recurrence),
-        })
-        .select("*, subtasks(title,done)")
-        .single();
-      if (data) {
-        if (t.subtasks.length) {
-          await sb.from("subtasks").insert(t.subtasks.map((sub) => ({ task_id: data.id, title: sub.title })));
+      const hasLockedFields =
+        t.title === LOCKED_PLACEHOLDER ||
+        t.description === LOCKED_PLACEHOLDER ||
+        t.notes === LOCKED_PLACEHOLDER ||
+        t.subtasks.some((sub) => sub.title === LOCKED_PLACEHOLDER);
+      if (isE2EELocked() || hasLockedFields) {
+        setErr("Unlock Privacy Lock to create the next recurring task.");
+      } else {
+        try {
+          const { data } = await sb
+            .from("tasks")
+            .insert({
+              title: await encryptField(t.title),
+              description: await encryptNullable(t.description),
+              notes: await encryptNullable(t.notes),
+              category: t.category,
+              priority: t.priority,
+              project_id: t.project_id,
+              estimated_minutes: t.estimated_minutes,
+              recurrence: t.recurrence,
+              due_date: nextDue(t.due_date, t.recurrence),
+            })
+            .select("*, subtasks(title,done)")
+            .single();
+          if (data) {
+            const inserted = data as Task;
+            if (t.subtasks.length) {
+              const encryptedSubs = await Promise.all(
+                t.subtasks.map(async (sub) => ({
+                  task_id: inserted.id,
+                  title: await encryptField(sub.title),
+                }))
+              );
+              await sb.from("subtasks").insert(encryptedSubs);
+            }
+            const nextTask: Task = {
+              ...inserted,
+              title: await decryptField(inserted.title),
+              description: await decryptNullable(inserted.description),
+              notes: await decryptNullable(inserted.notes),
+              subtasks: t.subtasks.map((sub) => ({ title: sub.title, done: false })),
+            };
+            setTasks((prev) => [nextTask, ...(prev ?? [])]);
+          }
+        } catch (err) {
+          setErr(err instanceof Error ? err.message : "Could not create recurring task.");
         }
-        setTasks((prev) => [data as Task, ...(prev ?? [])]);
       }
     }
     scheduleSocialSync({ stats: true });
@@ -305,7 +388,17 @@ export default function Tasks() {
   }
 
   // ── Edit modal ────────────────────────────────────────────────────────────
-  function edit(t: Task) {    setDraft({
+  function edit(t: Task) {
+    const hasLockedFields =
+      t.title === LOCKED_PLACEHOLDER ||
+      t.description === LOCKED_PLACEHOLDER ||
+      t.notes === LOCKED_PLACEHOLDER ||
+      t.subtasks.some((sub) => sub.title === LOCKED_PLACEHOLDER);
+    if (hasLockedFields) {
+      setErr("Unlock Privacy Lock in Edit Profile to edit this task.");
+      return;
+    }
+    setDraft({
       id: t.id,
       title: t.title,
       description: t.description ?? "",
@@ -328,13 +421,14 @@ export default function Tasks() {
     if (!draft) return;
     if (!draft.title.trim()) return setErr("Task title is required.");
     if (draft.recurrence && !draft.due_date) return setErr("A recurring task needs a due date.");
+    if (isE2EELocked()) return setErr("Unlock Privacy Lock in Edit Profile to save encrypted tasks.");
     const est = draft.est ? parseInt(draft.est) : null;
     const act = draft.act ? parseInt(draft.act) : null;
     if ((est !== null && (isNaN(est) || est < 0)) || (act !== null && (isNaN(act) || act < 0))) {
       return setErr("Durations must be positive numbers of minutes.");
     }
     setSaving(true);
-    const row = {
+    const plainRow = {
       title: draft.title.trim(),
       description: draft.description || null,
       notes: draft.notes || null,
@@ -348,9 +442,22 @@ export default function Tasks() {
       project_id: draft.project_id || null,
       completed_at: draft.status === "completed" ? new Date().toISOString() : null,
     };
+    let dbRow: typeof plainRow;
+    try {
+      dbRow = {
+        ...plainRow,
+        title: await encryptField(plainRow.title),
+        description: await encryptNullable(plainRow.description),
+        notes: await encryptNullable(plainRow.notes),
+      };
+    } catch (err) {
+      setSaving(false);
+      setErr(err instanceof Error ? err.message : "Could not encrypt task.");
+      return;
+    }
 
     let id = draft.id;
-    let error;
+    let error: { message: string } | null = null;
     const prevStatus = draft.id ? tasks?.find((t) => t.id === draft.id)?.status ?? null : null;
 
     // Optimistic update for edits
@@ -358,18 +465,19 @@ export default function Tasks() {
       setTasks((prev) =>
         prev?.map((t) =>
           t.id === id
-            ? { ...t, ...row, subtasks: draft.subtasks }
+            ? { ...t, ...plainRow, subtasks: draft.subtasks }
             : t
         ) ?? null
       );
-      ({ error } = await sb.from("tasks").update(row).eq("id", id));
+      const res = await sb.from("tasks").update(dbRow).eq("id", id);
+      error = res.error;
     } else {
       // For new tasks, insert first then patch in real id
       const tempId = uid();
       const optimistic: Task = {
         id: tempId,
-        ...row,
-        project_id: row.project_id ?? null,
+        ...plainRow,
+        project_id: plainRow.project_id ?? null,
         created_at: new Date().toISOString(),
         subtasks: draft.subtasks,
       };
@@ -378,7 +486,7 @@ export default function Tasks() {
       setSaving(false);
       setErr("");
 
-      const r = await sb.from("tasks").insert(row).select("id,created_at").single();
+      const r = await sb.from("tasks").insert(dbRow).select("id,created_at").single();
       error = r.error;
       const realId: string | undefined = r.data?.id;
       id = realId;
@@ -399,17 +507,27 @@ export default function Tasks() {
     if (!error && id) {
       await sb.from("subtasks").delete().eq("task_id", id);
       if (draft.subtasks.length) {
-        await sb
-          .from("subtasks")
-          .insert(draft.subtasks.map((s) => ({ task_id: id, title: s.title, done: s.done })));
+        try {
+          const encryptedSubs = await Promise.all(
+            draft.subtasks.map(async (s) => ({
+              task_id: id!,
+              title: await encryptField(s.title),
+              done: s.done,
+            }))
+          );
+          const subRes = await sb.from("subtasks").insert(encryptedSubs);
+          if (subRes.error) error = subRes.error;
+        } catch (err) {
+          error = { message: err instanceof Error ? err.message : "Could not encrypt subtasks." };
+        }
       }
     }
 
     setSaving(false);
     if (error) { setErr(error.message); return; }
-    if (prevStatus === "completed" && row.status !== "completed") {
+    if (prevStatus === "completed" && plainRow.status !== "completed") {
       awardPoints(-1, "Task undone");
-    } else if (prevStatus !== "completed" && row.status === "completed") {
+    } else if (prevStatus !== "completed" && plainRow.status === "completed") {
       awardPoints(1, "Task completed");
     }
     scheduleSocialSync({ stats: true });
@@ -485,9 +603,9 @@ export default function Tasks() {
                 t.status === "completed" ? "text-mute line-through" : "group-hover:text-accentLight"
               }`}
             >
-              {t.title}
+              <ProtectedText text={t.title} />
             </p>
-            {t.description && (
+            {t.description && t.description !== LOCKED_PLACEHOLDER && (
               <p className="mt-0.5 line-clamp-1 text-xs text-mute/80">{t.description}</p>
             )}
           </div>
@@ -609,7 +727,16 @@ export default function Tasks() {
             </button>
           </div>
 
-          <button className="btn shadow-glow" onClick={() => setDraft(blank())}>
+          <button
+            className="btn shadow-glow"
+            onClick={() => {
+              if (isE2EELocked()) {
+                setErr("Unlock Privacy Lock in Edit Profile to create encrypted tasks.");
+                return;
+              }
+              setDraft(blank());
+            }}
+          >
             <PlusIcon className="h-4 w-4" />
             <span>New Task</span>
           </button>

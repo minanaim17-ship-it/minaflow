@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Avatar from "@/components/Avatar";
-import { EditIcon, TrashIcon, XIcon } from "@/components/Icons";
+import { EditIcon, LockIcon, TrashIcon, XIcon } from "@/components/Icons";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import {
   closeProfileModal,
@@ -16,6 +16,15 @@ import {
   scheduleSocialSync,
   suppressNextStatsAutoSync,
 } from "@/lib/social";
+import {
+  changePassphrase,
+  disableE2EE,
+  enableE2EE,
+  lockE2EE,
+  unlockE2EE,
+  useE2EE,
+  validatePassphrase,
+} from "@/lib/e2ee";
 
 const EMOJI_PRESETS = ["⭐", "🔥", "💎", "⚡", "🪙", "🏆"];
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
@@ -41,6 +50,7 @@ function fileExtension(file: File) {
 
 export default function ProfileModal() {
   const state = useGamification();
+  const e2ee = useE2EE();
   const [name, setName] = useState(state.name);
   const [emoji, setEmoji] = useState(state.currencyEmoji);
   const [file, setFile] = useState<File | null>(null);
@@ -51,6 +61,18 @@ export default function ProfileModal() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
+  const [privacyPass, setPrivacyPass] = useState("");
+  const [privacyConfirm, setPrivacyConfirm] = useState("");
+  const [privacyRemember, setPrivacyRemember] = useState(true);
+  const [privacyCurrent, setPrivacyCurrent] = useState("");
+  const [privacyNew, setPrivacyNew] = useState("");
+  const [privacyNewConfirm, setPrivacyNewConfirm] = useState("");
+  const [privacyBusy, setPrivacyBusy] = useState(false);
+  const [privacyError, setPrivacyError] = useState<string | null>(null);
+  const [privacyNotice, setPrivacyNotice] = useState<string | null>(null);
+  const [showChangePass, setShowChangePass] = useState(false);
+  const [showDisable, setShowDisable] = useState(false);
+  const [disablePass, setDisablePass] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -65,6 +87,18 @@ export default function ProfileModal() {
     setConfirmReset(false);
     setResetting(false);
     setResetError(null);
+    setPrivacyPass("");
+    setPrivacyConfirm("");
+    setPrivacyRemember(true);
+    setPrivacyCurrent("");
+    setPrivacyNew("");
+    setPrivacyNewConfirm("");
+    setPrivacyBusy(false);
+    setPrivacyError(null);
+    setPrivacyNotice(null);
+    setShowChangePass(false);
+    setShowDisable(false);
+    setDisablePass("");
   }, [state.modalOpen, state.name, state.currencyEmoji]);
 
   useEffect(() => {
@@ -80,13 +114,13 @@ export default function ProfileModal() {
   useEffect(() => {
     if (!state.modalOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || saving || resetting) return;
+      if (e.key !== "Escape" || saving || resetting || privacyBusy) return;
       if (confirmReset) setConfirmReset(false);
       else closeProfileModal();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state.modalOpen, saving, resetting, confirmReset]);
+  }, [state.modalOpen, saving, resetting, privacyBusy, confirmReset]);
 
   if (!state.modalOpen) return null;
 
@@ -203,13 +237,132 @@ export default function ProfileModal() {
     showNoticeToast("Points and daily streak reset to 0", "Full reset complete");
   }
 
+  function newPassError(pass: string, confirm: string): string | null {
+    const validation = validatePassphrase(pass);
+    if (validation) return validation;
+    if (pass !== confirm) return "Passphrases do not match.";
+    return null;
+  }
+
+  async function handleEnablePrivacy() {
+    if (privacyBusy) return;
+    const validation = newPassError(privacyPass, privacyConfirm);
+    if (validation) {
+      setPrivacyError(validation);
+      return;
+    }
+    setPrivacyBusy(true);
+    setPrivacyError(null);
+    setPrivacyNotice(null);
+    const err = await enableE2EE(privacyPass, { remember: privacyRemember });
+    setPrivacyBusy(false);
+    if (err) {
+      setPrivacyError(err);
+      return;
+    }
+    setPrivacyPass("");
+    setPrivacyConfirm("");
+    setPrivacyNotice(
+      "Privacy Lock is on. New and edited task titles, notes, and habit names are encrypted in your browser."
+    );
+    showNoticeToast("Privacy Lock enabled", "E2EE");
+  }
+
+  async function handleUnlockPrivacy() {
+    if (privacyBusy) return;
+    if (!privacyPass) {
+      setPrivacyError("Enter your passphrase.");
+      return;
+    }
+    setPrivacyBusy(true);
+    setPrivacyError(null);
+    setPrivacyNotice(null);
+    const err = await unlockE2EE(privacyPass, { remember: privacyRemember });
+    setPrivacyBusy(false);
+    if (err) {
+      setPrivacyError(err);
+      return;
+    }
+    setPrivacyPass("");
+    setPrivacyNotice("Privacy Lock unlocked. Your encrypted items are visible for this session.");
+    showNoticeToast("Privacy Lock unlocked", "E2EE");
+  }
+
+  function handleLockPrivacy() {
+    if (privacyBusy) return;
+    setPrivacyError(null);
+    setPrivacyNotice(null);
+    setShowChangePass(false);
+    setShowDisable(false);
+    setPrivacyCurrent("");
+    setPrivacyNew("");
+    setPrivacyNewConfirm("");
+    setDisablePass("");
+    lockE2EE();
+    setPrivacyNotice("Privacy Lock locked. Encrypted items are hidden.");
+    showNoticeToast("Privacy Lock locked", "E2EE");
+  }
+
+  async function handleChangePrivacy() {
+    if (privacyBusy) return;
+    if (!privacyCurrent) {
+      setPrivacyError("Enter your current passphrase.");
+      return;
+    }
+    const validation = newPassError(privacyNew, privacyNewConfirm);
+    if (validation) {
+      setPrivacyError(validation);
+      return;
+    }
+    setPrivacyBusy(true);
+    setPrivacyError(null);
+    setPrivacyNotice(null);
+    const err = await changePassphrase(privacyCurrent, privacyNew, {
+      remember: privacyRemember,
+    });
+    setPrivacyBusy(false);
+    if (err) {
+      setPrivacyError(err);
+      return;
+    }
+    setPrivacyCurrent("");
+    setPrivacyNew("");
+    setPrivacyNewConfirm("");
+    setShowChangePass(false);
+    setPrivacyNotice("Passphrase updated. All encrypted items were re-encrypted with it.");
+    showNoticeToast("Privacy passphrase updated", "E2EE");
+  }
+
+  async function handleDisablePrivacy() {
+    if (privacyBusy) return;
+    if (!disablePass) {
+      setPrivacyError("Enter your current passphrase to turn off Privacy Lock.");
+      return;
+    }
+    setPrivacyBusy(true);
+    setPrivacyError(null);
+    setPrivacyNotice(null);
+    const err = await disableE2EE(disablePass);
+    setPrivacyBusy(false);
+    if (err) {
+      setPrivacyError(err);
+      return;
+    }
+    setDisablePass("");
+    setShowDisable(false);
+    setShowChangePass(false);
+    setPrivacyNotice("Privacy Lock turned off. Encrypted items were decrypted back to plain text.");
+    showNoticeToast("Privacy Lock disabled", "E2EE");
+  }
+
   const currentAvatar = removeAvatar ? null : previewUrl ?? state.avatarUrl;
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !saving && !resetting && !confirmReset) closeProfileModal();
+        if (e.target === e.currentTarget && !saving && !resetting && !privacyBusy && !confirmReset)
+          closeProfileModal();
       }}
       role="dialog"
       aria-modal="true"
@@ -226,7 +379,7 @@ export default function ProfileModal() {
           </div>
           <button
             type="button"
-            onClick={() => !saving && !resetting && closeProfileModal()}
+            onClick={() => !saving && !resetting && !privacyBusy && closeProfileModal()}
             className="rounded-lg p-2 text-mute transition hover:bg-white/5 hover:text-white"
             aria-label="Close profile"
           >
@@ -335,6 +488,318 @@ export default function ProfileModal() {
           </p>
         </div>
 
+        {/* Privacy Lock (client-side E2EE) */}
+        <div className="mb-5 rounded-xl border border-white/10 bg-surface/50 p-3.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2">
+              <LockIcon
+                className={`mt-0.5 h-4 w-4 shrink-0 ${
+                  e2ee.enabled
+                    ? e2ee.unlocked
+                      ? "text-ok"
+                      : "text-accentLight"
+                    : "text-mute"
+                }`}
+              />
+              <div>
+                <div className="text-xs font-semibold text-slate-100">
+                  Privacy Lock{" "}
+                  <span className="font-normal text-mute">(E2EE)</span>
+                </div>
+                <p className="mt-0.5 text-[11px] leading-relaxed text-mute">
+                  Encrypt task titles, notes, and habit names in this browser. Your
+                  passphrase is never sent to Supabase.
+                </p>
+              </div>
+            </div>
+            {e2ee.enabled && (
+              <span
+                className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                  e2ee.unlocked
+                    ? "border-ok/25 bg-ok/10 text-ok"
+                    : "border-accent/30 bg-accent/10 text-accentLight"
+                }`}
+              >
+                {e2ee.unlocked ? "Unlocked" : "Locked"}
+              </span>
+            )}
+          </div>
+
+          {!e2ee.loaded ? (
+            <p className="mt-3 text-[11px] text-mute">Loading privacy settings…</p>
+          ) : !e2ee.enabled ? (
+            <div className="mt-3 space-y-2.5">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <input
+                  type="password"
+                  value={privacyPass}
+                  onChange={(e) => {
+                    setPrivacyPass(e.target.value);
+                    setPrivacyError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleEnablePrivacy();
+                    }
+                  }}
+                  placeholder="Passphrase (min 8 chars)"
+                  autoComplete="new-password"
+                  disabled={privacyBusy}
+                  aria-label="New privacy passphrase"
+                  className="input !py-2 text-xs"
+                />
+                <input
+                  type="password"
+                  value={privacyConfirm}
+                  onChange={(e) => {
+                    setPrivacyConfirm(e.target.value);
+                    setPrivacyError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleEnablePrivacy();
+                    }
+                  }}
+                  placeholder="Confirm passphrase"
+                  autoComplete="new-password"
+                  disabled={privacyBusy}
+                  aria-label="Confirm privacy passphrase"
+                  className="input !py-2 text-xs"
+                />
+              </div>
+              <label className="flex items-center gap-2 text-[11px] text-mute">
+                <input
+                  type="checkbox"
+                  checked={privacyRemember}
+                  onChange={(e) => setPrivacyRemember(e.target.checked)}
+                  disabled={privacyBusy}
+                  className="h-3.5 w-3.5 rounded accent-accent"
+                />
+                Keep unlocked for this browser session
+              </label>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] leading-relaxed text-mute/80">
+                  Stats and leaderboard numbers stay unencrypted. Existing items stay readable.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleEnablePrivacy}
+                  disabled={privacyBusy}
+                  className="btn shrink-0 !px-3 !py-1.5 text-xs"
+                >
+                  {privacyBusy ? "Enabling…" : "Enable Lock"}
+                </button>
+              </div>
+            </div>
+          ) : !e2ee.unlocked ? (
+            <div className="mt-3 space-y-2.5">
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  value={privacyPass}
+                  onChange={(e) => {
+                    setPrivacyPass(e.target.value);
+                    setPrivacyError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleUnlockPrivacy();
+                    }
+                  }}
+                  placeholder="Enter passphrase to unlock"
+                  autoComplete="current-password"
+                  disabled={privacyBusy}
+                  aria-label="Privacy passphrase"
+                  className="input !py-2 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={handleUnlockPrivacy}
+                  disabled={privacyBusy}
+                  className="btn shrink-0 !px-3 !py-1.5 text-xs"
+                >
+                  {privacyBusy ? "Unlocking…" : "Unlock"}
+                </button>
+              </div>
+              <label className="flex items-center gap-2 text-[11px] text-mute">
+                <input
+                  type="checkbox"
+                  checked={privacyRemember}
+                  onChange={(e) => setPrivacyRemember(e.target.checked)}
+                  disabled={privacyBusy}
+                  className="h-3.5 w-3.5 rounded accent-accent"
+                />
+                Keep unlocked for this browser session
+              </label>
+            </div>
+          ) : (
+            <div className="mt-3 space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleLockPrivacy}
+                  disabled={privacyBusy}
+                  className="btn-secondary !px-3 !py-1.5 text-xs"
+                >
+                  <LockIcon className="h-3.5 w-3.5" />
+                  Lock Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowChangePass((v) => !v);
+                    setShowDisable(false);
+                    setPrivacyError(null);
+                  }}
+                  disabled={privacyBusy}
+                  className="btn-ghost !px-2.5 !py-1.5 text-xs"
+                >
+                  {showChangePass ? "Cancel Change" : "Change Passphrase"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDisable((v) => !v);
+                    setShowChangePass(false);
+                    setPrivacyError(null);
+                  }}
+                  disabled={privacyBusy}
+                  className="btn-ghost !px-2.5 !py-1.5 text-xs hover:!text-bad"
+                >
+                  {showDisable ? "Cancel" : "Turn Off"}
+                </button>
+              </div>
+
+              {showChangePass && (
+                <div className="space-y-2 rounded-lg border border-white/10 bg-card/70 p-2.5">
+                  <input
+                    type="password"
+                    value={privacyCurrent}
+                    onChange={(e) => {
+                      setPrivacyCurrent(e.target.value);
+                      setPrivacyError(null);
+                    }}
+                    placeholder="Current passphrase"
+                    autoComplete="current-password"
+                    disabled={privacyBusy}
+                    aria-label="Current passphrase"
+                    className="input !py-2 text-xs"
+                  />
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <input
+                      type="password"
+                      value={privacyNew}
+                      onChange={(e) => {
+                        setPrivacyNew(e.target.value);
+                        setPrivacyError(null);
+                      }}
+                      placeholder="New passphrase (min 8)"
+                      autoComplete="new-password"
+                      disabled={privacyBusy}
+                      aria-label="New passphrase"
+                      className="input !py-2 text-xs"
+                    />
+                    <input
+                      type="password"
+                      value={privacyNewConfirm}
+                      onChange={(e) => {
+                        setPrivacyNewConfirm(e.target.value);
+                        setPrivacyError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void handleChangePrivacy();
+                        }
+                      }}
+                      placeholder="Confirm new passphrase"
+                      autoComplete="new-password"
+                      disabled={privacyBusy}
+                      aria-label="Confirm new passphrase"
+                      className="input !py-2 text-xs"
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 text-[11px] text-mute">
+                    <input
+                      type="checkbox"
+                      checked={privacyRemember}
+                      onChange={(e) => setPrivacyRemember(e.target.checked)}
+                      disabled={privacyBusy}
+                      className="h-3.5 w-3.5 rounded accent-accent"
+                    />
+                    Keep unlocked for this browser session
+                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[10px] leading-relaxed text-mute/80">
+                      Re-encrypts all stored task and habit text with the new passphrase.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleChangePrivacy}
+                      disabled={privacyBusy}
+                      className="btn shrink-0 !px-3 !py-1.5 text-xs"
+                    >
+                      {privacyBusy ? "Re-encrypting…" : "Update Passphrase"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {showDisable && (
+                <div className="space-y-2 rounded-lg border border-bad/20 bg-bad/5 p-2.5">
+                  <p className="text-[11px] leading-relaxed text-mute">
+                    Turning off Privacy Lock decrypts all encrypted tasks and habit names back to
+                    plain text in Supabase. Enter your passphrase to continue.
+                  </p>
+                  <div className="flex gap-2">
+                    <input
+                      type="password"
+                      value={disablePass}
+                      onChange={(e) => {
+                        setDisablePass(e.target.value);
+                        setPrivacyError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void handleDisablePrivacy();
+                        }
+                      }}
+                      placeholder="Current passphrase"
+                      autoComplete="current-password"
+                      disabled={privacyBusy}
+                      aria-label="Current passphrase to disable Privacy Lock"
+                      className="input !py-2 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleDisablePrivacy}
+                      disabled={privacyBusy}
+                      className="btn-danger shrink-0 !px-3 !py-1.5 text-xs"
+                    >
+                      {privacyBusy ? "Decrypting…" : "Turn Off"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {privacyError && (
+            <div className="mt-2.5 rounded-lg border border-bad/30 bg-bad/10 px-2.5 py-2 text-[11px] leading-relaxed text-bad">
+              {privacyError}
+            </div>
+          )}
+          {privacyNotice && (
+            <div className="mt-2.5 rounded-lg border border-ok/25 bg-ok/10 px-2.5 py-2 text-[11px] leading-relaxed text-ok">
+              {privacyNotice}
+            </div>
+          )}
+        </div>
+
         {/* Reset points */}
         <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-bad/20 bg-bad/5 px-3 py-2.5">
           <div className="min-w-0">
@@ -364,13 +829,13 @@ export default function ProfileModal() {
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
-            onClick={() => !saving && !resetting && closeProfileModal()}
+            onClick={() => !saving && !resetting && !privacyBusy && closeProfileModal()}
             className="btn-secondary"
-            disabled={saving || resetting}
+            disabled={saving || resetting || privacyBusy}
           >
             Cancel
           </button>
-          <button type="submit" className="btn" disabled={saving || resetting}>
+          <button type="submit" className="btn" disabled={saving || resetting || privacyBusy}>
             {saving ? "Saving…" : "Save Profile"}
           </button>
         </div>

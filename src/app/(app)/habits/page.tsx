@@ -6,6 +6,16 @@ import { readCache, writeCache } from "@/lib/cache";
 import { awardPoints } from "@/lib/gamification";
 import { scheduleSocialSync } from "@/lib/social";
 import {
+  LOCKED_PLACEHOLDER,
+  decryptField,
+  encryptField,
+  initE2EE,
+  isE2EEEnabled,
+  isE2EELocked,
+  useE2EE,
+} from "@/lib/e2ee";
+import ProtectedText from "@/components/ProtectedText";
+import {
   FlameIcon,
   PlusIcon,
   CheckIcon,
@@ -146,6 +156,7 @@ function heatCellStyle(count: number, total: number) {
 
 export default function HabitsPage() {
   const sb = useMemo(() => supabaseBrowser(), []);
+  const e2ee = useE2EE();
   const todayStr = useMemo(() => iso(new Date()), []);
 
   const [year, setYear] = useState(() => new Date().getFullYear());
@@ -242,6 +253,7 @@ export default function HabitsPage() {
 
   // Load habits
   const loadHabits = useCallback(async () => {
+    await initE2EE();
     const { data, error } = await sb
       .from("habits")
       .select("*")
@@ -251,15 +263,33 @@ export default function HabitsPage() {
       setErr(error.message);
       return;
     }
-    setHabits((data as Habit[]) ?? []);
-    writeCache("habits:v2", data);
+    const decrypted = await Promise.all(
+      ((data as Habit[]) ?? []).map(async (habit) => ({
+        ...habit,
+        name: await decryptField(habit.name),
+      }))
+    );
+    setHabits(decrypted);
+    if (!isE2EEEnabled()) writeCache("habits:v2", decrypted);
   }, [sb]);
 
   useEffect(() => {
-    const cached = readCache<Habit[]>("habits:v2");
-    if (cached) setHabits(cached);
-    loadHabits();
-  }, [loadHabits]);
+    let cancelled = false;
+    (async () => {
+      await initE2EE();
+      if (cancelled) return;
+      if (isE2EELocked()) {
+        setHabits(null);
+      } else if (!isE2EEEnabled()) {
+        const cached = readCache<Habit[]>("habits:v2");
+        if (cached) setHabits(cached);
+      }
+      if (!cancelled) await loadHabits();
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadHabits, e2ee.epoch]);
 
   // Load logs for the selected month, recent 30-day window, and streak history.
   useEffect(() => {
@@ -529,6 +559,10 @@ export default function HabitsPage() {
   }
 
   function openAddModal() {
+    if (isE2EELocked()) {
+      setErr("Unlock Privacy Lock in Edit Profile to add encrypted habits.");
+      return;
+    }
     setModalMode("add");
     setEditingId(null);
     setFormName("");
@@ -538,6 +572,10 @@ export default function HabitsPage() {
   }
 
   function openEditModal(h: Habit) {
+    if (isE2EELocked() || h.name === LOCKED_PLACEHOLDER) {
+      setErr("Unlock Privacy Lock in Edit Profile to edit this habit.");
+      return;
+    }
     setModalMode("edit");
     setEditingId(h.id);
     setFormName(h.name);
@@ -559,13 +597,27 @@ export default function HabitsPage() {
       setFormErr("Habit name is required.");
       return;
     }
+    if (isE2EELocked()) {
+      setFormErr("Unlock Privacy Lock in Edit Profile to save encrypted habits.");
+      return;
+    }
     setFormSaving(true);
     setFormErr("");
+
+    let dbName: string;
+    try {
+      dbName = await encryptField(name);
+    } catch (err) {
+      console.error("[Habits] Failed to encrypt habit name:", err);
+      setFormErr(err instanceof Error ? err.message : "Could not encrypt habit name.");
+      setFormSaving(false);
+      return;
+    }
 
     if (modalMode === "add") {
       const { data, error } = await sb
         .from("habits")
-        .insert({ name, frequency: formFreq })
+        .insert({ name: dbName, frequency: formFreq })
         .select("id,name,frequency,archived,created_at")
         .single();
       if (error) {
@@ -574,12 +626,12 @@ export default function HabitsPage() {
         setFormSaving(false);
         return;
       }
-      const created = data as Habit;
+      const created: Habit = { ...(data as Habit), name };
       setHabits((prev) => [...(prev ?? []), created]);
     } else if (editingId) {
       const { error } = await sb
         .from("habits")
-        .update({ name, frequency: formFreq })
+        .update({ name: dbName, frequency: formFreq })
         .eq("id", editingId);
       if (error) {
         console.error("[Habits] Failed to update habit:", error);
@@ -1137,8 +1189,12 @@ export default function HabitsPage() {
                     />
                     <div className="min-w-0">
                       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                        <h3 className="truncate text-sm font-semibold text-white sm:text-base">
-                          {h.name}
+                        <h3
+                          className={`text-sm font-semibold text-white sm:text-base ${
+                            h.name === LOCKED_PLACEHOLDER ? "whitespace-normal" : "truncate"
+                          }`}
+                        >
+                          <ProtectedText text={h.name} />
                         </h3>
                         <span
                           className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${

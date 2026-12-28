@@ -6,9 +6,19 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { readCache, writeCache } from "@/lib/cache";
 import { awardPoints, openProfileModal, syncDisplayName, useGamification } from "@/lib/gamification";
 import { scheduleSocialSync } from "@/lib/social";
+import {
+  LOCKED_PLACEHOLDER,
+  decryptField,
+  encryptField,
+  initE2EE,
+  isE2EEEnabled,
+  isE2EELocked,
+  useE2EE,
+} from "@/lib/e2ee";
 import Avatar from "@/components/Avatar";
 import StudyToday from "@/components/StudyToday";
 import SubtaskList, { type Subtask } from "@/components/SubtaskList";
+import ProtectedText from "@/components/ProtectedText";
 import {
   CalendarIcon,
   CheckCircleIcon,
@@ -72,6 +82,7 @@ export default function TodayDashboard() {
   const sb = useMemo(() => supabaseBrowser(), []);
   const today = useMemo(() => iso(new Date()), []);
   const profile = useGamification();
+  const e2ee = useE2EE();
 
   const [loading, setLoading] = useState(true);
   const [userName, setUserName] = useState("User");
@@ -122,6 +133,7 @@ export default function TodayDashboard() {
   // Load Today's Data
   const loadDay = useCallback(async () => {
     setErr("");
+    await initE2EE();
     const [userRes, tasksRes, blocksRes, habitsRes, logsRes] = await Promise.all([
       sb.auth.getSession(),
       // Fetch tasks that are:
@@ -145,12 +157,27 @@ export default function TodayDashboard() {
       setUserName(nextName);
     }
 
-    const nextTasks = ((tasksRes.data as Task[]) ?? []).map((t) => ({
-      ...t,
-      subtasks: normalizeSubtasks(t.subtasks),
-    }));
+    const rawTasks = (tasksRes.data as Task[]) ?? [];
+    const nextTasks = await Promise.all(
+      rawTasks.map(async (t) => ({
+        ...t,
+        title: await decryptField(t.title),
+        subtasks: await Promise.all(
+          normalizeSubtasks(t.subtasks).map(async (sub) => ({
+            ...sub,
+            title: await decryptField(sub.title),
+          }))
+        ),
+      }))
+    );
     const nextBlocks = (blocksRes.data as TimeBlock[]) ?? [];
-    const nextHabits = (habitsRes.data as Habit[]) ?? [];
+    const rawHabits = (habitsRes.data as Habit[]) ?? [];
+    const nextHabits = await Promise.all(
+      rawHabits.map(async (h) => ({
+        ...h,
+        name: await decryptField(h.name),
+      }))
+    );
     const nextLogs = logsRes.data ? logsRes.data.map((l: { habit_id: string }) => l.habit_id) : [];
 
     if (tasksRes.error) {
@@ -170,7 +197,7 @@ export default function TodayDashboard() {
     if (habitsRes.data) setHabits(nextHabits);
     if (logsRes.data) setHabitCompletedIds(nextLogs);
 
-    if (!tasksRes.error && !blocksRes.error) {
+    if (!tasksRes.error && !blocksRes.error && !isE2EEEnabled()) {
       writeCache("today:v2:" + today, {
         tasks: nextTasks,
         blocks: nextBlocks,
@@ -184,25 +211,38 @@ export default function TodayDashboard() {
   }, [sb, today]);
 
   useEffect(() => {
-    const cached = readCache<{
-      tasks: Task[];
-      blocks: TimeBlock[];
-      habits: Habit[];
-      logs: string[];
-      userName?: string;
-    }>("today:v2:" + today);
-    if (cached) {
-      setTasks(
-        (cached.tasks ?? []).map((t) => ({ ...t, subtasks: normalizeSubtasks(t.subtasks) }))
-      );
-      setTimeBlocks(cached.blocks);
-      setHabits(cached.habits);
-      setHabitCompletedIds(cached.logs);
-      if (cached.userName) setUserName(cached.userName);
-      setLoading(false);
-    }
-    loadDay();
-  }, [loadDay, today]);
+    let cancelled = false;
+    (async () => {
+      await initE2EE();
+      if (cancelled) return;
+      if (isE2EELocked()) {
+        setTasks([]);
+        setHabits([]);
+      } else if (!isE2EEEnabled()) {
+        const cached = readCache<{
+          tasks: Task[];
+          blocks: TimeBlock[];
+          habits: Habit[];
+          logs: string[];
+          userName?: string;
+        }>("today:v2:" + today);
+        if (cached) {
+          setTasks(
+            (cached.tasks ?? []).map((t) => ({ ...t, subtasks: normalizeSubtasks(t.subtasks) }))
+          );
+          setTimeBlocks(cached.blocks);
+          setHabits(cached.habits);
+          setHabitCompletedIds(cached.logs);
+          if (cached.userName) setUserName(cached.userName);
+          setLoading(false);
+        }
+      }
+      if (!cancelled) await loadDay();
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadDay, today, e2ee.epoch]);
 
   // todaysTasks: due today, overdue (already filtered server-side), OR no due_date + not completed
   // The server query already excludes completed null-due_date tasks, so this is a client-side mirror.
@@ -259,13 +299,15 @@ export default function TodayDashboard() {
     setUserName(trimmed);
     syncDisplayName(trimmed);
     scheduleSocialSync({ profile: true });
-    writeCache("today:v2:" + today, {
-      tasks,
-      blocks: timeBlocks,
-      habits,
-      logs: habitCompletedIds,
-      userName: trimmed,
-    });
+    if (!isE2EEEnabled()) {
+      writeCache("today:v2:" + today, {
+        tasks,
+        blocks: timeBlocks,
+        habits,
+        logs: habitCompletedIds,
+        userName: trimmed,
+      });
+    }
   }
 
   // Save name from one-time modal — also sets username_updated_v2 flag
@@ -285,23 +327,37 @@ export default function TodayDashboard() {
     syncDisplayName(capitalized);
     scheduleSocialSync({ profile: true });
     setShowNameModal(false);
-    writeCache("today:v2:" + today, {
-      tasks,
-      blocks: timeBlocks,
-      habits,
-      logs: habitCompletedIds,
-      userName: capitalized,
-    });
+    if (!isE2EEEnabled()) {
+      writeCache("today:v2:" + today, {
+        tasks,
+        blocks: timeBlocks,
+        habits,
+        logs: habitCompletedIds,
+        userName: capitalized,
+      });
+    }
   }
 
   // Quick Add Task for Today — fully optimistic
   async function handleQuickAddTask(e: React.FormEvent) {
     e.preventDefault();
-    if (!quickTaskTitle.trim()) return;
+    const title = quickTaskTitle.trim();
+    if (!title) return;
+    if (isE2EELocked()) {
+      setErr("Unlock Privacy Lock in Edit Profile to add encrypted tasks.");
+      return;
+    }
+    let dbTitle: string;
+    try {
+      dbTitle = await encryptField(title);
+    } catch (err) {
+      setErr(err instanceof Error ? err.message : "Could not encrypt task title.");
+      return;
+    }
     const tempId = `temp-${Date.now()}`;
     const optimistic: Task = {
       id: tempId,
-      title: quickTaskTitle.trim(),
+      title,
       due_date: today,
       priority: quickTaskPrio,
       status: "todo",
@@ -311,21 +367,27 @@ export default function TodayDashboard() {
     setQuickTaskTitle("");
     const { data, error } = await sb
       .from("tasks")
-      .insert({ title: optimistic.title, due_date: today, priority: quickTaskPrio, status: "todo" })
+      .insert({ title: dbTitle, due_date: today, priority: quickTaskPrio, status: "todo" })
       .select("*, subtasks(id,title,done)")
       .single();
     if (error) {
       console.error("[Dashboard] Failed to create task:", error);
       setErr(error.message);
       setTasks((prev) => prev.filter((t) => t.id !== tempId));
-      setQuickTaskTitle(optimistic.title);
+      setQuickTaskTitle(title);
       return;
     }
     if (data) {
       const created = data as Task;
       setTasks((prev) =>
         prev.map((t) =>
-          t.id === tempId ? { ...created, subtasks: normalizeSubtasks(created.subtasks) } : t
+          t.id === tempId
+            ? {
+                ...created,
+                title,
+                subtasks: normalizeSubtasks(created.subtasks),
+              }
+            : t
         )
       );
       scheduleSocialSync({ stats: true });
@@ -777,7 +839,7 @@ export default function TodayDashboard() {
                       >
                         {t.status === "completed" && <CheckIcon className="h-3.5 w-3.5" />}
                       </button>
-                      <span className="font-medium text-slate-200">{t.title}</span>
+                      <span className="font-medium text-slate-200"><ProtectedText text={t.title} /></span>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
@@ -883,11 +945,11 @@ export default function TodayDashboard() {
                         {isDone && <CheckIcon className="h-3.5 w-3.5" />}
                       </button>
                       <span
-                        className={`text-sm font-medium truncate transition ${
-                          isDone ? "text-mute line-through" : "text-slate-100"
-                        }`}
+                        className={`text-sm font-medium transition ${
+                          t.title === LOCKED_PLACEHOLDER ? "whitespace-normal" : "truncate"
+                        } ${isDone ? "text-mute line-through" : "text-slate-100"}`}
                       >
-                        {t.title}
+                        <ProtectedText text={t.title} />
                       </span>
                     </div>
 
@@ -983,11 +1045,11 @@ export default function TodayDashboard() {
                   </button>
                   <div className="flex-1 min-w-0">
                     <p
-                      className={`text-sm font-medium truncate transition ${
-                        isDone ? "text-mute line-through" : "text-slate-100"
-                      }`}
+                      className={`text-sm font-medium transition ${
+                        h.name === LOCKED_PLACEHOLDER ? "whitespace-normal" : "truncate"
+                      } ${isDone ? "text-mute line-through" : "text-slate-100"}`}
                     >
-                      {h.name}
+                      <ProtectedText text={h.name} />
                     </p>
                     <p className="text-[10px] text-mute capitalize">{h.frequency}</p>
                   </div>
