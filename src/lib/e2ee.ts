@@ -472,6 +472,141 @@ async function migrateEncryptedRecords(
   };
 }
 
+export type EncryptExistingResult = {
+  error: string | null;
+  updated: number;
+  scanned: number;
+};
+
+async function fetchAllPages<T>(
+  fetchPage: (
+    from: number,
+    to: number
+  ) => PromiseLike<{ data: unknown; error: { message: string } | null }>
+): Promise<{ rows: T[]; error: string | null }> {
+  const rows: T[] = [];
+  const pageSize = 500;
+  try {
+    for (let from = 0; ; from += pageSize) {
+      const { data, error } = await fetchPage(from, from + pageSize - 1);
+      if (error) return { rows: [], error: error.message };
+      const batch = (Array.isArray(data) ? data : []) as T[];
+      rows.push(...batch);
+      if (batch.length < pageSize) break;
+    }
+    return { rows, error: null };
+  } catch (e) {
+    return {
+      rows: [],
+      error: e instanceof Error ? e.message : "Could not load stored items.",
+    };
+  }
+}
+
+export async function encryptExistingData(): Promise<EncryptExistingResult> {
+  await initE2EE();
+  if (!memoryState.enabled) {
+    return { error: "Enable Privacy Lock first.", updated: 0, scanned: 0 };
+  }
+  const key = cryptoKey;
+  if (!key) {
+    return {
+      error: "Unlock Privacy Lock first so existing items can be encrypted.",
+      updated: 0,
+      scanned: 0,
+    };
+  }
+
+  const sb = supabaseBrowser();
+  const uid = await getUid();
+
+  type TaskTextRow = {
+    id: string;
+    title: string;
+    description: string | null;
+    notes: string | null;
+  };
+  type SubtaskTextRow = { id: string; title: string };
+  type HabitTextRow = { id: string; name: string };
+
+  const [tasksRes, subsRes, habitsRes] = await Promise.all([
+    fetchAllPages<TaskTextRow>((from, to) => {
+      const base = sb.from("tasks").select("id,title,description,notes");
+      const filtered = uid ? base.eq("user_id", uid) : base;
+      return filtered.order("id", { ascending: true }).range(from, to);
+    }),
+    fetchAllPages<SubtaskTextRow>((from, to) => {
+      const base = sb.from("subtasks").select("id,title");
+      const filtered = uid ? base.eq("user_id", uid) : base;
+      return filtered.order("id", { ascending: true }).range(from, to);
+    }),
+    fetchAllPages<HabitTextRow>((from, to) => {
+      const base = sb.from("habits").select("id,name");
+      const filtered = uid ? base.eq("user_id", uid) : base;
+      return filtered.order("id", { ascending: true }).range(from, to);
+    }),
+  ]);
+
+  const loadError = tasksRes.error ?? subsRes.error ?? habitsRes.error;
+  if (loadError) return { error: loadError, updated: 0, scanned: 0 };
+
+  const scanned = tasksRes.rows.length + subsRes.rows.length + habitsRes.rows.length;
+  const changes: RowChange[] = [];
+
+  for (const row of tasksRes.rows) {
+    const oldPatch: Record<string, string | null> = {};
+    const newPatch: Record<string, string | null> = {};
+    const fields: ("title" | "description" | "notes")[] = ["title", "description", "notes"];
+    for (const field of fields) {
+      const value = row[field];
+      if (value == null || value === "" || isEncryptedValue(value)) continue;
+      oldPatch[field] = value;
+      newPatch[field] = await encryptWithKey(key, value);
+    }
+    if (Object.keys(newPatch).length) {
+      changes.push({ table: "tasks", id: row.id, oldPatch, newPatch });
+    }
+  }
+
+  for (const row of subsRes.rows) {
+    if (!row.title || isEncryptedValue(row.title)) continue;
+    changes.push({
+      table: "subtasks",
+      id: row.id,
+      oldPatch: { title: row.title },
+      newPatch: { title: await encryptWithKey(key, row.title) },
+    });
+  }
+
+  for (const row of habitsRes.rows) {
+    if (!row.name || isEncryptedValue(row.name)) continue;
+    changes.push({
+      table: "habits",
+      id: row.id,
+      oldPatch: { name: row.name },
+      newPatch: { name: await encryptWithKey(key, row.name) },
+    });
+  }
+
+  let applied = 0;
+  for (const change of changes) {
+    const { error } = await sb.from(change.table).update(change.newPatch).eq("id", change.id);
+    if (error) {
+      await restoreChanges(changes, applied);
+      return { error: error.message, updated: 0, scanned };
+    }
+    applied++;
+  }
+
+  if (changes.length) {
+    clearPlainCache();
+    memoryState = { ...memoryState, epoch: memoryState.epoch + 1 };
+    emit();
+  }
+
+  return { error: null, updated: changes.length, scanned };
+}
+
 export function initE2EE(): Promise<void> {
   if (initPromise) return initPromise;
   initPromise = (async () => {
@@ -738,18 +873,20 @@ export async function disableE2EE(passphrase: string): Promise<string | null> {
 }
 
 export async function encryptField(value: string): Promise<string> {
-  if (!memoryState.enabled) return value;
-  if (!cryptoKey) throw new Error("Privacy Lock is locked. Unlock your passphrase first.");
-  return encryptWithKey(cryptoKey, value);
+  await initE2EE();
+  if (cryptoKey) return encryptWithKey(cryptoKey, value);
+  if (memoryState.enabled) throw new Error("Privacy Lock is locked. Unlock your passphrase first.");
+  return value;
 }
 
 export async function encryptNullable(
   value: string | null | undefined
 ): Promise<string | null> {
   if (value == null || value === "") return null;
-  if (!memoryState.enabled) return value;
-  if (!cryptoKey) throw new Error("Privacy Lock is locked. Unlock your passphrase first.");
-  return encryptWithKey(cryptoKey, value);
+  await initE2EE();
+  if (cryptoKey) return encryptWithKey(cryptoKey, value);
+  if (memoryState.enabled) throw new Error("Privacy Lock is locked. Unlock your passphrase first.");
+  return value;
 }
 
 export async function decryptField(value: string): Promise<string> {

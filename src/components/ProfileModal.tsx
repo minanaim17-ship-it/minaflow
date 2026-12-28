@@ -20,6 +20,7 @@ import {
   changePassphrase,
   disableE2EE,
   enableE2EE,
+  encryptExistingData,
   lockE2EE,
   unlockE2EE,
   useE2EE,
@@ -68,6 +69,7 @@ export default function ProfileModal() {
   const [privacyNew, setPrivacyNew] = useState("");
   const [privacyNewConfirm, setPrivacyNewConfirm] = useState("");
   const [privacyBusy, setPrivacyBusy] = useState(false);
+  const [encryptExistingBusy, setEncryptExistingBusy] = useState(false);
   const [privacyError, setPrivacyError] = useState<string | null>(null);
   const [privacyNotice, setPrivacyNotice] = useState<string | null>(null);
   const [showChangePass, setShowChangePass] = useState(false);
@@ -94,6 +96,7 @@ export default function ProfileModal() {
     setPrivacyNew("");
     setPrivacyNewConfirm("");
     setPrivacyBusy(false);
+    setEncryptExistingBusy(false);
     setPrivacyError(null);
     setPrivacyNotice(null);
     setShowChangePass(false);
@@ -288,9 +291,38 @@ export default function ProfileModal() {
     showNoticeToast("Privacy Lock unlocked", "E2EE");
   }
 
-  function handleLockPrivacy() {
-    if (privacyBusy) return;
+  async function handleEncryptExisting() {
+    if (privacyBusy || encryptExistingBusy) return;
+    setPrivacyBusy(true);
+    setEncryptExistingBusy(true);
     setPrivacyError(null);
+    setPrivacyNotice(null);
+    const result = await encryptExistingData();
+    setEncryptExistingBusy(false);
+    setPrivacyBusy(false);
+    if (result.error) {
+      setPrivacyError(result.error);
+      return;
+    }
+    const message =
+      result.updated > 0
+        ? `Encrypted ${result.updated} existing ${
+            result.updated === 1 ? "record" : "records"
+          } (all ${result.scanned} scanned).`
+        : result.scanned > 0
+        ? `All ${result.scanned} existing records are already encrypted.`
+        : "No existing tasks, subtasks, or habits found.";
+    setPrivacyNotice(message);
+    showNoticeToast(
+      result.updated > 0
+        ? `Encrypted ${result.updated} existing ${result.updated === 1 ? "record" : "records"}`
+        : "Existing data already encrypted",
+      "E2EE"
+    );
+  }
+
+  function handleLockPrivacy() {
+    if (privacyBusy) return;    setPrivacyError(null);
     setPrivacyNotice(null);
     setShowChangePass(false);
     setShowDisable(false);
@@ -640,8 +672,17 @@ export default function ProfileModal() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
+                  onClick={handleEncryptExisting}
+                  disabled={privacyBusy || encryptExistingBusy}
+                  className="btn !px-3 !py-1.5 text-xs"
+                >
+                  <LockIcon className="h-3.5 w-3.5" />
+                  {encryptExistingBusy ? "Encrypting…" : "Encrypt existing data"}
+                </button>
+                <button
+                  type="button"
                   onClick={handleLockPrivacy}
-                  disabled={privacyBusy}
+                  disabled={privacyBusy || encryptExistingBusy}
                   className="btn-secondary !px-3 !py-1.5 text-xs"
                 >
                   <LockIcon className="h-3.5 w-3.5" />
