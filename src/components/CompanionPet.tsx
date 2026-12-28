@@ -96,6 +96,73 @@ export function isMyDogPet(type: string): boolean {
 
 export const BUNDOQ_PIXEL_PET_ID = BUNDOQ_PIXEL_PET_TYPE;
 export const BUNDOQ_PIXEL_SHEET_URL = "/pet/bundoq-pixel-sheet.png";
+export const BUNDOQ_PIXEL_PLAY_SHEET_URL = "/pet/bundoq-pixel-play.png";
+
+type PixelPlayAction = "fetch" | "treat" | "pet" | "belly";
+
+const PIXEL_PLAY: Record<
+  PixelPlayAction,
+  {
+    duration: number;
+    position: string;
+    stateClass: string;
+    messages: string[];
+    emojis: string[];
+    happiness: number;
+  }
+> = {
+  fetch: {
+    duration: 2600,
+    position: "0% 0%",
+    stateClass: "mf-pet-fetching",
+    messages: ["Fetch! 🎾", "Got it! Bringing it back! 🎾"],
+    emojis: ["🎾", "✨"],
+    happiness: 10,
+  },
+  treat: {
+    duration: 2500,
+    position: "33.333% 0%",
+    stateClass: "mf-pet-treating",
+    messages: ["Yum yum! 🦴", "Best treat ever! 🦴"],
+    emojis: ["🦴", "❤️"],
+    happiness: 12,
+  },
+  pet: {
+    duration: 1900,
+    position: "66.666% 0%",
+    stateClass: "mf-pet-petting",
+    messages: ["Aww, that's the spot! 🥰", "More pats please! 💕"],
+    emojis: ["❤️", "💕"],
+    happiness: 8,
+  },
+  belly: {
+    duration: 2500,
+    position: "100% 0%",
+    stateClass: "mf-pet-belly",
+    messages: ["Belly rubs! ✨", "Hehe, that tickles! 🐾"],
+    emojis: ["✨", "💛", "❤️"],
+    happiness: 15,
+  },
+};
+
+const PIXEL_PLAY_OPTIONS: {
+  id: PixelPlayAction;
+  emoji: string;
+  label: string;
+  title: string;
+}[] = [
+  { id: "fetch", emoji: "🎾", label: "Fetch", title: "Play fetch" },
+  { id: "treat", emoji: "🦴", label: "Treat", title: "Give a treat" },
+  { id: "pet", emoji: "✋", label: "Pet", title: "Pet بندق 🥺" },
+  {
+    id: "belly",
+    emoji: "🐾",
+    label: "Belly Rub",
+    title: "Belly Rub · دلع / هزر معاه",
+  },
+];
+
+const PIXEL_HAPPINESS_KEY = "mf_bundoq_pixel_happiness";
 
 export const BUNDOQ_PIXEL_OPTION: PetOption = {
   id: BUNDOQ_PIXEL_PET_ID,
@@ -495,6 +562,11 @@ export default function FloatingCompanion() {
   const [happyKey, setHappyKey] = useState(0);
   const [pixelWalkFrame, setPixelWalkFrame] = useState<0 | 1>(0);
   const [pixelIdleFrame, setPixelIdleFrame] = useState<0 | 1 | 2>(0);
+  const [playPose, setPlayPose] = useState<PixelPlayAction | null>(null);
+  const [playKey, setPlayKey] = useState(0);
+  const [playMenuOpen, setPlayMenuOpen] = useState(false);
+  const [playMenuAlign, setPlayMenuAlign] = useState<EdgeAlign>("center");
+  const [happiness, setHappiness] = useState(55);
   const [message, setMessage] = useState<string | null>(null);
   const [particles, setParticles] = useState<Particle[]>([]);
   const [bubbleAlign, setBubbleAlign] = useState<EdgeAlign>("center");
@@ -505,11 +577,14 @@ export default function FloatingCompanion() {
   const xRef = useRef<number | null>(null);
   const facingRef = useRef<1 | -1>(1);
   const happyUntilRef = useRef(0);
+  const playUntilRef = useRef(0);
   const happyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const playTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const messageTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tagTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const particleTimers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const particleSeq = useRef(0);
+  const petStreakRef = useRef({ count: 0, last: 0 });
 
   const useCustomPhoto =
     Boolean(state.petImageUrl) && state.petDisplayMode === "photo";
@@ -546,15 +621,27 @@ export default function FloatingCompanion() {
     setFacing(dir);
   }, []);
 
-  const showReaction = useCallback(
-    (nextMessage: string, emojis: string[], count = 6) => {
-      const happyDuration = usePixelDog ? 1500 : usePoseDog ? HAPPY_MS : 900;
-      setHappyKey((k) => k + 1);
-      setHappy(true);
-      happyUntilRef.current = performance.now() + happyDuration;
-      if (happyTimer.current) clearTimeout(happyTimer.current);
-      happyTimer.current = setTimeout(() => setHappy(false), happyDuration);
+  const spawnParticles = useCallback((emojis: string[], count = 6) => {
+    if (emojis.length === 0 || count <= 0) return;
+    const batch: Particle[] = Array.from({ length: count }, () => ({
+      id: ++particleSeq.current,
+      emoji: emojis[Math.floor(Math.random() * emojis.length)],
+      left: 50 + (Math.random() * 58 - 29),
+      drift: Math.random() * 48 - 24,
+      rot: Math.random() * 70 - 35,
+      delay: Math.random() * 140,
+    }));
+    setParticles((prev) => [...prev.slice(-12), ...batch]);
+    const ids = new Set(batch.map((p) => p.id));
+    const timer = setTimeout(() => {
+      setParticles((prev) => prev.filter((p) => !ids.has(p.id)));
+      particleTimers.current.delete(timer);
+    }, 1250);
+    particleTimers.current.add(timer);
+  }, []);
 
+  const showMessage = useCallback(
+    (nextMessage: string) => {
       setMessage(nextMessage);
       if (messageTimer.current) clearTimeout(messageTimer.current);
       messageTimer.current = setTimeout(() => setMessage(null), 4200);
@@ -564,31 +651,74 @@ export default function FloatingCompanion() {
       setTagFlash(true);
       if (tagTimer.current) clearTimeout(tagTimer.current);
       tagTimer.current = setTimeout(() => setTagFlash(false), 2200);
-
-      const batch: Particle[] = Array.from({ length: count }, () => ({
-        id: ++particleSeq.current,
-        emoji: emojis[Math.floor(Math.random() * emojis.length)],
-        left: 50 + (Math.random() * 58 - 29),
-        drift: Math.random() * 48 - 24,
-        rot: Math.random() * 70 - 35,
-        delay: Math.random() * 140,
-      }));
-      setParticles((prev) => [...prev.slice(-12), ...batch]);
-      const ids = new Set(batch.map((p) => p.id));
-      const timer = setTimeout(() => {
-        setParticles((prev) => prev.filter((p) => !ids.has(p.id)));
-        particleTimers.current.delete(timer);
-      }, 1250);
-      particleTimers.current.add(timer);
     },
-    [edgeAlign, usePoseDog, usePixelDog]
+    [edgeAlign]
+  );
+
+  const showReaction = useCallback(
+    (nextMessage: string, emojis: string[], count = 6) => {
+      const happyDuration = usePixelDog ? 1500 : usePoseDog ? HAPPY_MS : 900;
+      setHappyKey((k) => k + 1);
+      setHappy(true);
+      happyUntilRef.current = performance.now() + happyDuration;
+      if (happyTimer.current) clearTimeout(happyTimer.current);
+      happyTimer.current = setTimeout(() => setHappy(false), happyDuration);
+
+      showMessage(nextMessage);
+      spawnParticles(emojis, count);
+    },
+    [showMessage, spawnParticles, usePoseDog, usePixelDog]
+  );
+
+  const triggerPlay = useCallback(
+    (action: PixelPlayAction) => {
+      if (!usePixelDog) return;
+
+      let next = action;
+      if (action === "pet") {
+        const now = performance.now();
+        const streak = petStreakRef.current;
+        streak.count = now - streak.last < 9000 ? streak.count + 1 : 1;
+        streak.last = now;
+        if (streak.count >= 3) {
+          streak.count = 0;
+          next = "belly";
+        }
+      }
+
+      const def = PIXEL_PLAY[next];
+      setHappy(false);
+      happyUntilRef.current = 0;
+      if (happyTimer.current) {
+        clearTimeout(happyTimer.current);
+        happyTimer.current = null;
+      }
+
+      setPlayPose(next);
+      setPlayKey((k) => k + 1);
+      setPlayMenuOpen(false);
+      playUntilRef.current = performance.now() + def.duration;
+      if (playTimer.current) clearTimeout(playTimer.current);
+      playTimer.current = setTimeout(() => {
+        setPlayPose(null);
+        playUntilRef.current = 0;
+      }, def.duration);
+
+      showMessage(def.messages[Math.floor(Math.random() * def.messages.length)]);
+      spawnParticles(def.emojis, 6);
+      setHappiness((value) => Math.min(100, value + def.happiness));
+    },
+    [usePixelDog, showMessage, spawnParticles]
   );
 
   useEffect(() => {
     if (!state.loaded) return;
     if (usePixelDog) {
-      const img = new Image();
-      img.src = BUNDOQ_PIXEL_SHEET_URL;
+      [BUNDOQ_PIXEL_SHEET_URL, BUNDOQ_PIXEL_PLAY_SHEET_URL].forEach((src) => {
+        const img = new Image();
+        img.src = src;
+        if (typeof img.decode === "function") void img.decode().catch(() => {});
+      });
       return;
     }
     if (!usePoseDog) return;
@@ -597,6 +727,33 @@ export default function FloatingCompanion() {
       img.src = src;
     });
   }, [state.loaded, usePoseDog, usePixelDog]);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(PIXEL_HAPPINESS_KEY);
+      const parsed = raw === null ? NaN : Number(raw);
+      if (Number.isFinite(parsed)) {
+        setHappiness(Math.max(0, Math.min(100, Math.round(parsed))));
+      }
+    } catch {
+      // ignore storage failures
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(PIXEL_HAPPINESS_KEY, String(happiness));
+    } catch {
+      // ignore storage failures
+    }
+  }, [happiness]);
+
+  useEffect(() => {
+    if (!playPose) return;
+    const def = PIXEL_PLAY[playPose];
+    const id = window.setInterval(() => spawnParticles(def.emojis, 2), 620);
+    return () => window.clearInterval(id);
+  }, [playPose, playKey, spawnParticles]);
 
   useEffect(() => {
     if (!usePixelDog || !state.loaded) return;
@@ -629,6 +786,7 @@ export default function FloatingCompanion() {
     const timers = particleTimers.current;
     return () => {
       if (happyTimer.current) clearTimeout(happyTimer.current);
+      if (playTimer.current) clearTimeout(playTimer.current);
       if (messageTimer.current) clearTimeout(messageTimer.current);
       if (tagTimer.current) clearTimeout(tagTimer.current);
       timers.forEach((timer) => clearTimeout(timer));
@@ -727,7 +885,7 @@ export default function FloatingCompanion() {
     const step = (now: number) => {
       const dt = Math.min(64, Math.max(0, now - last)) / 1000;
       last = now;
-      if (now >= happyUntilRef.current) {
+      if (now >= happyUntilRef.current && now >= playUntilRef.current) {
         if (roamingMode === "walk") {
           const speed = window.innerWidth < 768 ? 36 : 48;
           const move = speed * dt;
@@ -783,6 +941,8 @@ export default function FloatingCompanion() {
   const petName = usePixelDog
     ? BUNDOQ_PIXEL_OPTION.label
     : state.petName?.trim() || pet.label;
+  const playDef = playPose ? PIXEL_PLAY[playPose] : null;
+  const usePlaySheet = usePixelDog && playDef !== null;
   const pixelFramePosition =
     visualState === "happy"
       ? "33.33% 100%"
@@ -797,10 +957,11 @@ export default function FloatingCompanion() {
       : pixelIdleFrame === 1
       ? "0% 100%"
       : "100% 100%";
-  const petStateClass = `mf-pet-${visualState}`;
-  const spriteKey = `${useCustomPhoto ? "photo" : state.petType}-${visualState}-${
-    visualState === "happy" ? happyKey : 0
-  }`;
+  const petStateClass =
+    usePlaySheet && playDef ? playDef.stateClass : `mf-pet-${visualState}`;
+  const spriteKey = `${useCustomPhoto ? "photo" : state.petType}-${
+    usePlaySheet && playDef && playPose ? `${playPose}-${playKey}` : visualState
+  }-${visualState === "happy" ? happyKey : 0}`;
   const bubblePosition =
     bubbleAlign === "left"
       ? "left-0"
@@ -813,6 +974,12 @@ export default function FloatingCompanion() {
       : tagAlign === "right"
       ? "right-0"
       : "left-1/2 -translate-x-1/2";
+  const playMenuPosition =
+    playMenuAlign === "left"
+      ? "left-0"
+      : playMenuAlign === "right"
+      ? "right-0"
+      : "left-1/2 -translate-x-1/2";
   const initialX =
     xRef.current ??
     (typeof window === "undefined" ? 0 : Math.max(8, window.innerWidth - 130));
@@ -822,9 +989,22 @@ export default function FloatingCompanion() {
     showReaction(next, ["❤️", "🐾", "✨"], 7);
   }
 
+  function handleDoubleClick(e: React.MouseEvent) {
+    if (!usePixelDog) return;
+    e.preventDefault();
+    triggerPlay("belly");
+  }
+
+  function togglePlayMenu() {
+    const next = !playMenuOpen;
+    if (next) setPlayMenuAlign(edgeAlign(108));
+    setPlayMenuOpen(next);
+  }
+
   function handleHide(e: React.MouseEvent) {
     e.stopPropagation();
     setMessage(null);
+    setPlayMenuOpen(false);
     if (messageTimer.current) clearTimeout(messageTimer.current);
     setCompanionVisible(false);
   }
@@ -837,7 +1017,7 @@ export default function FloatingCompanion() {
         style={{ transform: `translate3d(${initialX}px, 0, 0)` }}
       >
         <div className="group pointer-events-none relative flex w-fit flex-col items-center">
-          {message && (
+          {message && !playMenuOpen && (
             <div
               role="status"
               aria-live="polite"
@@ -848,9 +1028,52 @@ export default function FloatingCompanion() {
             </div>
           )}
 
+          {usePixelDog && playMenuOpen && (
+            <div
+              role="menu"
+              aria-label={`Play with ${petName}`}
+              className={`pointer-events-auto absolute bottom-full z-40 mb-9 w-[196px] rounded-2xl border border-sky-400/30 bg-card/95 p-2 shadow-cardHover backdrop-blur-md ${playMenuPosition}`}
+            >
+              <div className="flex items-center justify-between gap-2 px-1 pb-1.5">
+                <span className="text-[10px] font-semibold text-slate-100">
+                  Play with {petName}
+                </span>
+                <span
+                  className="text-[10px] font-medium text-pink-300"
+                  title="Happiness"
+                >
+                  💖 {happiness}%
+                </span>
+              </div>
+              <div className="mb-1.5 h-1 overflow-hidden rounded-full bg-surface">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-sky-400 to-pink-400 transition-[width] duration-300"
+                  style={{ width: `${happiness}%` }}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {PIXEL_PLAY_OPTIONS.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="menuitem"
+                    title={option.title}
+                    onClick={() => triggerPlay(option.id)}
+                    className="inline-flex items-center justify-center gap-1 rounded-xl border border-white/10 bg-surface px-2 py-1.5 text-[11px] font-medium text-slate-200 transition hover:border-sky-400/40 hover:bg-surfaceHover hover:text-white active:scale-95"
+                  >
+                    <span aria-hidden="true">{option.emoji}</span>
+                    <span>{option.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div
             className={`pointer-events-none absolute bottom-full z-10 mb-2 whitespace-nowrap rounded-full border border-white/10 bg-card/95 px-2 py-0.5 text-[10px] font-medium text-slate-100 shadow backdrop-blur-md transition-opacity duration-200 ${tagPosition} ${
-              tagFlash
+              playMenuOpen
+                ? "opacity-0"
+                : tagFlash
                 ? "opacity-100"
                 : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
             }`}
@@ -865,7 +1088,7 @@ export default function FloatingCompanion() {
             />
           )}
 
-          {focusing && !usePoseDog && (
+          {focusing && !usePoseDog && !playPose && (
             <span
               aria-hidden="true"
               className="mf-pet-zzz pointer-events-none absolute -top-4 right-0 z-20 text-[11px] font-semibold tracking-tight text-accentLight drop-shadow"
@@ -877,10 +1100,21 @@ export default function FloatingCompanion() {
           <button
             type="button"
             onClick={handleTap}
+            onDoubleClick={usePixelDog ? handleDoubleClick : undefined}
             onMouseEnter={() => setTagAlign(edgeAlign(62))}
             onFocus={() => setTagAlign(edgeAlign(62))}
-            aria-label={`${petName} companion. Tap to say hi.`}
-            title={focusing ? `${petName} · Focusing...` : `${petName} · tap to say hi`}
+            aria-label={
+              usePixelDog
+                ? `${petName} companion. Tap to say hi, double-tap for a belly rub.`
+                : `${petName} companion. Tap to say hi.`
+            }
+            title={
+              focusing
+                ? `${petName} · Focusing...`
+                : usePixelDog
+                ? `${petName} · tap to say hi, double-tap for a belly rub`
+                : `${petName} · tap to say hi`
+            }
             className="mf-pet-button pointer-events-auto relative z-10 block cursor-pointer select-none rounded-xl border-0 bg-transparent p-0 leading-none outline-none focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           >
             <div className="mf-pet-facing" style={{ transform: `scaleX(${facing})` }}>
@@ -896,8 +1130,14 @@ export default function FloatingCompanion() {
                   <span
                     role="img"
                     aria-label={petName}
-                    className="mf-pet-pixel-sprite"
-                    style={{ backgroundPosition: pixelFramePosition }}
+                    className={`mf-pet-pixel-sprite ${
+                      usePlaySheet ? "mf-pet-pixel-sprite-play" : ""
+                    }`}
+                    style={{
+                      backgroundPosition: usePlaySheet && playDef
+                        ? playDef.position
+                        : pixelFramePosition,
+                    }}
                   />
                 ) : usePoseDog ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -921,6 +1161,22 @@ export default function FloatingCompanion() {
               </div>
             </div>
           </button>
+
+          {usePixelDog && (
+            <button
+              type="button"
+              onClick={togglePlayMenu}
+              aria-label={playMenuOpen ? "Close play menu" : "Open play menu"}
+              aria-expanded={playMenuOpen}
+              aria-haspopup="menu"
+              title={`Play with ${petName}`}
+              className={`pointer-events-auto absolute -left-2 -top-1 z-30 flex h-6 w-6 items-center justify-center rounded-full border border-sky-400/40 bg-bg/90 text-[13px] leading-none shadow backdrop-blur transition hover:border-sky-300/70 md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100 ${
+                playMenuOpen ? "opacity-100" : "opacity-80"
+              }`}
+            >
+              <span aria-hidden="true">🎾</span>
+            </button>
+          )}
 
           <button
             type="button"

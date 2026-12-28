@@ -368,6 +368,14 @@ button, [role="button"] {
   pointer-events: none;
   filter: drop-shadow(0 7px 8px rgba(0, 0, 0, 0.45));
 }
+.mf-pet-pixel-sprite-play {
+  background-image: url("/pet/bundoq-pixel-play.png");
+  background-repeat: no-repeat;
+  background-size: 400% 100%;
+  background-position: 0% 0%;
+  image-rendering: pixelated;
+  transition: none;
+}
 @media (min-width: 768px) {
   .mf-pet-pixel-sprite {
     width: 112px;
@@ -411,6 +419,38 @@ button, [role="button"] {
 }
 .mf-pet-pixel-anim.mf-pet-happy {
   animation: mf-pet-pixel-jump-kf 1.5s cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+@keyframes mf-pet-pixel-fetch-kf {
+  0%, 100% { transform: translateY(0) rotate(-1.2deg); }
+  50% { transform: translateY(-4px) rotate(1.2deg); }
+}
+.mf-pet-pixel-anim.mf-pet-fetching {
+  animation: mf-pet-pixel-fetch-kf 0.42s ease-in-out infinite;
+}
+@keyframes mf-pet-pixel-treat-kf {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  25% { transform: translateY(-2px) scale(1.02, 0.98); }
+  50% { transform: translateY(0) scale(1, 1); }
+  75% { transform: translateY(-2px) scale(0.99, 1.01); }
+}
+.mf-pet-pixel-anim.mf-pet-treating {
+  animation: mf-pet-pixel-treat-kf 0.62s ease-in-out infinite;
+}
+@keyframes mf-pet-pixel-pet-kf {
+  0%, 100% { transform: translateY(0) rotate(-1.5deg) scale(1, 1); }
+  50% { transform: translateY(-1px) rotate(1.5deg) scale(1.015, 1.02); }
+}
+.mf-pet-pixel-anim.mf-pet-petting {
+  animation: mf-pet-pixel-pet-kf 0.9s ease-in-out infinite;
+}
+@keyframes mf-pet-pixel-belly-kf {
+  0%, 100% { transform: translateY(0) rotate(-2deg) scale(1, 1); }
+  25% { transform: translateY(-3px) rotate(2.5deg) scale(1.02, 0.985); }
+  50% { transform: translateY(0) rotate(-2deg) scale(1, 1); }
+  75% { transform: translateY(-3px) rotate(2.5deg) scale(1.02, 0.985); }
+}
+.mf-pet-pixel-anim.mf-pet-belly {
+  animation: mf-pet-pixel-belly-kf 0.55s ease-in-out infinite;
 }
 
 /* Focus aura + Zzz */
