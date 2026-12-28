@@ -500,7 +500,9 @@ export default function ProfileModal() {
     setPrivacyPass("");
     setPrivacyConfirm("");
     setPrivacyNotice(
-      "Privacy Lock is on. New and edited task titles, notes, and habit names are encrypted in your browser."
+      privacyRemember
+        ? "Privacy Lock is on. Your key is saved on this device until you lock or sign out."
+        : "Privacy Lock is on. Your key will not be saved after this visit."
     );
     showNoticeToast("Privacy Lock enabled", "E2EE");
   }
@@ -521,7 +523,11 @@ export default function ProfileModal() {
       return;
     }
     setPrivacyPass("");
-    setPrivacyNotice("Privacy Lock unlocked. Your encrypted items are visible for this session.");
+    setPrivacyNotice(
+      privacyRemember
+        ? "Privacy Lock unlocked. This device will remember your key until you lock or sign out."
+        : "Privacy Lock unlocked for this visit. This device will not remember your key."
+    );
     showNoticeToast("Privacy Lock unlocked", "E2EE");
   }
 
@@ -555,8 +561,10 @@ export default function ProfileModal() {
     );
   }
 
-  function handleLockPrivacy() {
-    if (privacyBusy) return;    setPrivacyError(null);
+  async function handleLockPrivacy() {
+    if (privacyBusy) return;
+    setPrivacyBusy(true);
+    setPrivacyError(null);
     setPrivacyNotice(null);
     setShowChangePass(false);
     setShowDisable(false);
@@ -564,9 +572,15 @@ export default function ProfileModal() {
     setPrivacyNew("");
     setPrivacyNewConfirm("");
     setDisablePass("");
-    lockE2EE();
-    setPrivacyNotice("Privacy Lock locked. Encrypted items are hidden.");
-    showNoticeToast("Privacy Lock locked", "E2EE");
+    try {
+      await lockE2EE();
+      setPrivacyNotice("Privacy Lock locked. Your saved key was removed from this device.");
+      showNoticeToast("Locked on this device", "E2EE");
+    } catch (e) {
+      setPrivacyError(e instanceof Error ? e.message : "Could not lock Privacy Lock.");
+    } finally {
+      setPrivacyBusy(false);
+    }
   }
 
   async function handleChangePrivacy() {
@@ -595,7 +609,11 @@ export default function ProfileModal() {
     setPrivacyNew("");
     setPrivacyNewConfirm("");
     setShowChangePass(false);
-    setPrivacyNotice("Passphrase updated. All encrypted items were re-encrypted with it.");
+    setPrivacyNotice(
+      privacyRemember
+        ? "Passphrase updated. All encrypted items were re-encrypted and saved on this device."
+        : "Passphrase updated. All encrypted items were re-encrypted."
+    );
     showNoticeToast("Privacy passphrase updated", "E2EE");
   }
 
@@ -1061,7 +1079,7 @@ export default function ProfileModal() {
         <SocialNotificationsSettings />
 
         {/* Privacy Lock (client-side E2EE) */}
-        <div className="mb-5 rounded-xl border border-white/10 bg-surface/50 p-3.5">
+        <div id="privacy-lock-section" className="mb-5 rounded-xl border border-white/10 bg-surface/50 p-3.5">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2">
               <LockIcon
@@ -1149,7 +1167,7 @@ export default function ProfileModal() {
                   disabled={privacyBusy}
                   className="h-3.5 w-3.5 rounded accent-accent"
                 />
-                Keep unlocked for this browser session
+                Remember on this device
               </label>
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[10px] leading-relaxed text-mute/80">
@@ -1196,16 +1214,27 @@ export default function ProfileModal() {
                   {privacyBusy ? "Unlocking…" : "Unlock"}
                 </button>
               </div>
-              <label className="flex items-center gap-2 text-[11px] text-mute">
-                <input
-                  type="checkbox"
-                  checked={privacyRemember}
-                  onChange={(e) => setPrivacyRemember(e.target.checked)}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-[11px] text-mute">
+                  <input
+                    type="checkbox"
+                    checked={privacyRemember}
+                    onChange={(e) => setPrivacyRemember(e.target.checked)}
+                    disabled={privacyBusy}
+                    className="h-3.5 w-3.5 rounded accent-accent"
+                  />
+                  Remember on this device
+                </label>
+                <button
+                  type="button"
+                  onClick={() => void handleLockPrivacy()}
                   disabled={privacyBusy}
-                  className="h-3.5 w-3.5 rounded accent-accent"
-                />
-                Keep unlocked for this browser session
-              </label>
+                  className="btn-ghost !px-2 !py-1 text-[10px]"
+                  title="Lock now and remove any saved unlock key from this device"
+                >
+                  Lock now / Forget on this device
+                </button>
+              </div>
             </div>
           ) : (
             <div className="mt-3 space-y-3">
@@ -1226,7 +1255,7 @@ export default function ProfileModal() {
                   className="btn-secondary !px-3 !py-1.5 text-xs"
                 >
                   <LockIcon className="h-3.5 w-3.5" />
-                  Lock Now
+                  {privacyBusy ? "Locking…" : "Lock now / Forget on this device"}
                 </button>
                 <button
                   type="button"
@@ -1311,7 +1340,7 @@ export default function ProfileModal() {
                       disabled={privacyBusy}
                       className="h-3.5 w-3.5 rounded accent-accent"
                     />
-                    Keep unlocked for this browser session
+                    Remember on this device
                   </label>
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-[10px] leading-relaxed text-mute/80">

@@ -8,7 +8,11 @@ export const LOCKED_PLACEHOLDER = "🔒 Locked — enter passphrase";
 
 const VERIFIER_TEXT = "minaflow-e2ee-v1";
 const LOCAL_META_PREFIX = "minaflow.e2ee.v1:";
-const SESSION_PREFIX = "minaflow.e2ee.session.v1:";
+const LEGACY_SESSION_PREFIX = "minaflow.e2ee.session.v1:";
+const DEVICE_DB_NAME = "minaflow-e2ee";
+const DEVICE_DB_VERSION = 1;
+const DEVICE_STORE_NAME = "device-keys";
+const DEVICE_FALLBACK_PREFIX = "minaflow.e2ee.device.v1:";
 const SALT_BYTES = 16;
 const IV_BYTES = 12;
 const PBKDF2_ITERATIONS = 250_000;
@@ -25,6 +29,19 @@ type StoredMeta = {
   enabled: boolean;
   salt: string;
   verifier: string | null;
+};
+
+type DeviceKeyRecord = {
+  uid: string;
+  salt: string;
+  verifier: string | null;
+  key: CryptoKey;
+};
+
+type FallbackKeyRecord = {
+  salt: string;
+  verifier: string | null;
+  key: string;
 };
 
 type TableName = "tasks" | "subtasks" | "habits";
@@ -121,7 +138,11 @@ function base64ToBytes(value: string): Uint8Array {
   return bytes;
 }
 
-async function deriveKey(passphrase: string, saltB64: string): Promise<CryptoKey> {
+async function deriveKey(
+  passphrase: string,
+  saltB64: string,
+  extractable = false
+): Promise<CryptoKey> {
   const subtle = getSubtle();
   const encoder = new TextEncoder();
   const baseKey = await subtle.importKey(
@@ -141,7 +162,7 @@ async function deriveKey(passphrase: string, saltB64: string): Promise<CryptoKey
     },
     baseKey,
     { name: "AES-GCM", length: 256 },
-    true,
+    extractable,
     ["encrypt", "decrypt"]
   );
 }
@@ -149,7 +170,7 @@ async function deriveKey(passphrase: string, saltB64: string): Promise<CryptoKey
 async function importRawKey(rawB64: string): Promise<CryptoKey> {
   const subtle = getSubtle();
   const raw = base64ToBytes(rawB64) as BufferSource;
-  return subtle.importKey("raw", raw, { name: "AES-GCM" }, true, ["encrypt", "decrypt"]);
+  return subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 }
 
 async function encryptWithKey(key: CryptoKey, plaintext: string): Promise<string> {
@@ -228,50 +249,249 @@ function clearLocalMeta(uid: string | null) {
   }
 }
 
-function sessionKey(uid: string) {
-  return SESSION_PREFIX + uid;
+function legacySessionKey(uid: string) {
+  return LEGACY_SESSION_PREFIX + uid;
 }
 
-function readSession(uid: string): { salt: string; key: string } | null {
+function clearLegacySession(uid: string | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (uid) {
+      window.sessionStorage.removeItem(legacySessionKey(uid));
+      return;
+    }
+    for (let i = window.sessionStorage.length - 1; i >= 0; i--) {
+      const k = window.sessionStorage.key(i);
+      if (k?.startsWith(LEGACY_SESSION_PREFIX)) window.sessionStorage.removeItem(k);
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+function fallbackKeyName(uid: string) {
+  return DEVICE_FALLBACK_PREFIX + uid;
+}
+
+function readFallbackKey(uid: string): FallbackKeyRecord | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.sessionStorage.getItem(sessionKey(uid));
+    const raw = window.localStorage.getItem(fallbackKeyName(uid));
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { salt?: unknown; key?: unknown };
-    if (typeof parsed.salt !== "string" || typeof parsed.key !== "string") return null;
-    return { salt: parsed.salt, key: parsed.key };
+    const parsed = JSON.parse(raw) as Partial<FallbackKeyRecord>;
+    if (
+      typeof parsed.salt !== "string" ||
+      !parsed.salt ||
+      typeof parsed.key !== "string" ||
+      !parsed.key
+    ) {
+      return null;
+    }
+    return {
+      salt: parsed.salt,
+      verifier:
+        typeof parsed.verifier === "string" && parsed.verifier ? parsed.verifier : null,
+      key: parsed.key,
+    };
   } catch {
     return null;
   }
 }
 
-async function storeSessionKey(uid: string, key: CryptoKey, salt: string) {
-  if (typeof window === "undefined") return;
-  try {
-    const raw = new Uint8Array(await getSubtle().exportKey("raw", key));
-    window.sessionStorage.setItem(
-      sessionKey(uid),
-      JSON.stringify({ salt, key: bytesToBase64(raw) })
-    );
-  } catch {
-    /* storage unavailable */
-  }
-}
-
-function clearSession(uid: string | null) {
+function clearFallbackKey(uid: string | null) {
   if (typeof window === "undefined") return;
   try {
     if (uid) {
-      window.sessionStorage.removeItem(sessionKey(uid));
+      window.localStorage.removeItem(fallbackKeyName(uid));
       return;
     }
-    for (let i = window.sessionStorage.length - 1; i >= 0; i--) {
-      const k = window.sessionStorage.key(i);
-      if (k?.startsWith(SESSION_PREFIX)) window.sessionStorage.removeItem(k);
+    for (let i = window.localStorage.length - 1; i >= 0; i--) {
+      const k = window.localStorage.key(i);
+      if (k?.startsWith(DEVICE_FALLBACK_PREFIX)) window.localStorage.removeItem(k);
     }
   } catch {
     /* ignore */
   }
+}
+
+function isCryptoKeyLike(value: unknown): value is CryptoKey {
+  if (typeof value !== "object" || value === null) return false;
+  const key = value as CryptoKey & { algorithm?: { name?: unknown } };
+  return (
+    key.type === "secret" &&
+    key.algorithm?.name === "AES-GCM" &&
+    Array.isArray(key.usages)
+  );
+}
+
+function openDeviceDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") {
+      reject(new Error("IndexedDB is unavailable."));
+      return;
+    }
+    let request: IDBOpenDBRequest;
+    try {
+      request = indexedDB.open(DEVICE_DB_NAME, DEVICE_DB_VERSION);
+    } catch (e) {
+      reject(e);
+      return;
+    }
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(DEVICE_STORE_NAME)) {
+        db.createObjectStore(DEVICE_STORE_NAME, { keyPath: "uid" });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () =>
+      reject(request.error ?? new Error("Could not open device key storage."));
+    request.onblocked = () => reject(new Error("Device key storage is blocked."));
+  });
+}
+
+async function idbGetDeviceKey(uid: string): Promise<DeviceKeyRecord | null> {
+  const db = await openDeviceDb();
+  try {
+    return await new Promise<DeviceKeyRecord | null>((resolve, reject) => {
+      const tx = db.transaction(DEVICE_STORE_NAME, "readonly");
+      let result: DeviceKeyRecord | null = null;
+      const request = tx.objectStore(DEVICE_STORE_NAME).get(uid);
+      request.onsuccess = () => {
+        const value = request.result as Partial<DeviceKeyRecord> | undefined;
+        if (
+          value &&
+          typeof value.uid === "string" &&
+          typeof value.salt === "string" &&
+          isCryptoKeyLike(value.key)
+        ) {
+          result = {
+            uid: value.uid,
+            salt: value.salt,
+            verifier:
+              typeof value.verifier === "string" && value.verifier ? value.verifier : null,
+            key: value.key,
+          };
+        }
+      };
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = () => reject(tx.error ?? new Error("Could not read device key."));
+      tx.onabort = () => reject(tx.error ?? new Error("Could not read device key."));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function idbPutDeviceKey(record: DeviceKeyRecord): Promise<void> {
+  const db = await openDeviceDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(DEVICE_STORE_NAME, "readwrite");
+      tx.objectStore(DEVICE_STORE_NAME).put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Could not save device key."));
+      tx.onabort = () => reject(tx.error ?? new Error("Could not save device key."));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function idbDeleteDeviceKey(uid: string): Promise<void> {
+  const db = await openDeviceDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(DEVICE_STORE_NAME, "readwrite");
+      tx.objectStore(DEVICE_STORE_NAME).delete(uid);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Could not remove device key."));
+      tx.onabort = () => reject(tx.error ?? new Error("Could not remove device key."));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function clearPersistedDeviceKey(uid: string | null): Promise<void> {
+  clearLegacySession(uid);
+  clearFallbackKey(uid);
+  if (!uid) return;
+  try {
+    await idbDeleteDeviceKey(uid);
+  } catch (e) {
+    console.warn("[E2EE] Could not remove saved device key:", e);
+  }
+}
+
+async function persistDeviceKey(
+  uid: string,
+  key: CryptoKey,
+  salt: string,
+  verifier: string | null,
+  passphrase: string
+): Promise<void> {
+  const record: DeviceKeyRecord = { uid, salt, verifier, key };
+  try {
+    await idbPutDeviceKey(record);
+    clearFallbackKey(uid);
+    clearLegacySession(uid);
+    return;
+  } catch (e) {
+    console.warn("[E2EE] IndexedDB unavailable, falling back to localStorage:", e);
+  }
+  try {
+    const exportable = await deriveKey(passphrase, salt, true);
+    const raw = new Uint8Array(await getSubtle().exportKey("raw", exportable));
+    window.localStorage.setItem(
+      fallbackKeyName(uid),
+      JSON.stringify({ salt, verifier, key: bytesToBase64(raw) })
+    );
+    clearLegacySession(uid);
+  } catch (e) {
+    console.warn("[E2EE] Could not persist device unlock key:", e);
+  }
+}
+
+async function readPersistedDeviceKey(
+  uid: string,
+  salt: string,
+  verifier: string | null
+): Promise<CryptoKey | null> {
+  try {
+    const record = await idbGetDeviceKey(uid);
+    if (record) {
+      if (
+        record.salt === salt &&
+        isCryptoKeyLike(record.key) &&
+        (await verifyKey(record.key, record.verifier ?? verifier))
+      ) {
+        clearFallbackKey(uid);
+        return record.key;
+      }
+      try {
+        await idbDeleteDeviceKey(uid);
+      } catch {
+        /* ignore stale record cleanup failure */
+      }
+    }
+  } catch (e) {
+    console.warn("[E2EE] IndexedDB key lookup failed:", e);
+  }
+
+  const fallback = readFallbackKey(uid);
+  if (fallback && fallback.salt === salt) {
+    try {
+      const key = await importRawKey(fallback.key);
+      if (await verifyKey(key, fallback.verifier ?? verifier)) {
+        return key;
+      }
+    } catch {
+      /* fall through to cleanup */
+    }
+  }
+  if (fallback) clearFallbackKey(uid);
+  return null;
 }
 
 async function updateUserMetadata(data: Record<string, unknown>): Promise<string | null> {
@@ -640,6 +860,7 @@ export function initE2EE(): Promise<void> {
 
     if (uid && metadataLoaded && metadataExplicitlyDisabled) {
       clearLocalMeta(uid);
+      await clearPersistedDeviceKey(uid);
     }
 
     if (!enabled && uid && !metadataExplicitlyDisabled) {
@@ -657,17 +878,9 @@ export function initE2EE(): Promise<void> {
 
     let restored: CryptoKey | null = null;
     if (uid && enabled && salt) {
-      const session = readSession(uid);
-      if (session && session.salt === salt) {
-        try {
-          const key = await importRawKey(session.key);
-          if (await verifyKey(key, verifier)) restored = key;
-          else clearSession(uid);
-        } catch {
-          clearSession(uid);
-        }
-      }
+      restored = await readPersistedDeviceKey(uid, salt, verifier);
     }
+    if (uid) clearLegacySession(uid);
 
     cryptoKey = restored;
     currentVerifier = verifier;
@@ -717,8 +930,8 @@ export async function enableE2EE(
       salt,
       epoch: memoryState.epoch + 1,
     };
-    if (options?.remember && uid) await storeSessionKey(uid, key, salt);
-    else clearSession(uid);
+    if (options?.remember && uid) await persistDeviceKey(uid, key, salt, verifier, passphrase);
+    else await clearPersistedDeviceKey(uid);
     clearPlainCache();
     emit();
     return null;
@@ -752,8 +965,11 @@ export async function unlockE2EE(
 
     cryptoKey = key;
     memoryState = { ...memoryState, unlocked: true, epoch: memoryState.epoch + 1 };
-    if (options?.remember && uid) await storeSessionKey(uid, key, salt);
-    else clearSession(uid);
+    if (options?.remember && uid) {
+      await persistDeviceKey(uid, key, salt, currentVerifier, passphrase);
+    } else {
+      await clearPersistedDeviceKey(uid);
+    }
     emit();
     return null;
   } catch (e) {
@@ -761,11 +977,12 @@ export async function unlockE2EE(
   }
 }
 
-export function lockE2EE() {
+export async function lockE2EE(): Promise<void> {
   cryptoKey = null;
-  clearSession(currentUid);
   memoryState = { ...memoryState, unlocked: false, epoch: memoryState.epoch + 1 };
   emit();
+  const uid = currentUid ?? (await getUid());
+  await clearPersistedDeviceKey(uid);
 }
 
 export async function changePassphrase(
@@ -819,8 +1036,11 @@ export async function changePassphrase(
       salt: newSalt,
       epoch: memoryState.epoch + 1,
     };
-    if (options?.remember && uid) await storeSessionKey(uid, newKey, newSalt);
-    else clearSession(uid);
+    if (options?.remember && uid) {
+      await persistDeviceKey(uid, newKey, newSalt, newVerifier, newPassphrase);
+    } else {
+      await clearPersistedDeviceKey(uid);
+    }
     clearPlainCache();
     emit();
     return null;
@@ -864,7 +1084,7 @@ export async function disableE2EE(passphrase: string): Promise<string | null> {
       salt: null,
       epoch: memoryState.epoch + 1,
     };
-    clearSession(uid);
+    await clearPersistedDeviceKey(uid);
     emit();
     return null;
   } catch (e) {

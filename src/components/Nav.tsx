@@ -9,6 +9,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { useEffect, useState } from "react";
 import { loadState, subscribe } from "@/lib/study";
 import { openProfileModal, useGamification } from "@/lib/gamification";
+import { lockE2EE } from "@/lib/e2ee";
 
 const items = [
   { href: "/",       label: "Today",    icon: SunIcon },
@@ -38,6 +39,7 @@ export default function Nav() {
 
   async function handleSignOut() {
     const sb = supabaseBrowser();
+    await lockE2EE();
     await sb.auth.signOut();
     window.location.href = "/login";
   }
