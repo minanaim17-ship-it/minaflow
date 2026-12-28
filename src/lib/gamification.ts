@@ -425,7 +425,12 @@ export async function resetPoints(): Promise<string | null> {
   emit();
 
   let syncError: string | null = null;
-  const metaError = await pushNow();
+  const metaError = await pushNow({
+    points: 0,
+    daily_streak: 0,
+    last_active_date: null,
+    last_streak_date: null,
+  });
   if (metaError) syncError = metaError;
 
   try {
@@ -434,15 +439,31 @@ export async function resetPoints(): Promise<string | null> {
     if (authError || !authData.user) {
       return syncError ?? "Your session expired. Please sign in again.";
     }
-    const uid = authData.user.id;
+    const user = authData.user;
+    const uid = user.id;
     const now = new Date().toISOString();
+    const emailName = user.email?.split("@")[0] ?? "";
+    const displayName =
+      memoryState.name?.trim() ||
+      (emailName ? emailName.charAt(0).toUpperCase() + emailName.slice(1) : "Explorer");
 
     const { error: profileError } = await sb
       .from("profiles")
-      .update({ points: 0, current_streak: 0, updated_at: now })
-      .eq("user_id", uid);
+      .upsert(
+        {
+          user_id: uid,
+          display_name: displayName,
+          avatar_url: memoryState.avatarUrl ?? null,
+          currency_emoji: (memoryState.currencyEmoji || "⭐").trim() || "⭐",
+          email: user.email ?? null,
+          points: 0,
+          current_streak: 0,
+          updated_at: now,
+        },
+        { onConflict: "user_id" }
+      );
     if (profileError) {
-      console.warn("[Gamification] Profile points reset failed:", profileError);
+      console.warn("[Gamification] Profile points/streak reset failed:", profileError);
       syncError = syncError ?? `Leaderboard profile sync failed: ${profileError.message}`;
     }
 
@@ -455,7 +476,7 @@ export async function resetPoints(): Promise<string | null> {
       syncError = syncError ?? `Daily stats sync failed: ${statsError.message}`;
     }
   } catch (e) {
-    console.warn("[Gamification] Points reset sync failed:", e);
+    console.warn("[Gamification] Points/streak reset sync failed:", e);
     syncError = syncError ?? (e instanceof Error ? e.message : "Points reset sync failed.");
   }
 

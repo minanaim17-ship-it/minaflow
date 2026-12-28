@@ -410,6 +410,19 @@ let pendingStats = false;
 let skipStatsForNextGamificationEmit = false;
 let syncChain: Promise<void> = Promise.resolve();
 
+const SOCIAL_UPDATED_EVENT = "minaflow:social-updated";
+
+export function notifySocialUpdated() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(SOCIAL_UPDATED_EVENT));
+}
+
+export function subscribeSocialUpdates(fn: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(SOCIAL_UPDATED_EVENT, fn);
+  return () => window.removeEventListener(SOCIAL_UPDATED_EVENT, fn);
+}
+
 /** Keeps an explicit points reset from being overwritten by the next auto stats recompute. */
 export function suppressNextStatsAutoSync() {
   skipStatsForNextGamificationEmit = true;

@@ -11,7 +11,11 @@ import {
   showNoticeToast,
   useGamification,
 } from "@/lib/gamification";
-import { scheduleSocialSync, suppressNextStatsAutoSync } from "@/lib/social";
+import {
+  notifySocialUpdated,
+  scheduleSocialSync,
+  suppressNextStatsAutoSync,
+} from "@/lib/social";
 
 const EMOJI_PRESETS = ["⭐", "🔥", "💎", "⚡", "🪙", "🏆"];
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
@@ -195,7 +199,8 @@ export default function ProfileModal() {
     }
     setConfirmReset(false);
     closeProfileModal();
-    showNoticeToast("Points reset to 0", "Daily streak reset");
+    notifySocialUpdated();
+    showNoticeToast("Points and daily streak reset to 0", "Full reset complete");
   }
 
   const currentAvatar = removeAvatar ? null : previewUrl ?? state.avatarUrl;
@@ -384,13 +389,13 @@ export default function ProfileModal() {
           <div className="w-full max-w-sm rounded-2xl border border-bad/25 bg-card p-5 shadow-cardHover">
             <div className="mb-3 flex items-center gap-2">
               <TrashIcon className="h-4 w-4 text-bad" />
-              <h3 className="text-sm font-semibold text-white">Reset Points?</h3>
+              <h3 className="text-sm font-semibold text-white">Reset Points &amp; Daily Streak?</h3>
             </div>
             <p className="text-sm leading-relaxed text-slate-200">
-              Are you sure you want to reset your points to 0? This cannot be undone.
+              Are you sure you want to reset your points and daily streak to 0? This cannot be undone.
             </p>
             <p className="mt-2 text-[11px] leading-relaxed text-mute">
-              Your daily streak will also be reset to 0, and synced daily points totals will be cleared.
+              Both your points and daily streak will be set back to 0, and synced daily points totals will be cleared.
             </p>
             {resetError && (
               <div className="mt-3 rounded-xl border border-bad/30 bg-bad/10 px-3 py-2.5 text-xs leading-relaxed text-bad">

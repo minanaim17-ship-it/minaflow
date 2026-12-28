@@ -10,6 +10,7 @@ import {
   lookupFriend,
   removeFriendship,
   sendFriendRequest,
+  subscribeSocialUpdates,
   timeframeLabel,
   type LookupResult,
   type PendingRequest,
@@ -115,6 +116,12 @@ export default function LeaderboardPage() {
 
   useEffect(() => {
     void load();
+  }, [load]);
+
+  useEffect(() => {
+    return subscribeSocialUpdates(() => {
+      void load(true);
+    });
   }, [load]);
 
   const board = useMemo(() => {
