@@ -7,6 +7,7 @@ import { EditIcon, LockIcon, TrashIcon, XIcon } from "@/components/Icons";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import {
   closeProfileModal,
+  refreshGamificationFromServer,
   resetPoints,
   saveProfile,
   showNoticeToast,
@@ -98,6 +99,11 @@ export default function ProfileModal() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
   const petInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!state.modalOpen) return;
+    void refreshGamificationFromServer();
+  }, [state.modalOpen]);
 
   useEffect(() => {
     if (!state.modalOpen) return;
@@ -411,12 +417,18 @@ export default function ProfileModal() {
 
     if (!nextPetImageUrl) nextPetDisplayMode = "animated";
 
+    const nextPetType = isMyDogPet(petType)
+      ? state.canUseExclusiveDog
+        ? MY_DOG_PET_ID
+        : "puppy"
+      : petType;
+
     const saveError = await saveProfile({
       name: trimmedName,
       currencyEmoji: emoji,
       avatarUrl: nextAvatarUrl,
       coverUrl: nextCoverUrl,
-      petType,
+      petType: nextPetType,
       petName,
       petImageUrl: nextPetImageUrl,
       petDisplayMode: nextPetDisplayMode,
@@ -892,42 +904,44 @@ export default function ProfileModal() {
             )}
           </div>
 
-          <div className="mt-3">
-            <div className="text-[11px] font-medium text-mute">Animated pose pet</div>
-            <button
-              type="button"
-              onClick={() => {
-                setPetType(MY_DOG_PET_ID);
-                setPetDisplayMode("animated");
-              }}
-              disabled={saving}
-              aria-pressed={dogPoseActive}
-              aria-label="Choose My Dog (Animated Poses) companion"
-              className={`mt-1.5 flex w-full items-center gap-3 rounded-xl border p-2.5 text-left transition active:scale-[0.99] ${
-                dogPoseActive
-                  ? "border-accent bg-accent/20 text-white shadow-glow"
-                  : "border-white/10 bg-card text-slate-200 hover:border-white/25 hover:bg-surfaceHover"
-              }`}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/pet/idle.png"
-                alt=""
-                draggable={false}
-                className="h-11 w-11 shrink-0 object-contain drop-shadow-[0_4px_5px_rgba(0,0,0,0.45)]"
-              />
-              <span className="min-w-0">
-                <span className="block text-xs font-semibold">My Dog (Animated Poses)</span>
-                <span
-                  className={`mt-0.5 block text-[10px] leading-relaxed ${
-                    dogPoseActive ? "text-slate-200" : "text-mute"
-                  }`}
-                >
-                  Walks, idles, sleeps, and jumps with four custom transparent poses.
+          {state.canUseExclusiveDog && (
+            <div className="mt-3">
+              <div className="text-[11px] font-medium text-mute">Animated pose pet</div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPetType(MY_DOG_PET_ID);
+                  setPetDisplayMode("animated");
+                }}
+                disabled={saving}
+                aria-pressed={dogPoseActive}
+                aria-label="Choose My Dog (Animated Poses) companion"
+                className={`mt-1.5 flex w-full items-center gap-3 rounded-xl border p-2.5 text-left transition active:scale-[0.99] ${
+                  dogPoseActive
+                    ? "border-accent bg-accent/20 text-white shadow-glow"
+                    : "border-white/10 bg-card text-slate-200 hover:border-white/25 hover:bg-surfaceHover"
+                }`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/pet/idle.png"
+                  alt=""
+                  draggable={false}
+                  className="h-11 w-11 shrink-0 object-contain drop-shadow-[0_4px_5px_rgba(0,0,0,0.45)]"
+                />
+                <span className="min-w-0">
+                  <span className="block text-xs font-semibold">My Dog (Animated Poses)</span>
+                  <span
+                    className={`mt-0.5 block text-[10px] leading-relaxed ${
+                      dogPoseActive ? "text-slate-200" : "text-mute"
+                    }`}
+                  >
+                    Walks, idles, sleeps, and jumps with four custom transparent poses.
+                  </span>
                 </span>
-              </span>
-            </button>
-          </div>
+              </button>
+            </div>
+          )}
 
           <div className="mt-3 text-[11px] font-medium text-mute">Built-in pets</div>
           <div className="mt-1.5 grid grid-cols-3 gap-2 sm:grid-cols-6">

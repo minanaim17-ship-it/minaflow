@@ -5,6 +5,14 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 
 export type PetDisplayMode = "animated" | "photo";
 
+export const EXCLUSIVE_DOG_PET_TYPE = "my_dog";
+const LEGACY_EXCLUSIVE_DOG_PET_TYPE = "my-dog";
+
+export function isExclusiveDogPetType(type: string | null | undefined): boolean {
+  const value = (type ?? "").trim();
+  return value === EXCLUSIVE_DOG_PET_TYPE || value === LEGACY_EXCLUSIVE_DOG_PET_TYPE;
+}
+
 export type GamificationState = {
   loaded: boolean;
   name: string;
@@ -15,6 +23,7 @@ export type GamificationState = {
   petImageUrl: string | null;
   petDisplayMode: PetDisplayMode;
   companionVisible: boolean;
+  canUseExclusiveDog: boolean;
   currencyEmoji: string;
   points: number;
   streak: number;
@@ -42,6 +51,7 @@ const INITIAL: GamificationState = {
   petImageUrl: null,
   petDisplayMode: "animated",
   companionVisible: true,
+  canUseExclusiveDog: false,
   currencyEmoji: DEFAULT_CURRENCY_EMOJI,
   points: 0,
   streak: 0,
@@ -514,6 +524,12 @@ export async function saveProfile(input: {
   const hasAvatar = Object.prototype.hasOwnProperty.call(input, "avatarUrl");
   const hasCover = Object.prototype.hasOwnProperty.call(input, "coverUrl");
   const hasPetType = typeof input.petType === "string" && input.petType.trim() !== "";
+  const requestedPetType = hasPetType ? input.petType!.trim() : memoryState.petType;
+  const safePetType = isExclusiveDogPetType(requestedPetType)
+    ? memoryState.canUseExclusiveDog
+      ? EXCLUSIVE_DOG_PET_TYPE
+      : "puppy"
+    : requestedPetType;
   const hasPetName = typeof input.petName === "string";
   const hasPetImage = Object.prototype.hasOwnProperty.call(input, "petImageUrl");
   const hasPetDisplayMode =
@@ -530,7 +546,7 @@ export async function saveProfile(input: {
     currencyEmoji,
     ...(hasAvatar ? { avatarUrl: input.avatarUrl ?? null } : {}),
     ...(hasCover ? { coverUrl: input.coverUrl ?? null } : {}),
-    ...(hasPetType ? { petType: input.petType!.trim() } : {}),
+    petType: safePetType,
     ...(hasPetName ? { petName } : {}),
     ...(hasPetImage ? { petImageUrl: input.petImageUrl ?? null } : {}),
     ...(hasPetDisplayMode ? { petDisplayMode: input.petDisplayMode! } : {}),
@@ -540,6 +556,13 @@ export async function saveProfile(input: {
   emit();
 
   return pushNow({ full_name: name });
+}
+
+export function setExclusiveDogAccess(allowed: boolean): void {
+  const next = allowed === true;
+  if (memoryState.canUseExclusiveDog === next) return;
+  memoryState = { ...memoryState, canUseExclusiveDog: next };
+  emit();
 }
 
 export function setCompanionVisible(visible: boolean): void {
@@ -574,18 +597,24 @@ export async function refreshGamificationFromServer(): Promise<void> {
         : null;
 
     let profilePoints: number | null = null;
+    let canUseExclusiveDog = false;
     try {
       const { data: row, error: rowError } = await sb
         .from("profiles")
-        .select("points")
+        .select("points,can_use_exclusive_dog")
         .eq("user_id", data.user.id)
         .maybeSingle();
-      if (!rowError && row && typeof row.points === "number" && Number.isFinite(row.points)) {
-        profilePoints = Math.max(0, Math.round(row.points));
+      if (!rowError && row) {
+        if (typeof row.points === "number" && Number.isFinite(row.points)) {
+          profilePoints = Math.max(0, Math.round(row.points));
+        }
+        canUseExclusiveDog = row.can_use_exclusive_dog === true;
       }
     } catch {
       /* profile table may not be set up yet */
     }
+
+    setExclusiveDogAccess(canUseExclusiveDog);
 
     const serverPoints = Math.max(metaPoints ?? 0, profilePoints ?? 0);
     const previous = memoryState.points;

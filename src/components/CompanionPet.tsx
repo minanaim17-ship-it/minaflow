@@ -7,7 +7,12 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { setCompanionVisible, useGamification } from "@/lib/gamification";
+import {
+  EXCLUSIVE_DOG_PET_TYPE,
+  isExclusiveDogPetType,
+  setCompanionVisible,
+  useGamification,
+} from "@/lib/gamification";
 import { loadState, subscribe as subscribeStudy } from "@/lib/study";
 import { subscribeCompanionReactions } from "@/lib/companion";
 
@@ -64,7 +69,7 @@ export const PET_OPTIONS: PetOption[] = [
   },
 ];
 
-export const MY_DOG_PET_ID = "my-dog";
+export const MY_DOG_PET_ID = EXCLUSIVE_DOG_PET_TYPE;
 
 export const DOG_POSE_URLS = {
   walking: "/pet/walk.png",
@@ -84,7 +89,7 @@ export const MY_DOG_OPTION: PetOption = {
 };
 
 export function isMyDogPet(type: string): boolean {
-  return type === MY_DOG_PET_ID;
+  return isExclusiveDogPetType(type);
 }
 
 export function getPetOption(type: string): PetOption {

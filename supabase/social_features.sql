@@ -20,6 +20,7 @@ alter table public.profiles add column if not exists pet_type text not null defa
 alter table public.profiles add column if not exists pet_name text not null default 'Buddy';
 alter table public.profiles add column if not exists pet_image_url text;
 alter table public.profiles add column if not exists companion_visible boolean not null default true;
+alter table public.profiles add column if not exists can_use_exclusive_dog boolean not null default false;
 alter table public.profiles add column if not exists is_focusing boolean not null default false;
 alter table public.profiles add column if not exists focus_started_at timestamptz;
 alter table public.profiles add column if not exists focus_ends_at timestamptz;
