@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Avatar from "@/components/Avatar";
+import SocialNotificationsSettings from "@/components/SocialNotificationsSettings";
 import { MY_DOG_PET_ID, PET_OPTIONS, PetAvatar, isMyDogPet } from "@/components/CompanionPet";
 import { EditIcon, LockIcon, TrashIcon, XIcon } from "@/components/Icons";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -995,6 +996,9 @@ export default function ProfileModal() {
             </label>
           </div>
         </div>
+
+        {/* Social notifications */}
+        <SocialNotificationsSettings />
 
         {/* Privacy Lock (client-side E2EE) */}
         <div className="mb-5 rounded-xl border border-white/10 bg-surface/50 p-3.5">

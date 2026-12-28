@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SunIcon, CheckCircleIcon, FlameIcon, SparklesIcon, LogOutIcon, ClockIcon, BarChartIcon, EditIcon, UsersIcon } from "@/components/Icons";
 import Avatar from "@/components/Avatar";
+import { SocialAlertsToggle } from "@/components/SocialNotificationsUI";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useEffect, useState } from "react";
 import { loadState, subscribe } from "@/lib/study";
@@ -102,6 +103,7 @@ export default function Nav() {
 
         {/* Profile + Sign Out */}
         <div className="space-y-2.5 border-t border-white/5 pt-4">
+          <SocialAlertsToggle variant="sidebar" />
           <button
             type="button"
             onClick={openProfileModal}

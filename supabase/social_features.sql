@@ -27,6 +27,8 @@ alter table public.profiles add column if not exists focus_ends_at timestamptz;
 alter table public.profiles add column if not exists focus_label text;
 alter table public.profiles add column if not exists gifts_received_count int not null default 0;
 alter table public.profiles add column if not exists reactions_received_count int not null default 0;
+alter table public.profiles add column if not exists social_notif_enabled boolean not null default true;
+alter table public.profiles add column if not exists social_notif_sound_url text;
 
 -- ── Gifts between friends ────────────────────────────────────────────────────
 create table if not exists public.gifts (

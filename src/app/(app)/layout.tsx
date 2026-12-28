@@ -4,6 +4,7 @@ import StudyEngine from "@/components/StudyEngine";
 import FocusChip from "@/components/FocusChip";
 import GamificationRoot from "@/components/GamificationRoot";
 import SocialEngine from "@/components/SocialEngine";
+import SocialNotificationsEngine from "@/components/SocialNotificationsEngine";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -12,6 +13,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <InstallApp />
       <StudyEngine />
       <SocialEngine />
+      <SocialNotificationsEngine />
       <GamificationRoot />
       <main className="mx-auto max-w-4xl p-4 pb-28 md:p-8 md:pb-12">
         {children}

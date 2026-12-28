@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Avatar from "@/components/Avatar";
 import { EditIcon, FlameIcon } from "@/components/Icons";
+import { SocialAlertsToggle, SocialNotificationsBell } from "@/components/SocialNotificationsUI";
 import {
   getToasts,
   openProfileModal,
@@ -71,6 +72,8 @@ export default function AppTopBar() {
                 day{state.streak === 1 ? "" : "s"}
               </span>
             </div>
+            <SocialNotificationsBell />
+            <SocialAlertsToggle variant="header" />
             <button
               type="button"
               onClick={openProfileModal}

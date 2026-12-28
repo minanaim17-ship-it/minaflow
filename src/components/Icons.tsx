@@ -303,6 +303,17 @@ export function BellIcon({ className = "w-4 h-4", size, ...props }: IconProps) {
   );
 }
 
+export function BellOffIcon({ className = "w-4 h-4", size, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>
+      <path d="M8.7 3A6 6 0 0 1 18 8c0 2.2.4 4.2 1 5.2" />
+      <path d="M17 17H3s3-2 3-9c0-.8.1-1.5.4-2.2" />
+      <path d="M10.3 21a2 2 0 0 0 3.4 0" />
+      <line x1="3" y1="3" x2="21" y2="21" />
+    </svg>
+  );
+}
+
 export function VolumeIcon({ className = "w-4 h-4", size, ...props }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>
