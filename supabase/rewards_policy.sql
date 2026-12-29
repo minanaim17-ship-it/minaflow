@@ -1,7 +1,7 @@
 -- MinaFlow — Coins, Points & Rewards Policy migration
 -- Run this in Supabase > SQL Editor (safe to re-run).
 --
--- 1. Gifts: stores the progressive sender fee and deducts amount + fee.
+-- 1. Gifts: stores the progressive sender fee and deducts only the fee from the sender.
 -- 2. Tasks/Subtasks: persists estimated duration and Start/Finish timestamps.
 --    The app keeps a localStorage fallback if these columns are not migrated yet.
 
@@ -35,7 +35,6 @@ declare
   v_receiver_points int;
   v_fee_rate numeric;
   v_fee int;
-  v_total int;
   v_gift_id uuid;
   v_message text;
   v_new_sender_points int;
@@ -67,7 +66,6 @@ begin
     else 0.40
   end;
   v_fee := ceil(p_amount::numeric * v_fee_rate)::int;
-  v_total := p_amount + v_fee;
 
   v_message := nullif(left(trim(coalesce(p_message, '')), 200), '');
 
@@ -97,12 +95,12 @@ begin
     raise exception 'That friend profile could not be found.' using errcode = 'P0002';
   end if;
 
-  if v_sender_points < v_total then
-    raise exception 'Not enough coins. Gift % plus fee % requires % coins.',
-      p_amount, v_fee, v_total using errcode = 'P0001';
+  if v_sender_points < v_fee then
+    raise exception 'Not enough coins. Gift % requires a fee of % coins.',
+      p_amount, v_fee using errcode = 'P0001';
   end if;
 
-  v_new_sender_points := v_sender_points - v_total;
+  v_new_sender_points := v_sender_points - v_fee;
   v_new_receiver_points := v_receiver_points + p_amount;
 
   insert into public.gifts (sender_id, receiver_id, amount, fee, currency_emoji, message)
@@ -141,7 +139,7 @@ begin
     'currency_emoji', v_sender_emoji,
     'amount', p_amount,
     'fee', v_fee,
-    'total_deducted', v_total
+    'total_deducted', v_fee
   );
 end;
 $$;

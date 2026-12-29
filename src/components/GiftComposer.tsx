@@ -42,7 +42,7 @@ export default function GiftComposer({
     }
     if (!preview.canAfford) {
       setError(
-        `Not enough coins. You need ${preview.total} coins (gift ${numeric} + fee ${preview.fee}).`
+        `Not enough coins. You need ${preview.totalDeducted} coins to cover the fee.`
       );
       return;
     }
@@ -59,11 +59,10 @@ export default function GiftComposer({
       return;
     }
     const sentFee = res.data.fee;
-    const sentTotal = res.data.total;
     setNotice(
       receiverName
-        ? `Sent ${numeric} coins to ${receiverName}! Fee: ${sentFee} coins · Total deducted: ${sentTotal} coins`
-        : `Sent ${numeric} coins! Fee: ${sentFee} coins · Total deducted: ${sentTotal} coins`
+        ? `Sent ${numeric} coins to ${receiverName}! Fee deducted from you: ${sentFee} coins`
+        : `Sent ${numeric} coins! Fee deducted from you: ${sentFee} coins`
     );
     setAmount("1");
     setMessage("");
@@ -122,23 +121,19 @@ export default function GiftComposer({
       {hasAmount && (
         <div className="rounded-lg border border-white/10 bg-surface/70 px-3 py-2 text-[11px] leading-relaxed">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-mute">Gift:</span>
+            <span className="text-mute">Friend receives:</span>
             <span className="font-medium text-slate-100">{numeric} coins</span>
           </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-mute">Fee:</span>
-            <span className="font-medium text-slate-100">{preview.fee} coins</span>
-          </div>
           <div className="flex items-center justify-between gap-2 border-t border-white/5 pt-1 mt-1">
-            <span className="font-semibold text-slate-200">Total deducted:</span>
-            <span className="font-semibold text-accentLight">{preview.total} coins</span>
+            <span className="font-semibold text-slate-200">Fee deducted from you:</span>
+            <span className="font-semibold text-accentLight">{preview.fee} coins</span>
           </div>
         </div>
       )}
 
       {insufficient && !error && (
         <div className="rounded-lg border border-bad/30 bg-bad/10 px-2.5 py-1.5 text-[11px] text-bad">
-          Not enough coins. You need {preview.total} coins (gift {numeric} + fee {preview.fee}); your balance is {state.points}.
+          Not enough coins. You need {preview.totalDeducted} coins to cover the fee; your balance is {state.points}.
         </div>
       )}
 

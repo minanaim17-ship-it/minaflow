@@ -1182,7 +1182,7 @@ export async function sendGift(input: {
     if (!preview.canAfford) {
       return {
         data: null,
-        error: `Not enough coins. You need ${preview.total} coins (gift ${amount} + fee ${preview.fee}).`,
+        error: `Not enough coins. You need ${preview.totalDeducted} coins to cover the fee.`,
       };
     }
 
@@ -1208,14 +1208,14 @@ export async function sendGift(input: {
     const senderPointsRaw = Number(row?.sender_points);
     const senderPoints = Number.isFinite(senderPointsRaw)
       ? Math.max(0, Math.round(senderPointsRaw))
-      : Math.max(0, Math.max(0, Math.round(Number(g.points) || 0)) - preview.total);
+      : Math.max(0, Math.max(0, Math.round(Number(g.points) || 0)) - preview.totalDeducted);
     const feeRaw = Number(row?.fee);
     const fee = Number.isFinite(feeRaw) && feeRaw >= 0 ? Math.round(feeRaw) : preview.fee;
     const totalRaw = Number(row?.total_deducted);
     const total =
       Number.isFinite(totalRaw) && totalRaw >= 0
         ? Math.round(totalRaw)
-        : Math.max(amount + fee, preview.total);
+        : preview.totalDeducted;
     const receiverPointsRaw = Number(row?.receiver_points);
     const result: SendGiftResult = {
       giftId: typeof row?.gift_id === "string" ? row.gift_id : "",
@@ -1236,8 +1236,8 @@ export async function sendGift(input: {
     notifySocialUpdated();
     showNoticeToast(
       receiverName
-        ? `Sent ${amount} coins to ${receiverName}! Fee: ${fee} coins · Total deducted: ${total} coins`
-        : `Sent ${amount} coins! Fee: ${fee} coins · Total deducted: ${total} coins`,
+        ? `Sent ${amount} coins to ${receiverName}! Fee deducted from you: ${fee} coins`
+        : `Sent ${amount} coins! Fee deducted from you: ${fee} coins`,
       "Gift sent"
     );
     return { data: result, error: null };

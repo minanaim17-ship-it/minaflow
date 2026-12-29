@@ -49,7 +49,7 @@ export function calculateGiftFee(amount: number): number {
 export type GiftPreview = {
   amount: number;
   fee: number;
-  total: number;
+  totalDeducted: number;
   feeRate: number;
   balance: number;
   canAfford: boolean;
@@ -60,15 +60,15 @@ export function buildGiftPreview(amount: number, balance: number): GiftPreview {
   const safeAmount = Math.max(0, Math.floor(Number.isFinite(amount) ? amount : 0));
   const safeBalance = Math.max(0, Math.floor(Number.isFinite(balance) ? balance : 0));
   const fee = calculateGiftFee(safeAmount);
-  const total = safeAmount + fee;
+  const totalDeducted = fee;
   return {
     amount: safeAmount,
     fee,
-    total,
+    totalDeducted,
     feeRate: getGiftFeeRate(safeAmount),
     balance: safeBalance,
-    canAfford: safeAmount > 0 && safeBalance >= total,
-    shortfall: Math.max(0, total - safeBalance),
+    canAfford: safeAmount > 0 && safeBalance >= totalDeducted,
+    shortfall: Math.max(0, totalDeducted - safeBalance),
   };
 }
 
