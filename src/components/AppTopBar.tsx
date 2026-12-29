@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Avatar from "@/components/Avatar";
-import { EditIcon, FlameIcon } from "@/components/Icons";
+import Odometer from "@/components/Odometer";
+import { BlueprintCheckIcon, EditIcon, FlameIcon } from "@/components/Icons";
 import { SocialAlertsToggle, SocialNotificationsBell } from "@/components/SocialNotificationsUI";
 import { COIN_ARRIVE_EVENT, prefersReducedMotion } from "@/lib/automotiveFx";
 import {
@@ -75,7 +76,7 @@ export default function AppTopBar() {
               className="mf-coin-balance flex items-center gap-1 rounded-full border border-accent/30 bg-accent/15 px-2.5 py-1.5 text-xs font-semibold text-accentLight transition hover:bg-accent/25 sm:px-3 sm:text-sm"
             >
               <span className="text-sm leading-none sm:text-base">{state.currencyEmoji}</span>
-              <span className="tabular-nums">{state.points}</span>
+              <Odometer value={state.points} className="text-xs sm:text-sm" />
             </button>
             <div
               title={hasStreak ? `${state.streak} day streak` : "Start a streak today"}
@@ -119,6 +120,9 @@ export default function AppTopBar() {
             }`}
           >
             <span className="tabular-nums">{toast.text}</span>
+            {toast.amount >= 0 && (
+              <BlueprintCheckIcon className="mf-toast-blueprint h-4 w-4 shrink-0 text-accentLight" />
+            )}
             {toast.label && (
               <span className="max-w-[160px] truncate text-[11px] font-medium text-mute">
                 {toast.label}

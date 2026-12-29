@@ -13,6 +13,16 @@ export function CheckIcon({ className = "w-4 h-4", size, ...props }: IconProps) 
   );
 }
 
+export function BlueprintCheckIcon({ className = "w-4 h-4", size, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={`mf-blueprint-check ${className}`} {...props}>
+      <circle className="mf-blueprint-guide" cx="12" cy="12" r="9.5" strokeWidth="1" strokeDasharray="1.5 2.5" />
+      <path className="mf-blueprint-main" d="M7 12.5l3.2 3.2L17 8.8" />
+      <path className="mf-blueprint-tick" d="M3.5 12h2M18.5 12h2" />
+    </svg>
+  );
+}
+
 export function CheckCircleIcon({ className = "w-4 h-4", size, ...props }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>

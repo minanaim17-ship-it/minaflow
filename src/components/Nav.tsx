@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SunIcon, CheckCircleIcon, FlameIcon, SparklesIcon, LogOutIcon, ClockIcon, BarChartIcon, EditIcon, UsersIcon } from "@/components/Icons";
 import Avatar from "@/components/Avatar";
+import Odometer from "@/components/Odometer";
 import { SocialAlertsToggle } from "@/components/SocialNotificationsUI";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useEffect, useState } from "react";
@@ -116,8 +117,8 @@ export default function Nav() {
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-semibold text-white">{profile.name}</div>
               <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-mute">
-                <span className="font-medium text-accentLight">
-                  {profile.currencyEmoji} {profile.points}
+                <span className="inline-flex items-center gap-1 font-medium text-accentLight">
+                  {profile.currencyEmoji} <Odometer value={profile.points} />
                 </span>
                 <span className="text-white/20">•</span>
                 <span className="inline-flex items-center gap-0.5">

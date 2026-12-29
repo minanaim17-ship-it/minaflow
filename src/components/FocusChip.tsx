@@ -2,29 +2,100 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { formatClock, loadState, subscribe, type StudyState } from "@/lib/study";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  formatClock,
+  loadState,
+  pauseTimer,
+  skipTimer,
+  startTimer,
+  subscribe,
+  type StudyState,
+} from "@/lib/study";
 import { stopAlarm, usePomodoroAlarm } from "@/lib/alarm";
+import {
+  TASK_TIMING_CHANGE_EVENT,
+  getActiveTaskTimings,
+  type ActiveTaskTiming,
+} from "@/lib/taskTiming";
+import { formatElapsedClock } from "@/lib/rewardsPolicy";
 import { StopIcon } from "@/components/Icons";
 
 const MODE_LABELS: Record<string, string> = {
-  focus:       "Focus",
+  focus: "Focus",
   short_break: "Break",
-  long_break:  "Long Break",
+  long_break: "Long Break",
 };
+
+function readTaskTimers(): ActiveTaskTiming[] {
+  try {
+    return getActiveTaskTimings();
+  } catch {
+    return [];
+  }
+}
 
 export default function FocusChip() {
   const pathname = usePathname();
+  const router = useRouter();
   const [state, setState] = useState<StudyState | null>(null);
+  const [taskTimers, setTaskTimers] = useState<ActiveTaskTiming[]>([]);
+  const [now, setNow] = useState(() => Date.now());
+  const [pinned, setPinned] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   const alarm = usePomodoroAlarm();
 
   useEffect(() => {
     const read = () => {
-      try { setState(loadState()); } catch { /* localStorage unavailable */ }
+      try {
+        setState(loadState());
+      } catch {
+        /* localStorage unavailable */
+      }
     };
     read();
     return subscribe(read);
   }, []);
+
+  useEffect(() => {
+    const refresh = () => {
+      setTaskTimers(readTaskTimers());
+      setNow(Date.now());
+    };
+    refresh();
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    window.addEventListener(TASK_TIMING_CHANGE_EVENT, refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener(TASK_TIMING_CHANGE_EVENT, refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
+
+  const studyTimer = state?.timer ?? null;
+  const studyActive = Boolean(
+    state && studyTimer && studyTimer.status !== "idle" && pathname !== "/study"
+  );
+  const studyRunning = studyActive && studyTimer?.status === "running";
+  const taskEligible = pathname !== "/tasks";
+  const activeTask = taskEligible ? taskTimers[0] ?? null : null;
+  const showStudy = studyActive && (studyRunning || !activeTask);
+  const showTask = !showStudy && Boolean(activeTask);
+  const isStudy = showStudy;
+
+  const activeKey = isStudy
+    ? `study:${studyTimer?.mode ?? ""}:${studyTimer?.status ?? ""}`
+    : activeTask
+    ? `${activeTask.kind}:${activeTask.id}`
+    : "";
+
+  useEffect(() => {
+    setPinned(false);
+    setFocused(false);
+    setHovered(false);
+  }, [activeKey, pathname]);
 
   // Show a dismiss button on other pages while the alarm is ringing.
   if (alarm.isAlarmRinging && pathname !== "/study") {
@@ -41,29 +112,108 @@ export default function FocusChip() {
     );
   }
 
-  // Don't render on /study itself, or when idle, or before state loads
-  if (!state || state.timer?.status === "idle" || pathname === "/study") return null;
+  if ((!showStudy && !showTask) || !state) return null;
 
-  const subject = (state.subjects ?? []).find((s) => s?.id === state.timer.subjectId);
-  const label = MODE_LABELS[state.timer?.mode ?? "focus"] ?? "Timer";
-  const remaining = Number.isFinite(state.timer?.remaining) ? state.timer.remaining : 0;
+  const expanded = pinned || hovered || focused;
+  const timer = state.timer;
+  const subject = (state.subjects ?? []).find((s) => s?.id === timer.subjectId);
+  const modeLabel = MODE_LABELS[timer.mode ?? "focus"] ?? "Timer";
+  const remaining = Number.isFinite(timer.remaining) ? timer.remaining : 0;
+  const running = isStudy ? timer.status === "running" : true;
+  const taskElapsed = activeTask
+    ? Math.max(0, Math.floor((now - Date.parse(activeTask.startedAt)) / 1000))
+    : 0;
+  const clock = isStudy ? formatClock(remaining) : formatElapsedClock(taskElapsed);
+  const meta = isStudy
+    ? `${modeLabel}${timer.status === "paused" ? " paused" : ""}${
+        subject?.name ? ` · ${subject.name}` : ""
+      }`
+    : activeTask?.kind === "subtask"
+    ? "Subtask timer"
+    : "Task timer";
+  const ariaLabel = isStudy
+    ? `${modeLabel} timer ${clock}`
+    : `${activeTask?.kind === "subtask" ? "Subtask" : "Task"} timer ${clock}`;
+
+  function togglePinned() {
+    setPinned((value) => !value);
+  }
+
+  function handlePause() {
+    pauseTimer();
+    setPinned(false);
+  }
+
+  function handleFinish() {
+    if (isStudy) {
+      skipTimer();
+    } else if (activeTask) {
+      router.push(`/tasks?finish=${activeTask.kind}:${activeTask.id}`);
+    }
+    setPinned(false);
+    setHovered(false);
+    setFocused(false);
+  }
 
   return (
-    <Link
-      href="/study"
-      data-mf-coin-source="focus-chip"
-      className="fixed bottom-[4.75rem] left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full border border-accent/40 bg-card px-4 py-2 text-sm shadow-glow md:bottom-6"
+    <div
+      className={`mf-island !mt-0 ${expanded ? "is-expanded" : ""} ${
+        isStudy ? "is-study" : "is-task"
+      }`}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+      }}
     >
-      <span
-        className={`h-2 w-2 rounded-full ${
-          state.timer.status === "running" ? "animate-pulse bg-accentLight" : "bg-warn"
-        }`}
-      />
-      <span className="font-medium text-white">{label}</span>
-      <span className="font-mono text-accentLight">{formatClock(remaining)}</span>
-      {subject?.name && (
-        <span className="max-w-[8rem] truncate text-xs text-mute">{subject.name}</span>
-      )}
-    </Link>
+      <button
+        type="button"
+        className="mf-island-main"
+        onClick={togglePinned}
+        aria-expanded={expanded}
+        aria-label={ariaLabel}
+      >
+        <span
+          className={`mf-island-dot ${running ? "is-running" : "is-paused"}`}
+          aria-hidden="true"
+        />
+        <span className="mf-island-time">⏱ {clock}</span>
+        <span className="mf-island-meta">{meta}</span>
+      </button>
+
+      <div className="mf-island-actions">
+        {isStudy && timer.status === "running" && (
+          <button type="button" className="mf-island-btn" onClick={handlePause}>
+            Pause
+          </button>
+        )}
+        {isStudy && timer.status !== "running" && (
+          <button
+            type="button"
+            className="mf-island-btn"
+            onClick={() => {
+              void startTimer();
+              setPinned(false);
+            }}
+          >
+            Resume
+          </button>
+        )}
+        <button type="button" className="mf-island-btn is-finish" onClick={handleFinish}>
+          Finish
+        </button>
+        <Link
+          href={isStudy ? "/study" : "/tasks"}
+          className="mf-island-btn is-link"
+          onClick={() => {
+            setPinned(false);
+            setFocused(false);
+          }}
+        >
+          Go to Timer
+        </Link>
+      </div>
+    </div>
   );
 }

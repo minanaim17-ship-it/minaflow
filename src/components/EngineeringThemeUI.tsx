@@ -352,6 +352,36 @@ export function EngineeringCarTrack({
   );
 }
 
+const TELEMETRY_WAVE =
+  "M0 12 C 12 8 20 6 32 11 S 52 16 64 10 S 86 4 98 12 S 118 17 132 9 S 154 8 168 13 S 190 15 204 8 S 226 6 240 12 S 262 17 276 10 S 298 5 312 12 S 334 16 348 9 S 370 7 384 12 S 406 17 420 10 S 442 4 456 12 S 478 16 492 9 S 514 7 528 12 S 550 16 564 10 S 582 6 600 12";
+
+export function PitTelemetry({
+  active,
+  progress,
+}: {
+  active: boolean;
+  progress: number;
+}) {
+  const clamped = clampPercent(progress);
+  const warm = clamped >= 65;
+  const redline = clamped >= 85;
+  return (
+    <div
+      className={`mf-pit-telemetry !mt-0 ${active ? "is-active" : ""} ${
+        warm ? "is-warm" : ""
+      } ${redline ? "is-redline" : ""}`}
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 600 20" preserveAspectRatio="none">
+        <g className="mf-telemetry-flow">
+          <path d={TELEMETRY_WAVE} />
+          <path d={TELEMETRY_WAVE} transform="translate(600 0)" />
+        </g>
+      </svg>
+    </div>
+  );
+}
+
 export function EngineeringReactionOverlay({
   mascotSrc = "/themes/robotics/robot-m.png",
 }: {

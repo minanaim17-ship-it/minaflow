@@ -16,6 +16,15 @@ export type ResolvedTiming = {
   actual_minutes: number | null;
 };
 
+export type ActiveTaskTiming = {
+  kind: TimingKind;
+  id: string;
+  startedAt: string;
+  estimatedMinutes: number | null;
+};
+
+export const TASK_TIMING_CHANGE_EVENT = "minaflow:task-timing-change";
+
 type LocalEntry = Partial<ResolvedTiming>;
 type LocalMap = Record<string, LocalEntry>;
 
@@ -77,6 +86,32 @@ function saveMap(map: LocalMap): void {
   } catch {
     /* quota or private mode */
   }
+  try {
+    window.dispatchEvent(new Event(TASK_TIMING_CHANGE_EVENT));
+  } catch {
+    /* event dispatch unavailable */
+  }
+}
+
+export function getActiveTaskTimings(): ActiveTaskTiming[] {
+  const map = getMap();
+  const active: ActiveTaskTiming[] = [];
+  for (const [key, entry] of Object.entries(map)) {
+    const startedAt = cleanTimer(entry.timer_started_at);
+    if (!startedAt) continue;
+    const separator = key.indexOf(":");
+    if (separator <= 0) continue;
+    const kind = key.slice(0, separator);
+    const id = key.slice(separator + 1);
+    if ((kind !== "task" && kind !== "subtask") || !id) continue;
+    active.push({
+      kind,
+      id,
+      startedAt,
+      estimatedMinutes: cleanEstimated(entry.estimated_minutes),
+    });
+  }
+  return active.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
 }
 
 export function getLocalTiming(kind: TimingKind, id: string): LocalEntry {

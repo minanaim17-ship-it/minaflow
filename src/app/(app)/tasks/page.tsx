@@ -6,6 +6,7 @@ import { readCache, writeCache } from "@/lib/cache";
 import { awardTaskPoints, reverseTaskPoints } from "@/lib/gamification";
 import { triggerCompanionReaction } from "@/lib/companion";
 import { scheduleSocialSync } from "@/lib/social";
+import { prefersReducedMotion } from "@/lib/automotiveFx";
 import { useSubtaskSync } from "@/lib/subtaskSync";
 import {
   LOCKED_PLACEHOLDER,
@@ -178,10 +179,12 @@ export default function Tasks() {
   const [view, setView] = useState<"list" | "board">("list");
   const [q, setQ] = useState("");
   const [fPrio, setFPrio] = useState("");
-  const [fStatus, setFStatus] = useState("");
+  const [taskTab, setTaskTab] = useState<"all" | "active" | "done">("all");
   const [fCat, setFCat] = useState("");
   const [fDate, setFDate] = useState("");
   const [sort, setSort] = useState("created");
+  const [removingIds, setRemovingIds] = useState<Set<string>>(() => new Set());
+  const [removingSubIdx, setRemovingSubIdx] = useState<number | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [newSub, setNewSub] = useState("");
   const [newSubEst, setNewSubEst] = useState("");
@@ -189,6 +192,7 @@ export default function Tasks() {
   const [saving, setSaving] = useState(false);
   const [, startTransition] = useTransition();
   const finishingTaskRef = useRef<Set<string>>(new Set());
+  const finishHandledRef = useRef(false);
 
   const tasksRef = useRef<Task[]>([]);
   const applyTasks = useCallback(
@@ -202,6 +206,31 @@ export default function Tasks() {
   );
   useEffect(() => {
     tasksRef.current = tasks ?? [];
+  }, [tasks]);
+
+  // Finish an active task/subtask timer handed off by the floating timer island.
+  useEffect(() => {
+    if (finishHandledRef.current || !tasks) return;
+    const params = new URLSearchParams(window.location.search);
+    const finish = params.get("finish");
+    if (!finish) return;
+    finishHandledRef.current = true;
+    window.history.replaceState({}, "", window.location.pathname);
+    if (finish.startsWith("task:")) {
+      const id = finish.slice(5);
+      const t = tasks.find((x) => x.id === id);
+      if (t?.timer_started_at) void finishTaskTimer(t);
+    } else if (finish.startsWith("subtask:")) {
+      const id = finish.slice(8);
+      for (const t of tasks) {
+        const sub = t.subtasks.find((s) => s.id === id);
+        if (sub) {
+          if (sub.timer_started_at) void handleFinishSubtask(t, sub);
+          break;
+        }
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tasks]);
 
   const {
@@ -558,8 +587,17 @@ export default function Tasks() {
   // ── Delete ────────────────────────────────────────────────────────────────
   async function remove(t: Task) {
     if (!confirm(`Delete "${t.title}" and its subtasks? This cannot be undone.`)) return;
-    setTasks((prev) => prev?.filter((x) => x.id !== t.id) ?? null);
     setDraft(null);
+    setRemovingIds((prev) => new Set(prev).add(t.id));
+    await new Promise((resolve) =>
+      window.setTimeout(resolve, prefersReducedMotion() ? 0 : 280)
+    );
+    setTasks((prev) => prev?.filter((x) => x.id !== t.id) ?? null);
+    setRemovingIds((prev) => {
+      const next = new Set(prev);
+      next.delete(t.id);
+      return next;
+    });
     const { error } = await sb.from("tasks").delete().eq("id", t.id);
     if (error) {
       setErr(error.message);
@@ -567,6 +605,19 @@ export default function Tasks() {
       return;
     }
     scheduleSocialSync({ stats: true });
+  }
+
+  function removeDraftSub(index: number) {
+    if (removingSubIdx !== null) return;
+    if (prefersReducedMotion()) {
+      setDraft((d) => (d ? { ...d, subtasks: d.subtasks.filter((_, j) => j !== index) } : d));
+      return;
+    }
+    setRemovingSubIdx(index);
+    window.setTimeout(() => {
+      setDraft((d) => (d ? { ...d, subtasks: d.subtasks.filter((_, j) => j !== index) } : d));
+      setRemovingSubIdx(null);
+    }, 240);
   }
 
   // ── Edit modal ────────────────────────────────────────────────────────────
@@ -792,7 +843,8 @@ export default function Tasks() {
       (t) =>
         (!s || t.title.toLowerCase().includes(s) || (t.description ?? "").toLowerCase().includes(s)) &&
         (!fPrio || t.priority === fPrio) &&
-        (!fStatus || t.status === fStatus) &&
+        (taskTab === "all" ||
+          (taskTab === "done" ? t.status === "completed" : t.status !== "completed")) &&
         (!fCat || t.category === fCat) &&
         (!fDate ||
           (fDate === "today"
@@ -810,7 +862,7 @@ export default function Tasks() {
         ? b.created_at.localeCompare(a.created_at)
         : (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999")
     );
-  }, [tasks, q, fPrio, fStatus, fCat, fDate, sort]);
+  }, [tasks, q, fPrio, taskTab, fCat, fDate, sort]);
 
   const today = TODAY();
   const shownCompleted = useMemo(
@@ -823,15 +875,18 @@ export default function Tasks() {
     const dueToday = t.due_date === today;
     const subDone = t.subtasks.filter((s) => s.done).length;
     const prioInfo = PRIO_STYLES[t.priority];
+    const isRemoving = removingIds.has(t.id);
 
     return (
-      <div
-        draggable
-        onDragStart={(e) => e.dataTransfer.setData("id", t.id)}
-        className={`group card card-hover mf-eng-hover flex flex-col gap-2.5 p-3.5 transition-all ${
-          overdue ? "border-bad/40 bg-bad/[0.03]" : ""
-        }`}
-      >
+      <div className={`mf-task-collapse ${isRemoving ? "is-removing" : ""}`}>
+        <div className="mf-task-collapse-inner">
+          <div
+            draggable
+            onDragStart={(e) => e.dataTransfer.setData("id", t.id)}
+            className={`group card card-hover mf-eng-hover flex flex-col gap-2.5 p-3.5 transition-all ${
+              overdue ? "border-bad/40 bg-bad/[0.03]" : ""
+            }`}
+          >
         <div className="flex items-start gap-3">
           <button
             type="button"
@@ -938,6 +993,8 @@ export default function Tasks() {
           onStartTimer={(sub) => handleStartSubtask(t, sub)}
           onFinishTimer={(sub) => void handleFinishSubtask(t, sub)}
         />
+          </div>
+        </div>
       </div>
     );
   };
@@ -1033,35 +1090,66 @@ export default function Tasks() {
       </form>
 
       {/* Filters */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
-        <div className="relative col-span-2">
-          <div className="pointer-events-none absolute left-3 top-3 text-mute">
-            <SearchIcon className="h-4 w-4" />
-          </div>
-          <input
-            className="input pl-9"
-            placeholder="Search tasks..."
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
+      <div className="space-y-2">
+        <div
+          className="mf-pill-tabs mf-pill-tabs-3 text-xs"
+          role="tablist"
+          aria-label="Filter tasks"
+          style={
+            {
+              "--mf-pill-index": String(
+                taskTab === "all" ? 0 : taskTab === "active" ? 1 : 2
+              ),
+            } as React.CSSProperties
+          }
+        >
+          <span className="mf-pill-indicator" aria-hidden="true" />
+          {(
+            [
+              { id: "all", label: "All" },
+              { id: "active", label: "Active" },
+              { id: "done", label: "Done" },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={taskTab === t.id}
+              onClick={() => setTaskTab(t.id)}
+              className={`mf-pill-tab ${taskTab === t.id ? "is-active" : ""}`}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
-        <select className="input" value={fStatus} onChange={(e) => setFStatus(e.target.value)} aria-label="Filter status">
-          <option value="">Status: All</option>
-          {STATUS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-        </select>
-        <select className="input" value={fPrio} onChange={(e) => setFPrio(e.target.value)} aria-label="Filter priority">
-          <option value="">Priority: All</option>
-          {PRIO.map((p) => <option key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</option>)}
-        </select>
-        <select className="input" value={fCat} onChange={(e) => setFCat(e.target.value)} aria-label="Filter category">
-          <option value="">Category: All</option>
-          {cats.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-        <select className="input" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
-          <option value="due">Sort: Due date</option>
-          <option value="priority">Sort: Priority</option>
-          <option value="created">Sort: Newest</option>
-        </select>
+
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          <div className="relative col-span-2">
+            <div className="pointer-events-none absolute left-3 top-3 text-mute">
+              <SearchIcon className="h-4 w-4" />
+            </div>
+            <input
+              className="input pl-9"
+              placeholder="Search tasks..."
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+          <select className="input" value={fPrio} onChange={(e) => setFPrio(e.target.value)} aria-label="Filter priority">
+            <option value="">Priority: All</option>
+            {PRIO.map((p) => <option key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</option>)}
+          </select>
+          <select className="input" value={fCat} onChange={(e) => setFCat(e.target.value)} aria-label="Filter category">
+            <option value="">Category: All</option>
+            {cats.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <select className="input" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
+            <option value="due">Sort: Due date</option>
+            <option value="priority">Sort: Priority</option>
+            <option value="created">Sort: Newest</option>
+          </select>
+        </div>
       </div>
 
       {err && (
@@ -1093,7 +1181,7 @@ export default function Tasks() {
         <div className="card py-8 text-center text-mute space-y-2">
           <p className="text-sm font-medium text-slate-300">No tasks match your filters</p>
           <button
-            onClick={() => { setQ(""); setFPrio(""); setFStatus(""); setFCat(""); setFDate(""); }}
+            onClick={() => { setQ(""); setFPrio(""); setTaskTab("all"); setFCat(""); setFDate(""); }}
             className="text-xs text-accentLight hover:underline"
           >
             Clear all filters
@@ -1249,34 +1337,48 @@ export default function Tasks() {
               </div>
               <div className="space-y-1.5 max-h-36 overflow-y-auto">
                 {draft.subtasks.map((s, i) => (
-                  <div key={i} className="flex items-center gap-2 rounded-lg bg-card px-3 py-2 border border-white/5">
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 rounded accent-accent"
-                      checked={s.done}
-                      onChange={() =>
-                        set({ subtasks: draft.subtasks.map((x, j) => j === i ? { ...x, done: !x.done } : x) })
-                      }
-                      aria-label={`Done: ${s.title}`}
-                    />
-                    <span className={`flex-1 text-xs text-slate-200 ${s.done ? "line-through text-mute" : ""}`}>{s.title}</span>
-                    <input
-                      className="w-14 rounded-md border border-white/10 bg-surface px-1.5 py-1 text-center text-[11px] text-mute outline-none focus:border-accent"
-                      inputMode="numeric"
-                      placeholder="15m"
-                      aria-label={`Estimated minutes for ${s.title}`}
-                      value={s.estimated_minutes != null ? String(s.estimated_minutes) : ""}
-                      onChange={(e) =>
-                        set({
-                          subtasks: draft.subtasks.map((x, j) =>
-                            j === i ? { ...x, estimated_minutes: parseEstimateInput(e.target.value) } : x
-                          ),
-                        })
-                      }
-                    />
-                    <button type="button" className="text-mute hover:text-bad p-0.5 rounded" onClick={() => set({ subtasks: draft.subtasks.filter((_, j) => j !== i) })}>
-                      <TrashIcon className="h-3.5 w-3.5" />
-                    </button>
+                  <div
+                    key={i}
+                    className={`mf-subtask-collapse ${
+                      removingSubIdx === i ? "is-removing" : ""
+                    }`}
+                  >
+                    <div className="mf-subtask-collapse-inner">
+                      <div className="flex items-center gap-2 rounded-lg bg-card px-3 py-2 border border-white/5">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 rounded accent-accent"
+                          checked={s.done}
+                          onChange={() =>
+                            set({ subtasks: draft.subtasks.map((x, j) => j === i ? { ...x, done: !x.done } : x) })
+                          }
+                          aria-label={`Done: ${s.title}`}
+                        />
+                        <span className={`flex-1 text-xs text-slate-200 ${s.done ? "line-through text-mute" : ""}`}>{s.title}</span>
+                        <input
+                          className="w-14 rounded-md border border-white/10 bg-surface px-1.5 py-1 text-center text-[11px] text-mute outline-none focus:border-accent"
+                          inputMode="numeric"
+                          placeholder="15m"
+                          aria-label={`Estimated minutes for ${s.title}`}
+                          value={s.estimated_minutes != null ? String(s.estimated_minutes) : ""}
+                          onChange={(e) =>
+                            set({
+                              subtasks: draft.subtasks.map((x, j) =>
+                                j === i ? { ...x, estimated_minutes: parseEstimateInput(e.target.value) } : x
+                              ),
+                            })
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="text-mute hover:text-bad p-0.5 rounded"
+                          aria-label={`Delete subtask: ${s.title}`}
+                          onClick={() => removeDraftSub(i)}
+                        >
+                          <TrashIcon className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 ))}
               </div>

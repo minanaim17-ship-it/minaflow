@@ -2072,3 +2072,554 @@ body {
     transition: none !important;
   }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   IGNITION, DYNAMIC ISLAND, ODOMETER, NOS, TELEMETRY & BLUEPRINT ANIMATIONS
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* Theme-adaptive NOS boost palette (blue in classic/mech_lab, pink/purple in mech_blossom) */
+html:not([data-theme]) {
+  --mf-nos-rgb: 59 130 246;
+  --mf-nos-rgb-2: 139 92 246;
+}
+html[data-theme="mech_lab"] {
+  --mf-nos-rgb: 56 189 248;
+  --mf-nos-rgb-2: 99 102 241;
+}
+html[data-theme="mech_blossom"] {
+  --mf-nos-rgb: 192 132 252;
+  --mf-nos-rgb-2: 201 154 166;
+}
+
+/* ─── Engine ignition ring button ───────────────────────────────────────── */
+.mf-ignition-ring {
+  position: relative;
+  display: inline-flex;
+  width: 1.3rem;
+  height: 1.3rem;
+  flex-shrink: 0;
+}
+.mf-ignition-ring.is-compact {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+.mf-ignition-ring svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.mf-ignition-track {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  opacity: 0.3;
+}
+.mf-ignition-arc {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 14.2;
+  stroke-dashoffset: 0;
+}
+.mf-ignition-ticks {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  opacity: 0.75;
+}
+.mf-ignition-core {
+  fill: currentColor;
+  opacity: 0.9;
+}
+.mf-ignition-ring::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  border: 1px solid currentColor;
+  opacity: 0;
+  pointer-events: none;
+}
+.mf-ignition-btn.is-igniting {
+  animation: mf-ignition-glow 0.85s ease-out both;
+}
+.mf-ignition-btn.is-igniting .mf-ignition-ring {
+  animation: mf-ignition-spool 0.85s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.mf-ignition-btn.is-igniting .mf-ignition-arc {
+  animation: mf-ignition-arc 0.85s cubic-bezier(0.3, 0.8, 0.3, 1) both;
+}
+.mf-ignition-btn.is-igniting .mf-ignition-ring::after {
+  animation: mf-ignition-pulse 0.72s ease-out both;
+}
+@keyframes mf-ignition-spool {
+  0% { transform: rotate(-90deg) scale(0.88); }
+  45% { transform: rotate(170deg) scale(1.14); }
+  100% { transform: rotate(300deg) scale(1); }
+}
+@keyframes mf-ignition-arc {
+  0% { stroke-dashoffset: 14.2; opacity: 0.2; }
+  55% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes mf-ignition-pulse {
+  0% { opacity: 0.75; transform: scale(0.9); }
+  100% { opacity: 0; transform: scale(1.75); }
+}
+@keyframes mf-ignition-glow {
+  0% { box-shadow: 0 0 0 0 rgb(var(--mf-accent-rgb) / 0); }
+  28% {
+    box-shadow: 0 0 0 1px rgb(var(--mf-accent-rgb) / 0.55),
+      0 0 22px -2px rgb(var(--mf-accent-rgb) / 0.8);
+  }
+  100% { box-shadow: 0 0 0 0 rgb(var(--mf-accent-rgb) / 0); }
+}
+
+/* ─── Dynamic Island active timer capsule ───────────────────────────────── */
+.mf-island {
+  position: fixed;
+  left: 50%;
+  bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  max-width: calc(100vw - 1.25rem);
+  padding: 0.28rem;
+  border-radius: 9999px;
+  border: 1px solid rgb(var(--mf-accent-rgb) / 0.45);
+  background: rgb(var(--mf-card-rgb) / 0.9);
+  color: var(--mf-text-strong);
+  box-shadow: 0 12px 30px -14px rgb(var(--mf-overlay-rgb) / 0.7),
+    0 0 22px -12px rgb(var(--mf-accent-rgb) / 0.7);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transform: translateX(-50%);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease;
+}
+@media (min-width: 768px) {
+  .mf-island {
+    bottom: calc(1.5rem + env(safe-area-inset-bottom));
+  }
+}
+.mf-island.is-expanded {
+  border-color: rgb(var(--mf-accent-rgb) / 0.7);
+  box-shadow: 0 16px 36px -14px rgb(var(--mf-overlay-rgb) / 0.75),
+    0 0 28px -10px rgb(var(--mf-accent-rgb) / 0.8);
+}
+.mf-island-main {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.2rem;
+  padding: 0.38rem 0.65rem;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.mf-island-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: var(--mf-accent-light);
+}
+.mf-island-dot.is-running {
+  animation: mf-island-dot 1.7s ease-in-out infinite;
+}
+.mf-island-dot.is-paused {
+  background: var(--mf-warn);
+}
+@keyframes mf-island-dot {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(var(--mf-accent-rgb) / 0.55); opacity: 0.95; }
+  50% { box-shadow: 0 0 0 4px rgb(var(--mf-accent-rgb) / 0); opacity: 0.55; }
+}
+.mf-island-time {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--mf-accent-light);
+}
+.mf-island-meta {
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--mf-muted);
+  opacity: 0;
+  transition: max-width 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+.mf-island.is-expanded .mf-island-meta {
+  max-width: 8rem;
+  opacity: 1;
+}
+.mf-island-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  max-width: 0;
+  padding-right: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: max-width 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease,
+    padding-right 0.36s ease;
+}
+.mf-island.is-expanded .mf-island-actions {
+  max-width: 20rem;
+  padding-right: 0.3rem;
+  opacity: 1;
+}
+.mf-island-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  border-radius: 9999px;
+  border: 1px solid rgb(var(--mf-border-strong) / 0.7);
+  background: rgb(var(--mf-surface-rgb) / 0.85);
+  color: var(--mf-text-soft);
+  padding: 0.34rem 0.55rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease,
+    transform 0.18s ease;
+}
+.mf-island-btn:hover {
+  border-color: rgb(var(--mf-accent-rgb) / 0.55);
+  color: var(--mf-text-strong);
+  background: rgb(var(--mf-accent-rgb) / 0.14);
+}
+.mf-island-btn:active {
+  transform: scale(0.94);
+}
+.mf-island-btn.is-finish {
+  border-color: rgb(var(--mf-accent-rgb) / 0.5);
+  background: rgb(var(--mf-accent-rgb) / 0.16);
+  color: var(--mf-accent-light);
+}
+.mf-island-btn.is-link {
+  border-color: rgb(var(--mf-accent-rgb) / 0.35);
+  color: var(--mf-accent-light);
+}
+@media (max-width: 420px) {
+  .mf-island.is-expanded .mf-island-meta {
+    max-width: 4.5rem;
+  }
+  .mf-island.is-expanded .mf-island-actions {
+    max-width: 15rem;
+  }
+  .mf-island-btn {
+    padding: 0.32rem 0.45rem;
+    font-size: 0.64rem;
+  }
+}
+
+/* ─── Odometer rolling digits ───────────────────────────────────────────── */
+.mf-odometer {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  vertical-align: baseline;
+}
+.mf-odo-sep {
+  display: inline-block;
+  line-height: 1;
+}
+.mf-odo-digit {
+  position: relative;
+  display: inline-block;
+  width: 0.62em;
+  height: 1em;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+.mf-odo-strip {
+  display: flex;
+  flex-direction: column;
+  height: 10em;
+  transition: transform 0.56s cubic-bezier(0.22, 1.25, 0.36, 1);
+  will-change: transform;
+}
+.mf-odo-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 1em;
+  line-height: 1;
+}
+
+/* ─── NOS boost sweep on Skip Break ─────────────────────────────────────── */
+.mf-pomodoro-card {
+  position: relative;
+  overflow: hidden;
+  padding-bottom: 1.85rem;
+  --mf-pit-color: var(--mf-accent);
+}
+.mf-nos-sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  padding: 2px;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    transparent 26%,
+    rgb(var(--mf-nos-rgb) / 0.18) 36%,
+    rgb(var(--mf-nos-rgb) / 0.95) 46%,
+    rgb(255 255 255 / 0.92) 50%,
+    rgb(var(--mf-nos-rgb-2) / 0.95) 54%,
+    rgb(var(--mf-nos-rgb-2) / 0.18) 64%,
+    transparent 74%,
+    transparent 100%
+  );
+  background-size: 260% 100%;
+  background-position: -150% 0;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+.mf-nos-sweep.is-active {
+  animation: mf-nos-sweep 0.72s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+@keyframes mf-nos-sweep {
+  0% { opacity: 0; background-position: -150% 0; }
+  14% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { opacity: 0; background-position: 150% 0; }
+}
+.mf-pomodoro-card.is-nos-boost {
+  animation: mf-nos-card-glow 0.72s ease-out both;
+}
+@keyframes mf-nos-card-glow {
+  0% { box-shadow: 0 0 0 0 rgb(var(--mf-nos-rgb) / 0); }
+  35% {
+    box-shadow: 0 0 0 1px rgb(var(--mf-nos-rgb) / 0.55),
+      0 0 28px -4px rgb(var(--mf-nos-rgb) / 0.75),
+      inset 0 0 20px -8px rgb(var(--mf-nos-rgb-2) / 0.65);
+  }
+  100% { box-shadow: 0 0 0 0 rgb(var(--mf-nos-rgb) / 0); }
+}
+
+/* ─── F1 pit-wall telemetry wave ────────────────────────────────────────── */
+.mf-pit-telemetry {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 18px;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--mf-accent);
+  opacity: 0.5;
+  transition: color 0.7s ease, opacity 0.4s ease;
+}
+.mf-pit-telemetry svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.mf-pit-telemetry path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.75;
+}
+.mf-pit-telemetry.is-active {
+  opacity: 0.95;
+}
+.mf-pit-telemetry.is-active .mf-telemetry-flow {
+  animation: mf-telemetry-flow 5.4s linear infinite;
+}
+.mf-pit-telemetry.is-warm {
+  color: var(--mf-warn);
+}
+.mf-pit-telemetry.is-redline {
+  color: var(--mf-bad);
+  opacity: 1;
+  filter: drop-shadow(0 0 5px rgb(var(--mf-bad-rgb) / 0.55));
+}
+.mf-pit-telemetry.is-redline .mf-telemetry-flow {
+  animation-duration: 2.6s;
+}
+.mf-telemetry-flow {
+  will-change: transform;
+}
+@keyframes mf-telemetry-flow {
+  from { transform: translateX(0); }
+  to { transform: translateX(-600px); }
+}
+
+/* ─── Blueprint line-drawing checks & completion icons ──────────────────── */
+@keyframes mf-blueprint-draw {
+  from { stroke-dashoffset: 40; opacity: 0.12; }
+  to { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes mf-blueprint-guide-in {
+  from { opacity: 0; }
+  to { opacity: 0.55; }
+}
+.mf-check-mark polyline {
+  stroke-dasharray: 34;
+  stroke-dashoffset: 0;
+  animation: mf-blueprint-draw 0.52s cubic-bezier(0.65, 0, 0.35, 1) both;
+  filter: drop-shadow(0 0 2px rgb(var(--mf-accent-rgb) / 0.65));
+}
+.mf-check-box.is-checked {
+  box-shadow: 0 0 10px -4px rgb(var(--mf-accent-rgb) / 0.8);
+}
+.mf-blueprint-check .mf-blueprint-guide {
+  animation: mf-blueprint-guide-in 0.36s ease-out both;
+}
+.mf-blueprint-check .mf-blueprint-main {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: mf-blueprint-draw 0.5s cubic-bezier(0.65, 0, 0.35, 1) 0.05s both;
+  filter: drop-shadow(0 0 2px rgb(var(--mf-accent-rgb) / 0.65));
+}
+.mf-blueprint-check .mf-blueprint-tick {
+  stroke-dasharray: 12;
+  stroke-dashoffset: 12;
+  animation: mf-blueprint-draw 0.4s ease-out 0.22s both;
+}
+.mf-toast-blueprint {
+  filter: drop-shadow(0 0 4px rgb(var(--mf-accent-rgb) / 0.55));
+}
+
+/* ─── Sliding pill tabs ─────────────────────────────────────────────────── */
+.mf-pill-tabs {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  padding: 4px;
+  border-radius: 0.85rem;
+  border: 1px solid var(--mf-border-strong, rgba(255, 255, 255, 0.12));
+  background: var(--mf-surface);
+}
+.mf-pill-indicator {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / var(--mf-pill-count, 3));
+  border-radius: 0.6rem;
+  background: var(
+    --mf-pill-bg,
+    linear-gradient(135deg, rgb(var(--mf-accent-rgb) / 0.95), rgb(var(--mf-accent-light-rgb) / 0.85))
+  );
+  box-shadow: 0 5px 14px -6px rgb(var(--mf-accent-rgb) / 0.75);
+  transform: translateX(calc(var(--mf-pill-index, 0) * 100%));
+  transition: transform 0.34s cubic-bezier(0.22, 1.25, 0.36, 1), background-color 0.25s ease;
+  pointer-events: none;
+}
+.mf-pill-tab {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  padding: 0.5rem 0.35rem;
+  border-radius: 0.6rem;
+  font-weight: 600;
+  color: var(--mf-muted);
+  text-align: center;
+  transition: color 0.22s ease;
+}
+.mf-pill-tab:hover {
+  color: var(--mf-text-soft);
+}
+.mf-pill-tab.is-active {
+  color: var(--mf-btn-text, #ffffff);
+}
+
+/* ─── Smooth shrink-and-fade task / subtask delete collapse ─────────────── */
+.mf-task-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: scale(1);
+  transition: grid-template-rows 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.24s ease,
+    transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.mf-task-collapse.is-removing {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: scale(0.95);
+  pointer-events: none;
+}
+.mf-task-collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+.mf-subtask-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 0.24s ease, opacity 0.2s ease, transform 0.24s ease;
+}
+.mf-subtask-collapse.is-removing {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: scale(0.96);
+  pointer-events: none;
+}
+.mf-subtask-collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mf-ignition-ring,
+  .mf-ignition-arc,
+  .mf-ignition-btn.is-igniting,
+  .mf-ignition-btn.is-igniting .mf-ignition-ring::after,
+  .mf-pomodoro-card.is-nos-boost,
+  .mf-nos-sweep.is-active,
+  .mf-telemetry-flow,
+  .mf-island-dot.is-running,
+  .mf-check-mark polyline,
+  .mf-blueprint-check .mf-blueprint-guide,
+  .mf-blueprint-check .mf-blueprint-main,
+  .mf-blueprint-check .mf-blueprint-tick {
+    animation: none !important;
+  }
+  .mf-odo-strip,
+  .mf-pill-indicator,
+  .mf-pill-tab,
+  .mf-task-collapse,
+  .mf-subtask-collapse,
+  .mf-island,
+  .mf-island-meta,
+  .mf-island-actions,
+  .mf-pit-telemetry {
+    transition: none !important;
+  }
+  .mf-nos-sweep {
+    opacity: 0 !important;
+  }
+  .mf-blueprint-check .mf-blueprint-main,
+  .mf-blueprint-check .mf-blueprint-tick {
+    stroke-dashoffset: 0 !important;
+  }
+  .mf-blueprint-check .mf-blueprint-guide {
+    opacity: 0.55 !important;
+  }
+  .mf-island-btn,
+  .mf-island-main {
+    transition: none !important;
+  }
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   addSubject,
   clearSessions,
@@ -30,7 +30,8 @@ import {
 } from "@/lib/alarm";
 import AlarmSettings from "@/components/AlarmSettings";
 import { BellIcon, StopIcon, TrashIcon } from "@/components/Icons";
-import { EngineeringCarTrack } from "@/components/EngineeringThemeUI";
+import { EngineeringCarTrack, PitTelemetry } from "@/components/EngineeringThemeUI";
+import { IgnitionRing, useIgnition } from "@/components/IgnitionButton";
 import { showNoticeToast } from "@/lib/gamification";
 import { getFocusRewardForMinutes, getFocusStreakUpdate } from "@/lib/rewardsPolicy";
 
@@ -211,7 +212,18 @@ export default function StudyPage() {
   const [pendingDelete, setPendingDelete] = useState<Session | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const { igniting, ignite } = useIgnition();
+  const [nosBoost, setNosBoost] = useState(false);
+  const [nosKey, setNosKey] = useState(0);
+  const nosTimerRef = useRef<number | null>(null);
   const alarm = usePomodoroAlarm();
+
+  useEffect(
+    () => () => {
+      if (nosTimerRef.current) window.clearTimeout(nosTimerRef.current);
+    },
+    []
+  );
 
   useEffect(() => {
     if (!confirmClear) return;
@@ -343,6 +355,19 @@ export default function StudyPage() {
     allTimeFocusSessions.reduce((a, s) => a + (Number(s.seconds) || 0), 0) / 60
   );
 
+  function handleSkip() {
+    if (timer.mode !== "focus") {
+      setNosBoost(true);
+      setNosKey((k) => k + 1);
+      if (nosTimerRef.current) window.clearTimeout(nosTimerRef.current);
+      nosTimerRef.current = window.setTimeout(() => {
+        setNosBoost(false);
+        nosTimerRef.current = null;
+      }, 760);
+    }
+    skipTimer();
+  }
+
   async function onAdd(e: React.FormEvent) {
     e.preventDefault();
     await addSubject(name);
@@ -433,15 +458,23 @@ export default function StudyPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex rounded-xl border border-white/10 bg-surface p-1 text-xs">
+      <div
+        className="mf-pill-tabs mf-pill-tabs-3 text-xs"
+        role="tablist"
+        aria-label="Pomodoro sections"
+        style={
+          { "--mf-pill-index": String(TAB_LABELS.findIndex((x) => x.id === tab)) } as React.CSSProperties
+        }
+      >
+        <span className="mf-pill-indicator" aria-hidden="true" />
         {TAB_LABELS.map((t) => (
           <button
             key={t.id}
             type="button"
+            role="tab"
+            aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
-            className={`flex-1 rounded-lg py-2 font-semibold transition ${
-              tab === t.id ? "bg-accent text-white shadow-sm" : "text-mute hover:text-white"
-            }`}
+            className={`mf-pill-tab ${tab === t.id ? "is-active" : ""}`}
           >
             {t.label}
           </button>
@@ -451,7 +484,10 @@ export default function StudyPage() {
       {/* ── TIMER TAB ──────────────────────────────────────────────────── */}
       {tab === "timer" && (
         <>
-          <section className="card space-y-5" data-mf-coin-source="pomodoro">
+          <section
+            className={`card space-y-5 mf-pomodoro-card ${nosBoost ? "is-nos-boost" : ""}`}
+            data-mf-coin-source="pomodoro"
+          >
             {/* Mode selector */}
             <div className="flex rounded-xl border border-white/10 bg-surface p-1 text-xs">
               {MODES.map((mode) => (
@@ -540,16 +576,26 @@ export default function StudyPage() {
                 <button
                   type="button"
                   onClick={() => {
+                    ignite();
                     void unlockAlarmAudio();
                     startTimer();
                   }}
-                  className="btn shadow-glow"
+                  className={`mf-ignition-btn btn shadow-glow ${igniting ? "is-igniting" : ""}`}
+                  title="Start Engine"
                 >
-                  Start
+                  <IgnitionRing />
+                  <span>Start</span>
                 </button>
               )}
               <button type="button" onClick={resetTimer} className="btn-secondary">Reset</button>
-              <button type="button" onClick={skipTimer} className="btn-secondary">Skip</button>
+              <button
+                type="button"
+                onClick={handleSkip}
+                className="btn-secondary"
+                aria-label={timer.mode === "focus" ? "Skip focus session" : "Skip break"}
+              >
+                {timer.mode === "focus" ? "Skip" : "Skip Break"}
+              </button>
             </div>
 
             {/* Duration customization */}
@@ -573,6 +619,16 @@ export default function StudyPage() {
                 🔔 Enable session-end notifications
               </button>
             )}
+
+            <PitTelemetry
+              active={timer.mode === "focus" && timer.status === "running"}
+              progress={progress}
+            />
+            <span
+              key={nosKey}
+              className={`mf-nos-sweep !mt-0 ${nosBoost ? "is-active" : ""}`}
+              aria-hidden="true"
+            />
           </section>
 
           {/* Alarm sound settings */}
