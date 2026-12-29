@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Avatar from "@/components/Avatar";
 import { EditIcon, FlameIcon } from "@/components/Icons";
 import { SocialAlertsToggle, SocialNotificationsBell } from "@/components/SocialNotificationsUI";
+import { COIN_ARRIVE_EVENT, prefersReducedMotion } from "@/lib/automotiveFx";
 import {
   getToasts,
   openProfileModal,
@@ -15,11 +16,29 @@ import {
 export default function AppTopBar() {
   const state = useGamification();
   const [toasts, setToasts] = useState<PointsToast[]>(getToasts);
+  const balanceRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     const unsub = subscribeToasts(() => setToasts(getToasts()));
     setToasts(getToasts());
     return unsub;
+  }, []);
+
+  useEffect(() => {
+    const onCoinArrive = () => {
+      const el = balanceRef.current;
+      if (!el || prefersReducedMotion()) return;
+      el.animate(
+        [
+          { transform: "scale(1)", filter: "brightness(1)" },
+          { transform: "scale(1.17)", filter: "brightness(1.25)", offset: 0.45 },
+          { transform: "scale(1)", filter: "brightness(1)" },
+        ],
+        { duration: 440, easing: "cubic-bezier(0.3, 1.35, 0.5, 1)" }
+      );
+    };
+    window.addEventListener(COIN_ARRIVE_EVENT, onCoinArrive);
+    return () => window.removeEventListener(COIN_ARRIVE_EVENT, onCoinArrive);
   }, []);
 
   const hasStreak = state.streak > 0;
@@ -48,10 +67,12 @@ export default function AppTopBar() {
           {/* Gamification chips */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
+              ref={balanceRef}
               type="button"
               onClick={openProfileModal}
               title="Your points"
-              className="flex items-center gap-1 rounded-full border border-accent/30 bg-accent/15 px-2.5 py-1.5 text-xs font-semibold text-accentLight transition hover:bg-accent/25 sm:px-3 sm:text-sm"
+              data-mf-coin-balance
+              className="mf-coin-balance flex items-center gap-1 rounded-full border border-accent/30 bg-accent/15 px-2.5 py-1.5 text-xs font-semibold text-accentLight transition hover:bg-accent/25 sm:px-3 sm:text-sm"
             >
               <span className="text-sm leading-none sm:text-base">{state.currencyEmoji}</span>
               <span className="tabular-nums">{state.points}</span>

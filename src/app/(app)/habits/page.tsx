@@ -1272,6 +1272,7 @@ export default function HabitsPage() {
                           type="button"
                           onClick={() => toggleHabitDay(h.id, d.dateStr)}
                           aria-pressed={done}
+                          data-mf-burst={done ? undefined : "check"}
                           aria-label={`${h.name} on ${d.weekdayShort} ${d.dayNum}: ${
                             done ? "Completed" : "Not completed"
                           }`}
@@ -1359,6 +1360,7 @@ export default function HabitsPage() {
                             type="button"
                             onClick={() => toggleHabitDay(h.id, d.dateStr)}
                             aria-pressed={done}
+                            data-mf-burst={done ? undefined : "check"}
                             aria-label={`${h.name} on ${d.dateStr}: ${
                               done ? "Completed" : "Not completed"
                             }`}

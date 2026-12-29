@@ -1,6 +1,7 @@
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { awardPoints } from "@/lib/gamification";
 import { triggerCompanionReaction } from "@/lib/companion";
+import { announceFocusReward } from "@/lib/automotiveFx";
 import { triggerAlarm, stopAlarm } from "@/lib/alarm";
 import { scheduleSocialSync } from "@/lib/social";
 import {
@@ -417,6 +418,7 @@ function finishInto(state: StudyState, seconds: number, ringAlarm = true): Study
     celebrate(session);
     if (ringAlarm) triggerAlarm(session.kind);
     if (isFocus) {
+      announceFocusReward(focusReward, roundBonus);
       if (focusReward > 0) awardPoints(focusReward, "Focus session");
       if (roundBonus > 0) awardPoints(roundBonus, "4-Round Bonus! 🎉");
       triggerCompanionReaction("Focus session complete! So proud of you! ✨");

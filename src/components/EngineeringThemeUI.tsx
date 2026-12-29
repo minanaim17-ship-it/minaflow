@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { COMPANION_REACT_EVENT } from "@/lib/companion";
+import { useAutomotiveState } from "@/components/AutomotiveFX";
 
 function clampPercent(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -167,6 +168,7 @@ export function EngineeringDailyMeter({
   mascotSrc?: string;
 }) {
   const clamped = clampPercent(percent);
+  const automotive = useAutomotiveState();
   const previousDone = useRef(done);
   const [reacting, setReacting] = useState(false);
   const reactionTimer = useRef<number | null>(null);
@@ -183,23 +185,50 @@ export function EngineeringDailyMeter({
     };
   }, [done]);
 
-  const rpm = Math.round(700 + clamped * 27);
-  const chip =
-    clamped >= 100
-      ? "PEAK OUTPUT"
-      : clamped >= 50
-      ? "TORQUE ONLINE"
-      : clamped > 0
-      ? "WARMING UP"
-      : "STANDBY";
-  const mascotLabel = reacting ? "NICE WORK!" : clamped >= 100 ? "MISSION CLEAR" : "UNIT M";
-  const note =
+  const baseRpm = Math.round(700 + clamped * 27);
+  const rpm = automotive.redline
+    ? Math.max(5600, baseRpm)
+    : automotive.turbo
+    ? Math.min(7200, baseRpm + 1500)
+    : baseRpm;
+  const chip = automotive.redline
+    ? "REDLINE WARNING"
+    : automotive.turbo
+    ? automotive.focusStreak
+      ? "SKIP BREAK STREAK"
+      : "TURBO MODE"
+    : clamped >= 100
+    ? "PEAK OUTPUT"
+    : clamped >= 50
+    ? "TORQUE ONLINE"
+    : clamped > 0
+    ? "WARMING UP"
+    : "STANDBY";
+  const mascotLabel = reacting
+    ? "NICE WORK!"
+    : automotive.redline
+    ? "WATCH LIMIT"
+    : automotive.turbo
+    ? "TURBO ON"
+    : clamped >= 100
+    ? "MISSION CLEAR"
+    : "UNIT M";
+  const baseNote =
     clamped >= 100
       ? "All systems clear. Every task completed today."
       : `${done} of ${total} tasks completed — ${remaining} remaining on today's schedule.`;
+  const note = automotive.redline
+    ? `${baseNote} Redline warning — a running task timer is nearing its deadline.`
+    : automotive.turbo
+    ? `${baseNote} Turbo mode engaged while your focus timer runs.`
+    : baseNote;
 
   return (
-    <section className="card mf-eng-meter space-y-1">
+    <section
+      className={`card mf-eng-meter space-y-1 ${automotive.turbo ? "is-turbo" : ""} ${
+        automotive.redline ? "is-redline" : ""
+      }`}
+    >
       <div className="mf-eng-meter-head">
         <div>
           <div className="mf-eng-eyebrow">Daily Productivity Meter</div>
@@ -210,7 +239,16 @@ export function EngineeringDailyMeter({
 
       <div className="mf-eng-meter-body">
         <div className="mf-eng-meter-gauge">
-          <EngineeringGauge value={clamped} caption="DAILY LOAD" />
+          <EngineeringGauge
+            value={clamped}
+            caption={
+              automotive.redline
+                ? "REDLINE LOAD"
+                : automotive.turbo
+                ? "TURBO BOOST"
+                : "DAILY LOAD"
+            }
+          />
         </div>
 
         <div className="mf-eng-meter-stats">
@@ -241,6 +279,76 @@ export function EngineeringDailyMeter({
         </div>
       </div>
     </section>
+  );
+}
+
+export function EngineeringCarTrack({
+  progress,
+  active,
+  modeLabel,
+  passKey,
+}: {
+  progress: number;
+  active: boolean;
+  modeLabel: string;
+  passKey: string;
+}) {
+  const clamped = clampPercent(progress);
+  const [passing, setPassing] = useState(false);
+  const previousKey = useRef(passKey);
+
+  useEffect(() => {
+    if (previousKey.current === passKey) return;
+    previousKey.current = passKey;
+    if (
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+    setPassing(true);
+    const timer = window.setTimeout(() => setPassing(false), 1050);
+    return () => window.clearTimeout(timer);
+  }, [passKey]);
+
+  return (
+    <div
+      className={`mf-eng-cartrack ${active ? "is-active" : ""} ${passing ? "is-passing" : ""}`}
+      role="img"
+      aria-label={`${modeLabel} progress: ${Math.round(clamped)} percent`}
+    >
+      <div className="mf-eng-cartrack-meta">
+        <span>{modeLabel} DRIVE</span>
+        <span>{Math.round(clamped)}%</span>
+      </div>
+      <div className="mf-eng-cartrack-track">
+        <span className="mf-eng-cartrack-rail" aria-hidden="true" />
+        <span
+          className="mf-eng-cartrack-fill"
+          style={{ width: `${clamped}%` }}
+          aria-hidden="true"
+        />
+        <span
+          className="mf-eng-cartrack-sprite"
+          style={{ left: `${clamped}%` }}
+          aria-hidden="true"
+        >
+          <span className="mf-eng-cartrack-trail" />
+          <svg viewBox="0 0 64 26">
+            <path
+              className="mf-car-body"
+              d="M3 17.5 C3 15 5.5 13.5 9.5 13 L17 12.4 C20 9.2 24.2 7.3 29.2 7.1 L40.5 7.1 C45.5 7.3 49.8 9.6 53 12.8 L58.5 13.7 C61 14.1 62 15.6 62 17.6 L62 18.4 C62 19.2 61.4 19.8 60.6 19.8 L53.4 19.8 C52.8 17.5 50.8 15.8 48.4 15.8 C46 15.8 44 17.5 43.4 19.8 L20.6 19.8 C20 17.5 18 15.8 15.6 15.8 C13.2 15.8 11.2 17.5 10.6 19.8 L4.4 19.8 C3.6 19.8 3 19.2 3 18.4 Z"
+            />
+            <path className="mf-car-window" d="M21 11.4 L24.6 8.7 L34.4 8.7 L38 11.4 Z" />
+            <circle className="mf-car-wheel" cx="15.6" cy="19.8" r="3.3" />
+            <circle className="mf-car-hub" cx="15.6" cy="19.8" r="1.2" />
+            <circle className="mf-car-wheel" cx="48.4" cy="19.8" r="3.3" />
+            <circle className="mf-car-hub" cx="48.4" cy="19.8" r="1.2" />
+          </svg>
+        </span>
+      </div>
+    </div>
   );
 }
 

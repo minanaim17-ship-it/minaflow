@@ -17,6 +17,7 @@ import {
 } from "@/lib/gamification";
 import { loadState, subscribe as subscribeStudy } from "@/lib/study";
 import { subscribeCompanionReactions } from "@/lib/companion";
+import { COMPANION_BOOST_EVENT } from "@/lib/automotiveFx";
 import { playPetClickSound } from "@/lib/petSound";
 
 export type PetOption = {
@@ -573,6 +574,8 @@ export default function FloatingCompanion() {
   const [bubbleAlign, setBubbleAlign] = useState<EdgeAlign>("center");
   const [tagAlign, setTagAlign] = useState<EdgeAlign>("center");
   const [tagFlash, setTagFlash] = useState(false);
+  const [boostBadge, setBoostBadge] = useState<{ key: number; kind: "early" | "bonus" } | null>(null);
+  const boostTimer = useRef<number | null>(null);
 
   const anchorRef = useRef<HTMLDivElement | null>(null);
   const xRef = useRef<number | null>(null);
@@ -836,6 +839,21 @@ export default function FloatingCompanion() {
   }, [showReaction]);
 
   useEffect(() => {
+    const onBoost = (event: Event) => {
+      const detail = (event as CustomEvent<{ kind?: string }>).detail;
+      const kind = detail?.kind === "bonus" ? "bonus" : "early";
+      setBoostBadge({ key: Date.now(), kind });
+      if (boostTimer.current) window.clearTimeout(boostTimer.current);
+      boostTimer.current = window.setTimeout(() => setBoostBadge(null), 1800);
+    };
+    window.addEventListener(COMPANION_BOOST_EVENT, onBoost);
+    return () => {
+      window.removeEventListener(COMPANION_BOOST_EVENT, onBoost);
+      if (boostTimer.current) window.clearTimeout(boostTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
     if (focusing) setMode("sleep");
   }, [focusing]);
 
@@ -1090,6 +1108,16 @@ export default function FloatingCompanion() {
             />
           )}
 
+          {boostBadge && (
+            <span
+              key={boostBadge.key}
+              aria-hidden="true"
+              className={`mf-pet-boost-badge ${boostBadge.kind === "bonus" ? "is-bonus" : "is-early"} pointer-events-none absolute bottom-full z-30 mb-4 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold tracking-wide shadow backdrop-blur-md`}
+            >
+              {boostBadge.kind === "bonus" ? "🏆 BONUS!" : "⚡ EARLY!"}
+            </span>
+          )}
+
           {focusing && !usePoseDog && !playPose && (
             <span
               aria-hidden="true"
@@ -1117,7 +1145,9 @@ export default function FloatingCompanion() {
                 ? `${petName} · tap to say hi, double-tap for a belly rub`
                 : `${petName} · tap to say hi`
             }
-            className="mf-pet-button pointer-events-auto relative z-10 block cursor-pointer select-none rounded-xl border-0 bg-transparent p-0 leading-none outline-none focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            className={`mf-pet-button pointer-events-auto relative z-10 block cursor-pointer select-none rounded-xl border-0 bg-transparent p-0 leading-none outline-none focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${
+              boostBadge ? "is-boosting" : ""
+            }`}
           >
             <div className="mf-pet-facing" style={{ transform: `scaleX(${facing})` }}>
               <div

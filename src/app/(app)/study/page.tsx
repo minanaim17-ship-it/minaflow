@@ -30,6 +30,7 @@ import {
 } from "@/lib/alarm";
 import AlarmSettings from "@/components/AlarmSettings";
 import { BellIcon, StopIcon, TrashIcon } from "@/components/Icons";
+import { EngineeringCarTrack } from "@/components/EngineeringThemeUI";
 import { showNoticeToast } from "@/lib/gamification";
 import { getFocusRewardForMinutes, getFocusStreakUpdate } from "@/lib/rewardsPolicy";
 
@@ -320,6 +321,7 @@ export default function StudyPage() {
   const target = Number(subject?.target) > 0 ? subject!.target : 60;
   const ringColor = MODE_RING[timer.mode] ?? "#A78BFA";
   const modeLabel = MODES.find((m) => m.id === timer.mode)?.labelEn ?? "Focus";
+  const carPassKey = `${timer.mode}|${state.sessions.length}|${timer.focusCount ?? 0}`;
   const minutes = focusMinutesOn(state, today);
   const cumulativeFocusMinutes = Math.max(0, Math.round(Number(state.cumulativeFocusMinutes) || 0));
   const coinsAlreadyAwardedInStreak = Math.max(
@@ -449,7 +451,7 @@ export default function StudyPage() {
       {/* ── TIMER TAB ──────────────────────────────────────────────────── */}
       {tab === "timer" && (
         <>
-          <section className="card space-y-5">
+          <section className="card space-y-5" data-mf-coin-source="pomodoro">
             {/* Mode selector */}
             <div className="flex rounded-xl border border-white/10 bg-surface p-1 text-xs">
               {MODES.map((mode) => (
@@ -473,6 +475,13 @@ export default function StudyPage() {
                 </button>
               ))}
             </div>
+
+            <EngineeringCarTrack
+              progress={progress}
+              active={timer.status === "running"}
+              modeLabel={modeLabel}
+              passKey={carPassKey}
+            />
 
             {/* Circular timer */}
             <div className="flex flex-col items-center gap-3 py-2">

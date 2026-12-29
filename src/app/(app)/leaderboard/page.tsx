@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Avatar from "@/components/Avatar";
 import GiftComposer from "@/components/GiftComposer";
@@ -136,6 +136,45 @@ export default function LeaderboardPage() {
     if (!overview) return null;
     return buildLeaderboard(overview, timeframe, rankTab);
   }, [overview, timeframe, rankTab]);
+
+  const rowRefs = useRef(new Map<string, HTMLDivElement>());
+  const prevLayout = useRef<{
+    ctx: string;
+    rects: Map<string, { top: number; left: number }>;
+  }>({ ctx: "", rects: new Map() });
+  const layoutCtx = `${tab}|${timeframe}|${rankTab}`;
+
+  useLayoutEffect(() => {
+    if (tab !== "rankings" || !board) {
+      prevLayout.current = { ctx: layoutCtx, rects: new Map() };
+      return;
+    }
+    const reduced =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const sameCtx = prevLayout.current.ctx === layoutCtx;
+    const current = new Map<string, { top: number; left: number }>();
+
+    rowRefs.current.forEach((el, id) => {
+      if (!el.isConnected) {
+        rowRefs.current.delete(id);
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      current.set(id, { top: rect.top, left: rect.left });
+      const prev = sameCtx ? prevLayout.current.rects.get(id) : undefined;
+      if (!prev || reduced) return;
+      const dy = prev.top - rect.top;
+      const dx = prev.left - rect.left;
+      if (Math.abs(dy) < 1 && Math.abs(dx) < 1) return;
+      el.animate(
+        [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
+        { duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+      );
+    });
+
+    prevLayout.current = { ctx: layoutCtx, rects: current };
+  }, [tab, timeframe, rankTab, board, layoutCtx]);
 
   const relation = useMemo(() => {
     if (!overview || !result) return "none" as "self" | "friend" | "incoming" | "outgoing" | "none";
@@ -438,6 +477,11 @@ export default function LeaderboardPage() {
                 return (
                   <div
                     key={entry.profile.user_id}
+                    ref={(el) => {
+                      if (el) rowRefs.current.set(entry.profile.user_id, el);
+                      else rowRefs.current.delete(entry.profile.user_id);
+                    }}
+                    data-mf-rank-row={entry.profile.user_id}
                     className={`card card-hover relative p-3.5 transition-all ${
                       podium ? podium.ring : ""
                     } ${entry.isMe ? "border-accent/40 bg-accent/5" : ""}`}

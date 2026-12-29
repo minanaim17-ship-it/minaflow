@@ -16,6 +16,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { EngineeringReactionOverlay } from "@/components/EngineeringThemeUI";
+import { AutomotiveFXLayer } from "@/components/AutomotiveFX";
 import "@/styles/engineering-themes.css";
 
 export type EngineeringTheme = "classic" | "mech_lab" | "mech_blossom";
@@ -206,6 +207,52 @@ function ClassicBackdrop() {
       <text className="mf-dim-label" x="96" y="62">ENGINEERING // CORE 01</text>
       <text className="mf-dim-label" x="1186" y="816">REV 2.4</text>
 
+      {/* Automotive circuit traces */}
+      <g className="mf-circuit-trace">
+        <path d="M -20 322 H 214 L 262 370 H 392" />
+        <path d="M -20 566 H 154 L 206 514 H 338" />
+        <path d="M 1460 240 H 1240 L 1192 288 H 1084" />
+        <path d="M 1460 540 H 1310 L 1262 492 H 1150" />
+        <path d="M 640 -20 L 690 30 V 112 H 806" />
+        <path d="M 860 920 L 812 872 V 802 H 964" />
+        <circle className="mf-circuit-pad" cx="392" cy="370" r="3.2" />
+        <circle className="mf-circuit-pad" cx="338" cy="514" r="3.2" />
+        <circle className="mf-circuit-pad" cx="1084" cy="288" r="3.2" />
+        <circle className="mf-circuit-pad" cx="1150" cy="492" r="3.2" />
+        <circle className="mf-circuit-pad" cx="806" cy="112" r="3.2" />
+        <circle className="mf-circuit-pad" cx="964" cy="802" r="3.2" />
+      </g>
+      <g transform="translate(-20 322)">
+        <g className="mf-circuit-pulse mf-pulse-1">
+          <line x1="-20" y1="0" x2="0" y2="0" />
+          <circle cx="0" cy="0" r="3.2" />
+        </g>
+      </g>
+      <g transform="translate(-20 566)">
+        <g className="mf-circuit-pulse mf-pulse-2">
+          <line x1="-20" y1="0" x2="0" y2="0" />
+          <circle cx="0" cy="0" r="3.2" />
+        </g>
+      </g>
+      <g transform="translate(1240 240)">
+        <g className="mf-circuit-pulse mf-pulse-3">
+          <line x1="-20" y1="0" x2="0" y2="0" />
+          <circle cx="0" cy="0" r="3.2" />
+        </g>
+      </g>
+      <g transform="translate(1310 540)">
+        <g className="mf-circuit-pulse mf-pulse-4">
+          <line x1="-20" y1="0" x2="0" y2="0" />
+          <circle cx="0" cy="0" r="3.2" />
+        </g>
+      </g>
+      <g transform="translate(640 -20)">
+        <g className="mf-circuit-pulse mf-pulse-5">
+          <line x1="-20" y1="0" x2="0" y2="0" />
+          <circle cx="0" cy="0" r="3.2" />
+        </g>
+      </g>
+
       {/* Interlocking gear pair — top right */}
       <g transform="translate(1316 128)">
         <g className="mf-gear-cw" style={{ animationDuration: "40s" }}>
@@ -314,6 +361,8 @@ function EngineeringBackdrop({ theme }: { theme: EngineeringTheme }) {
           <ClassicBackdrop />
           <BackdropIllustration src="/themes/robotics/robot-m.png" className="mf-illus-classic-robot" />
           <BackdropIllustration src="/themes/robotics/pistons.png" className="mf-illus-classic-piston" />
+          <BackdropIllustration src="/themes/robotics/v8-engine.png" className="mf-illus-classic-engine" />
+          <BackdropIllustration src="/themes/robotics/turbo.png" className="mf-illus-turbo mf-illus-classic-turbo" />
           <BackdropIllustration src="/themes/robotics/gear.png" className="mf-float-icon mf-float-classic-gear" />
         </>
       ) : theme === "mech_lab" ? (
@@ -321,6 +370,7 @@ function EngineeringBackdrop({ theme }: { theme: EngineeringTheme }) {
           <MechLabBackdrop />
           <BackdropIllustration src="/themes/lab-piston.png" className="mf-illus-piston" />
           <BackdropIllustration src="/themes/lab-robot-arm.png" className="mf-illus-robot" />
+          <BackdropIllustration src="/themes/robotics/turbo.png" className="mf-illus-turbo mf-illus-lab-turbo" />
           <BackdropIllustration src="/themes/robotics/v8-engine.png" className="mf-illus-lab-engine" />
           <BackdropIllustration src="/themes/robotics/robot-m.png" className="mf-float-icon mf-float-lab-robot" />
           <BackdropIllustration src="/themes/robotics/arduino.png" className="mf-float-icon mf-float-arduino" />
@@ -332,7 +382,10 @@ function EngineeringBackdrop({ theme }: { theme: EngineeringTheme }) {
       ) : (
         <>
           <BlossomBackdrop />
-          <BackdropIllustration src="/themes/blossom/turbo.png" className="mf-illus-piston" />
+          <BackdropIllustration src="/themes/blossom/turbo.png" className="mf-illus-turbo mf-illus-blossom-turbo" />
+          <BackdropIllustration src="/themes/blossom/piston.png" className="mf-illus-piston mf-illus-blossom-piston" />
+          <BackdropIllustration src="/themes/blossom/car.png" className="mf-illus-blossom-car" />
+          <BackdropIllustration src="/themes/blossom/dohc-engine.png" className="mf-illus-blossom-dohc" />
           <BackdropIllustration src="/themes/blossom/robot-arm.png" className="mf-illus-robot" />
           <BackdropIllustration src="/themes/blossom/cute-robot.png" className="mf-illus-blossom-cute" />
           <BackdropIllustration src="/themes/blossom/engineer-book.png" className="mf-illus-blossom-book" />
@@ -408,6 +461,7 @@ export function EngineeringThemeProvider({ children }: { children: React.ReactNo
           theme === "mech_blossom" ? "/themes/blossom/cute-robot.png" : "/themes/robotics/robot-m.png"
         }
       />
+      <AutomotiveFXLayer />
       <div className="relative z-30">{children}</div>
     </ThemeContext.Provider>
   );
