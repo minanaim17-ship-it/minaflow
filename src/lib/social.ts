@@ -2,6 +2,7 @@
 
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { formatNudgeComment, isNudgeMessage } from "@/lib/nudge";
+import { buildGiftPreview } from "@/lib/rewardsPolicy";
 import {
   BUNDOQ_PIXEL_PET_TYPE,
   EXCLUSIVE_DOG_PET_TYPE,
@@ -14,6 +15,7 @@ import {
   setExclusiveDogAccess,
   showNoticeToast,
   subscribe as subscribeGamification,
+  syncPointsFromServer,
 } from "@/lib/gamification";
 
 export type Timeframe = "today" | "week" | "month";
@@ -50,6 +52,7 @@ export type GiftRecord = {
   sender_id: string;
   receiver_id: string;
   amount: number;
+  fee: number;
   currency_emoji: string;
   message: string | null;
   created_at: string;
@@ -119,6 +122,8 @@ export type SendGiftResult = {
   receiverPoints: number;
   currencyEmoji: string;
   amount: number;
+  fee: number;
+  total: number;
 };
 
 export type PendingRequest = {
@@ -190,6 +195,8 @@ const INTERACTION_COLUMNS =
 
 const GIFT_COLUMNS =
   "id,sender_id,receiver_id,amount,currency_emoji,message,created_at";
+const GIFT_COLUMNS_WITH_FEE =
+  "id,sender_id,receiver_id,amount,fee,currency_emoji,message,created_at";
 
 export function localIso(d = new Date()): string {
   try {
@@ -428,6 +435,7 @@ function normalizeGift(raw: unknown): GiftRecord | null {
     sender_id: senderId,
     receiver_id: receiverId,
     amount,
+    fee: cleanCount(r.fee),
     currency_emoji:
       typeof r.currency_emoji === "string" && r.currency_emoji.trim()
         ? r.currency_emoji.trim()
@@ -1086,11 +1094,48 @@ export async function sendNudge(
   return error;
 }
 
+async function fetchGiftRows(
+  sb: ReturnType<typeof supabaseBrowser>,
+  userId: string
+): Promise<{ data: Record<string, unknown>[] | null; error: { message: string } | null }> {
+  const buildQuery = (columns: string) =>
+    sb
+      .from("gifts")
+      .select(columns)
+      .or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)
+      .order("created_at", { ascending: false })
+      .limit(1000);
+
+  const withFee = await buildQuery(GIFT_COLUMNS_WITH_FEE);
+  if (!withFee.error) {
+    return {
+      data: (withFee.data ?? null) as unknown as Record<string, unknown>[] | null,
+      error: null,
+    };
+  }
+  const message = (withFee.error.message ?? "").toLowerCase();
+  if (
+    message.includes("fee") ||
+    message.includes("column") ||
+    message.includes("schema cache")
+  ) {
+    const fallback = await buildQuery(GIFT_COLUMNS);
+    return {
+      data: (fallback.data ?? null) as unknown as Record<string, unknown>[] | null,
+      error: fallback.error,
+    };
+  }
+  return { data: null, error: withFee.error };
+}
+
 function friendlyGiftError(message: string): string {
   const lower = message.toLowerCase();
   if (lower.includes("yourself")) return "You can't send a gift to yourself.";
   if (lower.includes("accepted friends")) {
     return "You can only send gifts to accepted friends.";
+  }
+  if (lower.includes("not enough") || lower.includes("insufficient")) {
+    return message || "Not enough coins to cover the gift and its fee.";
   }
   if (lower.includes("row-level security") || lower.includes("permission")) {
     return "You can only send gifts to accepted friends.";
@@ -1133,6 +1178,13 @@ export async function sendGift(input: {
       return { data: null, error: synced.error };
     }
     const g = getGamificationState();
+    const preview = buildGiftPreview(amount, g.points);
+    if (!preview.canAfford) {
+      return {
+        data: null,
+        error: `Not enough coins. You need ${preview.total} coins (gift ${amount} + fee ${preview.fee}).`,
+      };
+    }
 
     const message = Array.from((input.message ?? "").trim()).slice(0, 200).join("");
     const { data, error } = await sb.rpc("send_gift", {
@@ -1153,7 +1205,17 @@ export async function sendGift(input: {
         row = null;
       }
     }
-    const senderPoints = Math.max(0, Math.round(Number(g.points) || 0));
+    const senderPointsRaw = Number(row?.sender_points);
+    const senderPoints = Number.isFinite(senderPointsRaw)
+      ? Math.max(0, Math.round(senderPointsRaw))
+      : Math.max(0, Math.max(0, Math.round(Number(g.points) || 0)) - preview.total);
+    const feeRaw = Number(row?.fee);
+    const fee = Number.isFinite(feeRaw) && feeRaw >= 0 ? Math.round(feeRaw) : preview.fee;
+    const totalRaw = Number(row?.total_deducted);
+    const total =
+      Number.isFinite(totalRaw) && totalRaw >= 0
+        ? Math.round(totalRaw)
+        : Math.max(amount + fee, preview.total);
     const receiverPointsRaw = Number(row?.receiver_points);
     const result: SendGiftResult = {
       giftId: typeof row?.gift_id === "string" ? row.gift_id : "",
@@ -1166,13 +1228,16 @@ export async function sendGift(input: {
           ? row.currency_emoji.trim()
           : g.currencyEmoji,
       amount,
+      fee,
+      total,
     };
 
+    syncPointsFromServer(senderPoints);
     notifySocialUpdated();
     showNoticeToast(
       receiverName
-        ? `Sent ${amount} ${result.currencyEmoji} to ${receiverName}!`
-        : `Sent ${amount} ${result.currencyEmoji}!`,
+        ? `Sent ${amount} coins to ${receiverName}! Fee: ${fee} coins · Total deducted: ${total} coins`
+        : `Sent ${amount} coins! Fee: ${fee} coins · Total deducted: ${total} coins`,
       "Gift sent"
     );
     return { data: result, error: null };
@@ -1289,12 +1354,7 @@ export async function fetchFriendProfile(targetUserId: string): Promise<{
     const [profileRes, statsRes, giftsRes, interactionsRes] = await Promise.all([
       sb.from("profiles").select(PROFILE_COLUMNS).eq("user_id", userId).maybeSingle(),
       fetchAllDailyStatsForUser(sb, userId),
-      sb
-        .from("gifts")
-        .select(GIFT_COLUMNS)
-        .or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)
-        .order("created_at", { ascending: false })
-        .limit(1000),
+      fetchGiftRows(sb, userId),
       sb
         .from("friend_interactions")
         .select(INTERACTION_COLUMNS)

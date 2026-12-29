@@ -3,6 +3,11 @@ import { awardPoints } from "@/lib/gamification";
 import { triggerCompanionReaction } from "@/lib/companion";
 import { triggerAlarm, stopAlarm } from "@/lib/alarm";
 import { scheduleSocialSync } from "@/lib/social";
+import {
+  FOCUS_ROUNDS_PER_CYCLE,
+  getFocusStreakUpdate,
+  rollFourRoundBonus,
+} from "@/lib/rewardsPolicy";
 
 export type Mode = "focus" | "short_break" | "long_break";
 
@@ -27,6 +32,9 @@ export type StudyState = {
   subjects: Subject[];
   sessions: Session[];
   durations: Record<Mode, number>;
+  cumulativeFocusMinutes: number;
+  coinsAlreadyAwardedInStreak: number;
+  lastFourRoundBonus: number | null;
   timer: {
     mode: Mode;
     status: "idle" | "running" | "paused";
@@ -70,6 +78,9 @@ function fresh(): StudyState {
     subjects: [],
     sessions: [],
     durations: { focus: 25, short_break: 5, long_break: 15 },
+    cumulativeFocusMinutes: 0,
+    coinsAlreadyAwardedInStreak: 0,
+    lastFourRoundBonus: null,
     timer: {
       mode: "focus",
       status: "idle",
@@ -95,6 +106,11 @@ function safeStatus(raw: unknown): "idle" | "running" | "paused" {
 function safeInt(raw: unknown, fallback: number): number {
   const n = Number(raw);
   return Number.isFinite(n) && n > 0 ? Math.round(n) : fallback;
+}
+
+function safeNonnegInt(raw: unknown, fallback = 0): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : fallback;
 }
 
 /** Sanitise a single Subject from deserialized data. Returns null if too broken to keep. */
@@ -188,7 +204,7 @@ export function loadState(): StudyState {
     remaining,
     endsAt,
     subjectId: typeof rawTimer.subjectId === "string" ? rawTimer.subjectId : null,
-    focusCount: safeInt(rawTimer.focusCount, 0),
+    focusCount: safeNonnegInt(rawTimer.focusCount, 0) % FOCUS_ROUNDS_PER_CYCLE,
   };
 
   // ── Subjects: filter out any entries that fail sanitisation ───────────────
@@ -201,7 +217,21 @@ export function loadState(): StudyState {
     ? (saved.sessions.map(sanitiseSession).filter(Boolean) as Session[]).slice(0, 400)
     : [];
 
-  return { subjects, sessions, durations, timer };
+  const cumulativeFocusMinutes = safeNonnegInt(saved.cumulativeFocusMinutes, 0);
+  const coinsAlreadyAwardedInStreak = safeNonnegInt(saved.coinsAlreadyAwardedInStreak, 0);
+  const rawBonus = Number(saved.lastFourRoundBonus);
+  const lastFourRoundBonus =
+    Number.isFinite(rawBonus) && rawBonus > 0 ? Math.round(rawBonus) : null;
+
+  return {
+    subjects,
+    sessions,
+    durations,
+    cumulativeFocusMinutes,
+    coinsAlreadyAwardedInStreak,
+    lastFourRoundBonus,
+    timer,
+  };
 }
 
 function saveState(state: StudyState) {
@@ -337,21 +367,58 @@ function finishInto(state: StudyState, seconds: number, ringAlarm = true): Study
     seconds: Math.max(1, Math.round(seconds)),
     startedAt,
   };
-  const focusCount = state.timer.focusCount + (state.timer.mode === "focus" ? 1 : 0);
+
+  const isFocus = state.timer.mode === "focus";
+  let cumulativeFocusMinutes = safeNonnegInt(state.cumulativeFocusMinutes, 0);
+  let coinsAlreadyAwardedInStreak = safeNonnegInt(state.coinsAlreadyAwardedInStreak, 0);
+  let lastFourRoundBonus = state.lastFourRoundBonus ?? null;
+  let focusReward = 0;
+  let roundBonus = 0;
+  let nextTimer: StudyState["timer"];
+
+  if (isFocus) {
+    const focusMinutes = Math.max(1, Math.round(session.seconds / 60));
+    const streak = getFocusStreakUpdate(
+      cumulativeFocusMinutes,
+      focusMinutes,
+      coinsAlreadyAwardedInStreak
+    );
+    cumulativeFocusMinutes = streak.cumulativeFocusMinutes;
+    coinsAlreadyAwardedInStreak = streak.coinsAlreadyAwardedInStreak;
+    focusReward = streak.delta;
+
+    const completedRounds =
+      (safeNonnegInt(state.timer.focusCount, 0) % FOCUS_ROUNDS_PER_CYCLE) + 1;
+    nextTimer = nextAfter(state, "focus", completedRounds);
+    if (completedRounds >= FOCUS_ROUNDS_PER_CYCLE) {
+      roundBonus = rollFourRoundBonus();
+      lastFourRoundBonus = roundBonus;
+      nextTimer = { ...nextTimer, focusCount: 0 };
+    } else {
+      nextTimer = { ...nextTimer, focusCount: completedRounds };
+    }
+  } else {
+    cumulativeFocusMinutes = 0;
+    coinsAlreadyAwardedInStreak = 0;
+    nextTimer = nextAfter(state, state.timer.mode, state.timer.focusCount);
+  }
+
   const sessions = [session, ...state.sessions].slice(0, 400);
   const next: StudyState = {
     ...state,
     sessions,
-    timer: nextAfter(state, state.timer.mode, focusCount),
+    cumulativeFocusMinutes,
+    coinsAlreadyAwardedInStreak,
+    lastFourRoundBonus,
+    timer: nextTimer,
   };
   queueMicrotask(() => {
     void pushSession(session).then(() => scheduleSocialSync({ stats: true }));
     celebrate(session);
     if (ringAlarm) triggerAlarm(session.kind);
-    if (session.kind === "focus") {
-      const full = Math.max(1, durationSeconds(state, "focus"));
-      const ratio = Math.min(1, session.seconds / full);
-      awardPoints(Math.max(1, Math.round(3 * ratio)), "Focus session");
+    if (isFocus) {
+      if (focusReward > 0) awardPoints(focusReward, "Focus session");
+      if (roundBonus > 0) awardPoints(roundBonus, "4-Round Bonus! 🎉");
       triggerCompanionReaction("Focus session complete! So proud of you! ✨");
     }
   });

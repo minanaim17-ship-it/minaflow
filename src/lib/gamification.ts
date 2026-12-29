@@ -55,16 +55,22 @@ const STORAGE_KEY = "minaflow.gamification.v1";
 const SUBTASK_REWARD_KEY = "minaflow.subtaskRewards.v1";
 export const DEFAULT_CURRENCY_EMOJI = "⭐";
 
-function readSubtaskRewardsLocal(): Record<string, true> {
+function readSubtaskRewardsLocal(): Record<string, number> {
   if (typeof window === "undefined") return {};
   try {
     const raw = window.localStorage.getItem(SUBTASK_REWARD_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    const result: Record<string, true> = {};
+    const result: Record<string, number> = {};
     for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (value === true && key) result[key] = true;
+      if (!key) continue;
+      if (value === true) {
+        result[key] = 1;
+        continue;
+      }
+      const n = Number(value);
+      if (Number.isFinite(n) && n > 0) result[key] = Math.round(n);
     }
     return result;
   } catch {
@@ -81,15 +87,22 @@ function saveSubtaskRewardsLocal() {
   }
 }
 
-let subtaskRewards: Record<string, true> = readSubtaskRewardsLocal();
+let subtaskRewards: Record<string, number> = readSubtaskRewardsLocal();
 let subtaskRewardsReady = false;
 
 function mergeSubtaskRewards(raw: unknown) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
   let changed = false;
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (value === true && key && !subtaskRewards[key]) {
-      subtaskRewards[key] = true;
+    if (!key) continue;
+    const amount =
+      value === true ? 1 : Math.round(Number(value));
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    const current = subtaskRewards[key];
+    const missing = current === undefined;
+    const replaceLegacySeed = current === 1 && amount !== 1;
+    if (missing || replaceLegacySeed) {
+      subtaskRewards[key] = amount;
       changed = true;
     }
   }
@@ -559,13 +572,17 @@ export function awardPoints(delta: number, label: string): number {
   return applied;
 }
 
-/** Seeds the ledger for completed subtasks so they never award points twice. */
-export function registerCompletedSubtasks(ids: Array<string | null | undefined>) {
+/** Seeds completed rewards so legacy completed items never award points twice. */
+export function registerCompletedRewards(
+  ids: Array<string | null | undefined>,
+  defaultAmount = 1
+) {
+  const amount = Math.max(1, Math.round(defaultAmount));
   let changed = false;
   for (const raw of ids) {
     const id = typeof raw === "string" ? raw.trim() : "";
-    if (!id || subtaskRewards[id]) continue;
-    subtaskRewards[id] = true;
+    if (!id || subtaskRewards[id] !== undefined) continue;
+    subtaskRewards[id] = amount;
     changed = true;
   }
   if (changed) {
@@ -574,37 +591,75 @@ export function registerCompletedSubtasks(ids: Array<string | null | undefined>)
   }
 }
 
-/**
- * Idempotent subtask points:
- * - checking grants +1 only once while completed (tracked in the ledger)
- * - unchecking reverses that -1 and clears the ledger entry
- */
-export function awardSubtaskPoints(
-  subtaskId: string,
-  completed: boolean,
-  label: string
-): number {
-  const id = (subtaskId ?? "").trim();
+export function registerCompletedSubtasks(ids: Array<string | null | undefined>) {
+  registerCompletedRewards(ids, 1);
+}
+
+export function registerCompletedTasks(ids: Array<string | null | undefined>) {
+  registerCompletedRewards(ids, 1);
+}
+
+export function awardTrackedPoints(key: string, amount: number, label: string): number {
+  const id = (key ?? "").trim();
   if (!id) return 0;
-  if (completed) {
-    if (subtaskRewards[id]) return 0;
-    subtaskRewards = { ...subtaskRewards, [id]: true };
-    saveSubtaskRewardsLocal();
-    const applied = awardPoints(1, label);
-    return applied > 0 ? 1 : 0;
-  }
-  if (!subtaskRewards[id]) return 0;
-  const applied = awardPoints(-1, label);
+  if (subtaskRewards[id] !== undefined) return 0;
+  const reward = Math.max(1, Math.round(Number.isFinite(amount) ? amount : 1));
+  subtaskRewards = { ...subtaskRewards, [id]: reward };
+  saveSubtaskRewardsLocal();
+  const applied = awardPoints(reward, label);
+  return applied > 0 ? applied : 0;
+}
+
+export function reverseTrackedPoints(
+  key: string,
+  label: string,
+  fallbackAmount = 0
+): number {
+  const id = (key ?? "").trim();
+  if (!id) return 0;
+  const hasAward = subtaskRewards[id] !== undefined;
+  if (!hasAward && fallbackAmount <= 0) return 0;
+  const awarded = hasAward
+    ? subtaskRewards[id]
+    : Math.max(1, Math.round(fallbackAmount));
+  const applied = awardPoints(-awarded, label);
   if (applied < 0) {
-    const next = { ...subtaskRewards };
-    delete next[id];
-    subtaskRewards = next;
-    saveSubtaskRewardsLocal();
-    return -1;
+    if (hasAward) {
+      const next = { ...subtaskRewards };
+      delete next[id];
+      subtaskRewards = next;
+      saveSubtaskRewardsLocal();
+    }
+    return applied;
   }
   // Points were already at zero, so the deduction could not apply.
   // Keep the ledger entry so checking again cannot grant duplicate points.
   return 0;
+}
+
+/**
+ * Idempotent subtask points:
+ * - checking grants the supplied base reward once while completed
+ * - unchecking reverses the exact amount that was awarded
+ */
+export function awardSubtaskPoints(
+  subtaskId: string,
+  completed: boolean,
+  label: string,
+  amount = 1
+): number {
+  const id = (subtaskId ?? "").trim();
+  if (!id) return 0;
+  if (completed) return awardTrackedPoints(id, amount, label);
+  return reverseTrackedPoints(id, label, 0);
+}
+
+export function awardTaskPoints(taskId: string, amount: number, label: string): number {
+  return awardTrackedPoints(taskId, amount, label);
+}
+
+export function reverseTaskPoints(taskId: string, label: string): number {
+  return reverseTrackedPoints(taskId, label, 1);
 }
 
 export function openProfileModal() {

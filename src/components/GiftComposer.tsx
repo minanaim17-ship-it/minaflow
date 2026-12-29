@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useGamification } from "@/lib/gamification";
+import { buildGiftPreview } from "@/lib/rewardsPolicy";
 import { sendGift } from "@/lib/social";
 
 const QUICK_AMOUNTS = [1, 5, 10];
@@ -26,7 +27,9 @@ export default function GiftComposer({
 
   const numeric = Math.floor(Number(amount));
   const hasAmount = Number.isFinite(numeric) && numeric > 0;
-  const canSend = hasAmount && !busy;
+  const preview = buildGiftPreview(hasAmount ? numeric : 0, state.points);
+  const canSend = hasAmount && preview.canAfford && !busy;
+  const insufficient = hasAmount && !preview.canAfford;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -35,6 +38,12 @@ export default function GiftComposer({
     setNotice(null);
     if (!hasAmount) {
       setError("Enter a gift amount of at least 1.");
+      return;
+    }
+    if (!preview.canAfford) {
+      setError(
+        `Not enough coins. You need ${preview.total} coins (gift ${numeric} + fee ${preview.fee}).`
+      );
       return;
     }
     setBusy(true);
@@ -49,7 +58,13 @@ export default function GiftComposer({
       setError(res.error ?? "Could not send gift.");
       return;
     }
-    setNotice(`Sent ${numeric} ${res.data.currencyEmoji} to ${receiverName}!`);
+    const sentFee = res.data.fee;
+    const sentTotal = res.data.total;
+    setNotice(
+      receiverName
+        ? `Sent ${numeric} coins to ${receiverName}! Fee: ${sentFee} coins · Total deducted: ${sentTotal} coins`
+        : `Sent ${numeric} coins! Fee: ${sentFee} coins · Total deducted: ${sentTotal} coins`
+    );
     setAmount("1");
     setMessage("");
     onSent?.();
@@ -59,11 +74,10 @@ export default function GiftComposer({
     <form onSubmit={handleSubmit} className="space-y-2.5">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-[11px] text-mute">
-          Free gift — your{" "}
+          Your balance:{" "}
           <span className="font-semibold text-accentLight">
             {state.currencyEmoji} {state.points}
-          </span>{" "}
-          stays untouched.
+          </span>
         </span>
         {QUICK_AMOUNTS.map((value) => {
           const active = amount === String(value);
@@ -90,6 +104,7 @@ export default function GiftComposer({
         <input
           type="number"
           min={1}
+          max={1000000}
           step={1}
           value={amount}
           onChange={(e) => {
@@ -103,6 +118,29 @@ export default function GiftComposer({
           disabled={busy}
         />
       </div>
+
+      {hasAmount && (
+        <div className="rounded-lg border border-white/10 bg-surface/70 px-3 py-2 text-[11px] leading-relaxed">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-mute">Gift:</span>
+            <span className="font-medium text-slate-100">{numeric} coins</span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-mute">Fee:</span>
+            <span className="font-medium text-slate-100">{preview.fee} coins</span>
+          </div>
+          <div className="flex items-center justify-between gap-2 border-t border-white/5 pt-1 mt-1">
+            <span className="font-semibold text-slate-200">Total deducted:</span>
+            <span className="font-semibold text-accentLight">{preview.total} coins</span>
+          </div>
+        </div>
+      )}
+
+      {insufficient && !error && (
+        <div className="rounded-lg border border-bad/30 bg-bad/10 px-2.5 py-1.5 text-[11px] text-bad">
+          Not enough coins. You need {preview.total} coins (gift {numeric} + fee {preview.fee}); your balance is {state.points}.
+        </div>
+      )}
 
       <input
         type="text"
@@ -128,10 +166,10 @@ export default function GiftComposer({
 
       <div className="flex flex-wrap items-center gap-2">
         <button type="submit" className="btn !px-3 !py-1.5 text-xs" disabled={!canSend}>
-          🎁 {busy ? "Sending…" : `Send ${hasAmount ? `${state.currencyEmoji} ${numeric}` : "Gift"}`}
+          🎁 {busy ? "Sending…" : `Send ${hasAmount ? `${numeric} coins` : "Gift"}`}
         </button>
         <span className="text-[11px] text-mute">
-          {receiverName} receives it in your currency {state.currencyEmoji}.
+          {receiverName} receives {hasAmount ? `${numeric} coins` : "the gift"}; the fee is deducted from your balance.
         </span>
       </div>
     </form>

@@ -6,11 +6,14 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import {
   awardSubtaskPoints,
   registerCompletedSubtasks,
+  registerCompletedTasks,
   showNoticeToast,
 } from "@/lib/gamification";
 import { triggerCompanionReaction } from "@/lib/companion";
+import { getPriorityReward } from "@/lib/rewardsPolicy";
+import { persistTiming } from "@/lib/taskTiming";
 
-type SubtaskTask = { id: string; subtasks: Subtask[] };
+type SubtaskTask = { id: string; priority?: string; status?: string; subtasks: Subtask[] };
 
 type Options<T extends SubtaskTask> = {
   getTasks: () => T[];
@@ -41,6 +44,7 @@ export function useSubtaskSync<T extends SubtaskTask>(options: Options<T>) {
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const queuesRef = useRef<Map<string, Promise<void>>>(new Map());
   const activeRef = useRef<Set<string>>(new Set());
+  const finishingRef = useRef<Set<string>>(new Set());
 
   const setCommittedTask = useCallback((taskId: string, subtasks: Subtask[]) => {
     const map = new Map<string, boolean>();
@@ -123,7 +127,8 @@ export function useSubtaskSync<T extends SubtaskTask>(options: Options<T>) {
             const delta = awardSubtaskPoints(
               subId,
               desired,
-              desired ? "Subtask completed" : "Subtask undone"
+              desired ? "Subtask completed" : "Subtask undone",
+              getPriorityReward(task?.priority)
             );
             if (desired && delta > 0) {
               triggerCompanionReaction("Subtask complete! High paw! 🐾");
@@ -201,11 +206,14 @@ export function useSubtaskSync<T extends SubtaskTask>(options: Options<T>) {
             : {
                 ...t,
                 subtasks: (t.subtasks ?? []).map((s) =>
-                  s.id === subId ? { ...s, done: nextDone } : s
+                  s.id === subId
+                    ? { ...s, done: nextDone, ...(nextDone ? { timer_started_at: null } : {}) }
+                    : s
                 ),
               }
         )
       );
+      if (nextDone) void persistTiming("subtask", subId, { timer_started_at: null });
 
       let dirty = dirtyRef.current.get(taskId);
       if (!dirty) {
@@ -238,6 +246,148 @@ export function useSubtaskSync<T extends SubtaskTask>(options: Options<T>) {
     [enqueueFlush, isTaskPending]
   );
 
+  const startSubtaskTimer = useCallback(
+    (taskId: string, subId: string) => {
+      const task = getTasksRef.current().find((t) => t.id === taskId);
+      const sub = task?.subtasks?.find((s) => s.id === subId);
+      if (!task || !sub || sub.done) return;
+      const startedAt = new Date().toISOString();
+      setTasksRef.current((prev) =>
+        prev.map((t) =>
+          t.id !== taskId
+            ? t
+            : {
+                ...t,
+                subtasks: (t.subtasks ?? []).map((s) =>
+                  s.id === subId ? { ...s, timer_started_at: startedAt } : s
+                ),
+              }
+        )
+      );
+      void persistTiming("subtask", subId, { timer_started_at: startedAt });
+    },
+    []
+  );
+
+  const finishSubtaskTimer = useCallback(
+    async (
+      taskId: string,
+      subId: string,
+      completion: { reward: number; label: string; actualMinutes: number }
+    ): Promise<{ ok: boolean; awarded: number; error: string | null }> => {
+      const finishKey = `${taskId}:${subId}`;
+      if (finishingRef.current.has(finishKey)) {
+        return { ok: false, awarded: 0, error: null };
+      }
+      finishingRef.current.add(finishKey);
+      try {
+        await waitForTaskIdle(taskId);
+        const latestTask = getTasksRef.current().find((t) => t.id === taskId);
+        const latestSub = latestTask?.subtasks?.find((s) => s.id === subId);
+        if (!latestTask || !latestSub || latestSub.done) {
+          return { ok: false, awarded: 0, error: null };
+        }
+
+        const previousStarted = latestSub.timer_started_at ?? null;
+        const previousActual = latestSub.actual_minutes ?? null;
+
+        setTasksRef.current((prev) =>
+          prev.map((t) =>
+            t.id !== taskId
+              ? t
+              : {
+                  ...t,
+                  subtasks: (t.subtasks ?? []).map((s) =>
+                    s.id === subId
+                      ? {
+                          ...s,
+                          done: true,
+                          timer_started_at: null,
+                          actual_minutes: completion.actualMinutes,
+                        }
+                      : s
+                  ),
+                }
+          )
+        );
+
+        const { data: updatedRows, error } = await sb
+          .from("subtasks")
+          .update({ done: true })
+          .eq("id", subId)
+          .eq("task_id", taskId)
+          .select("id");
+
+        if (error || !updatedRows || updatedRows.length === 0) {
+          const message =
+            error?.message ?? "Subtask not found or permission denied.";
+          console.error("[Subtasks] Failed to finish timed subtask:", error ?? message);
+          setTasksRef.current((prev) =>
+            prev.map((t) =>
+              t.id !== taskId
+                ? t
+                : {
+                    ...t,
+                    subtasks: (t.subtasks ?? []).map((s) =>
+                      s.id === subId
+                        ? {
+                            ...s,
+                            done: false,
+                            timer_started_at: previousStarted,
+                            actual_minutes: previousActual,
+                          }
+                        : s
+                    ),
+                  }
+            )
+          );
+          return { ok: false, awarded: 0, error: message };
+        }
+
+        let committed = committedRef.current.get(taskId);
+        if (!committed) {
+          committed = new Map<string, boolean>();
+          committedRef.current.set(taskId, committed);
+        }
+        committed.set(subId, true);
+
+        void persistTiming("subtask", subId, {
+          timer_started_at: null,
+          actual_minutes: completion.actualMinutes,
+        });
+        const awarded = awardSubtaskPoints(
+          subId,
+          true,
+          completion.label,
+          completion.reward
+        );
+        if (awarded > 0) {
+          triggerCompanionReaction("Subtask complete! High paw! 🐾");
+        }
+        return { ok: true, awarded, error: null };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Could not finish subtask.";
+        console.error("[Subtasks] Timed finish failed:", err);
+        setTasksRef.current((prev) =>
+          prev.map((t) =>
+            t.id !== taskId
+              ? t
+              : {
+                  ...t,
+                  subtasks: (t.subtasks ?? []).map((s) =>
+                    s.id === subId ? { ...s, done: false } : s
+                  ),
+                }
+          )
+        );
+        return { ok: false, awarded: 0, error: message };
+      } finally {
+        finishingRef.current.delete(finishKey);
+      }
+    },
+    [sb, waitForTaskIdle]
+  );
+
   /**
    * Merges server data into local state without clobbering tasks that still
    * have local subtask writes pending. Returns the merged task list.
@@ -254,13 +404,16 @@ export function useSubtaskSync<T extends SubtaskTask>(options: Options<T>) {
         return serverTask;
       });
 
-      // Only seed rewards from server-confirmed completed subtasks.
+      // Only seed rewards from server-confirmed completed items.
       registerCompletedSubtasks(
         serverTasks.flatMap((task) =>
           (task.subtasks ?? [])
             .filter((sub) => sub.done && sub.id)
             .map((sub) => sub.id)
         )
+      );
+      registerCompletedTasks(
+        serverTasks.filter((task) => task.status === "completed").map((task) => task.id)
       );
 
       setTasksRef.current(() => merged);
@@ -278,6 +431,8 @@ export function useSubtaskSync<T extends SubtaskTask>(options: Options<T>) {
 
   return {
     toggleSubtask,
+    startSubtaskTimer,
+    finishSubtaskTimer,
     applyServerTasks,
     syncTaskSubtasks,
     waitForTaskIdle,

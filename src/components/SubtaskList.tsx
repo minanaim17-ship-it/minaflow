@@ -2,16 +2,29 @@
 
 import { CheckIcon } from "@/components/Icons";
 import ProtectedText from "@/components/ProtectedText";
+import RewardTimerButton from "@/components/RewardTimerButton";
+import { getSubtaskEstimatedMinutes } from "@/lib/rewardsPolicy";
 
-export type Subtask = { id?: string; title: string; done: boolean };
+export type Subtask = {
+  id?: string;
+  title: string;
+  done: boolean;
+  estimated_minutes?: number | null;
+  timer_started_at?: string | null;
+  actual_minutes?: number | null;
+};
 
 export default function SubtaskList({
   subtasks,
   onToggle,
+  onStartTimer,
+  onFinishTimer,
   className = "",
 }: {
   subtasks: Subtask[];
   onToggle: (sub: Subtask, index: number) => void;
+  onStartTimer?: (sub: Subtask, index: number) => void;
+  onFinishTimer?: (sub: Subtask, index: number) => void;
   className?: string;
 }) {
   if (!subtasks.length) return null;
@@ -38,12 +51,22 @@ export default function SubtaskList({
             {sub.done && <CheckIcon className="h-2.5 w-2.5" />}
           </button>
           <span
-            className={`text-xs transition ${
+            className={`min-w-0 flex-1 text-xs transition ${
               sub.done ? "line-through text-mute" : "text-slate-300"
             }`}
           >
             <ProtectedText text={sub.title} />
           </span>
+          {onStartTimer && onFinishTimer && (
+            <RewardTimerButton
+              compact
+              startedAt={sub.timer_started_at}
+              estimatedMinutes={getSubtaskEstimatedMinutes(sub.estimated_minutes)}
+              disabled={Boolean(sub.done || !sub.id)}
+              onStart={() => onStartTimer(sub, idx)}
+              onFinish={() => onFinishTimer(sub, idx)}
+            />
+          )}
         </div>
       ))}
     </div>

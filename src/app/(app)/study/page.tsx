@@ -31,6 +31,7 @@ import {
 import AlarmSettings from "@/components/AlarmSettings";
 import { BellIcon, StopIcon, TrashIcon } from "@/components/Icons";
 import { showNoticeToast } from "@/lib/gamification";
+import { getFocusRewardForMinutes, getFocusStreakUpdate } from "@/lib/rewardsPolicy";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -320,6 +321,20 @@ export default function StudyPage() {
   const ringColor = MODE_RING[timer.mode] ?? "#A78BFA";
   const modeLabel = MODES.find((m) => m.id === timer.mode)?.labelEn ?? "Focus";
   const minutes = focusMinutesOn(state, today);
+  const cumulativeFocusMinutes = Math.max(0, Math.round(Number(state.cumulativeFocusMinutes) || 0));
+  const coinsAlreadyAwardedInStreak = Math.max(
+    0,
+    Math.round(Number(state.coinsAlreadyAwardedInStreak) || 0)
+  );
+  const nextFocusDuration = Math.max(1, Number(state.durations?.focus) || 25);
+  const nextSkipBonus =
+    cumulativeFocusMinutes > 0
+      ? getFocusStreakUpdate(
+          cumulativeFocusMinutes,
+          nextFocusDuration,
+          coinsAlreadyAwardedInStreak
+        ).delta
+      : getFocusRewardForMinutes(nextFocusDuration);
 
   const allTimeFocusSessions = sessions.filter((s) => s?.kind === "focus");
   const allTimeFocusMinutes = Math.round(
@@ -487,6 +502,18 @@ export default function StudyPage() {
                 </span>
                 {" before long break"}
               </p>
+
+              {cumulativeFocusMinutes > 0 && (
+                <p className="rounded-full border border-accent/25 bg-accent/10 px-3 py-1 text-[11px] font-medium text-accentLight">
+                  Streak: {cumulativeFocusMinutes}m · Next skip bonus: +{nextSkipBonus} coins
+                </p>
+              )}
+
+              {state.lastFourRoundBonus !== null && (
+                <div className="rounded-full border border-warn/30 bg-warn/10 px-3 py-1 text-xs font-semibold text-warn">
+                  4-Round Bonus! +{state.lastFourRoundBonus} coins 🎉
+                </div>
+              )}
             </div>
 
             {/* Controls */}

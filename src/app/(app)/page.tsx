@@ -4,7 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { readCache, writeCache } from "@/lib/cache";
-import { awardPoints, openProfileModal, syncDisplayName, useGamification } from "@/lib/gamification";
+import {
+  awardPoints,
+  awardTaskPoints,
+  openProfileModal,
+  reverseTaskPoints,
+  syncDisplayName,
+  useGamification,
+} from "@/lib/gamification";
 import { triggerCompanionReaction } from "@/lib/companion";
 import { useSubtaskSync } from "@/lib/subtaskSync";
 import { scheduleSocialSync } from "@/lib/social";
@@ -21,6 +28,19 @@ import Avatar from "@/components/Avatar";
 import StudyToday from "@/components/StudyToday";
 import SubtaskList, { type Subtask } from "@/components/SubtaskList";
 import ProtectedText from "@/components/ProtectedText";
+import RewardTimerButton from "@/components/RewardTimerButton";
+import {
+  calculateTimedReward,
+  elapsedMinutesSince,
+  getPriorityReward,
+  getSubtaskEstimatedMinutes,
+  getTaskEstimatedMinutes,
+} from "@/lib/rewardsPolicy";
+import {
+  fetchSubtaskTimingMap,
+  persistTiming,
+  resolveTiming,
+} from "@/lib/taskTiming";
 import {
   CalendarIcon,
   CheckCircleIcon,
@@ -42,6 +62,9 @@ type Task = {
   status: "todo" | "in_progress" | "completed";
   priority: "low" | "medium" | "high" | "urgent";
   due_date: string | null;
+  estimated_minutes: number | null;
+  actual_minutes: number | null;
+  timer_started_at: string | null;
   subtasks: Subtask[];
 };
 
@@ -80,6 +103,13 @@ const PRIO_RANK: Record<string, number> = { low: 0, medium: 1, high: 2, urgent: 
 
 const iso = (d: Date) => d.toLocaleDateString("en-CA");
 
+function parseEstimateInput(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const n = parseInt(trimmed, 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 export default function TodayDashboard() {
   const sb = useMemo(() => supabaseBrowser(), []);
   const today = useMemo(() => iso(new Date()), []);
@@ -115,15 +145,18 @@ export default function TodayDashboard() {
     tasksRef.current = tasks;
   }, [tasks]);
 
-  const { toggleSubtask, applyServerTasks } = useSubtaskSync<Task>({
-    getTasks: () => tasksRef.current,
-    setTasks: (updater) => applyTasks(updater),
-    onError: (message) => setErr(message),
-  });
+  const { toggleSubtask, startSubtaskTimer, finishSubtaskTimer, applyServerTasks } =
+    useSubtaskSync<Task>({
+      getTasks: () => tasksRef.current,
+      setTasks: (updater) => applyTasks(updater),
+      onError: (message) => setErr(message),
+    });
+  const finishingTaskRef = useRef<Set<string>>(new Set());
 
   // Quick Add Task State
   const [quickTaskTitle, setQuickTaskTitle] = useState("");
   const [quickTaskPrio, setQuickTaskPrio] = useState<"low" | "medium" | "high" | "urgent">("medium");
+  const [quickTaskEst, setQuickTaskEst] = useState("");
 
   // Time Block Modal State
   const [showBlockModal, setShowBlockModal] = useState(false);
@@ -156,7 +189,7 @@ export default function TodayDashboard() {
   const loadDay = useCallback(async () => {
     setErr("");
     await initE2EE();
-    const [userRes, tasksRes, blocksRes, habitsRes, logsRes] = await Promise.all([
+    const [userRes, tasksRes, blocksRes, habitsRes, logsRes, subTiming] = await Promise.all([
       sb.auth.getSession(),
       // Fetch tasks that are:
       //   (a) due today or overdue  — due_date <= today
@@ -169,6 +202,7 @@ export default function TodayDashboard() {
       sb.from("time_blocks").select("id,title,start_time,end_time,day").eq("day", today).order("start_time"),
       sb.from("habits").select("id,name,frequency").eq("archived", false).order("created_at"),
       sb.from("habit_logs").select("habit_id").eq("day", today),
+      fetchSubtaskTimingMap(),
     ]);
 
     let nextName = "User";
@@ -181,16 +215,21 @@ export default function TodayDashboard() {
 
     const rawTasks = (tasksRes.data as Task[]) ?? [];
     let nextTasks = await Promise.all(
-      rawTasks.map(async (t) => ({
-        ...t,
-        title: await decryptField(t.title),
-        subtasks: await Promise.all(
-          normalizeSubtasks(t.subtasks).map(async (sub) => ({
-            ...sub,
-            title: await decryptField(sub.title),
-          }))
-        ),
-      }))
+      rawTasks.map(async (t) => {
+        const timing = resolveTiming("task", t.id, t);
+        return {
+          ...t,
+          ...timing,
+          title: await decryptField(t.title),
+          subtasks: await Promise.all(
+            normalizeSubtasks(t.subtasks).map(async (sub) => ({
+              ...sub,
+              ...(sub.id ? resolveTiming("subtask", sub.id, subTiming.get(sub.id) ?? sub) : {}),
+              title: await decryptField(sub.title),
+            }))
+          ),
+        };
+      })
     );
     const nextBlocks = (blocksRes.data as TimeBlock[]) ?? [];
     const rawHabits = (habitsRes.data as Habit[]) ?? [];
@@ -250,7 +289,14 @@ export default function TodayDashboard() {
         }>("today:v2:" + today);
         if (cached) {
           setTasks(
-            (cached.tasks ?? []).map((t) => ({ ...t, subtasks: normalizeSubtasks(t.subtasks) }))
+            (cached.tasks ?? []).map((t) => ({
+              ...t,
+              ...resolveTiming("task", t.id, t),
+              subtasks: normalizeSubtasks(t.subtasks).map((sub) => ({
+                ...sub,
+                ...(sub.id ? resolveTiming("subtask", sub.id, sub) : {}),
+              })),
+            }))
           );
           setTimeBlocks(cached.blocks);
           setHabits(cached.habits);
@@ -377,19 +423,30 @@ export default function TodayDashboard() {
       return;
     }
     const tempId = `temp-${Date.now()}`;
+    const estimatedMinutes = parseEstimateInput(quickTaskEst);
     const optimistic: Task = {
       id: tempId,
       title,
       due_date: today,
       priority: quickTaskPrio,
       status: "todo",
+      estimated_minutes: estimatedMinutes,
+      actual_minutes: null,
+      timer_started_at: null,
       subtasks: [],
     };
     setTasks((prev) => [optimistic, ...prev]);
     setQuickTaskTitle("");
+    setQuickTaskEst("");
     const { data, error } = await sb
       .from("tasks")
-      .insert({ title: dbTitle, due_date: today, priority: quickTaskPrio, status: "todo" })
+      .insert({
+        title: dbTitle,
+        due_date: today,
+        priority: quickTaskPrio,
+        status: "todo",
+        estimated_minutes: estimatedMinutes,
+      })
       .select("*, subtasks(id,title,done)")
       .single();
     if (error) {
@@ -406,8 +463,12 @@ export default function TodayDashboard() {
           t.id === tempId
             ? {
                 ...created,
+                ...resolveTiming("task", created.id, created),
                 title,
-                subtasks: normalizeSubtasks(created.subtasks),
+                subtasks: normalizeSubtasks(created.subtasks).map((sub) => ({
+                  ...sub,
+                  ...(sub.id ? resolveTiming("subtask", sub.id, sub) : {}),
+                })),
               }
             : t
         )
@@ -419,14 +480,24 @@ export default function TodayDashboard() {
   // Toggle Task Completion (Optimistic)
   async function toggleTask(t: Task) {
     const nextStatus = t.status === "completed" ? "todo" : "completed";
+    const done = nextStatus === "completed";
+    const clearTimer = done || t.status === "completed";
     setTasks((prev) =>
-      prev.map((x) => (x.id === t.id ? { ...x, status: nextStatus } : x))
+      prev.map((x) =>
+        x.id === t.id
+          ? {
+              ...x,
+              status: nextStatus,
+              ...(clearTimer ? { timer_started_at: null } : {}),
+            }
+          : x
+      )
     );
     const { error } = await sb
       .from("tasks")
       .update({
         status: nextStatus,
-        completed_at: nextStatus === "completed" ? new Date().toISOString() : null,
+        completed_at: done ? new Date().toISOString() : null,
       })
       .eq("id", t.id);
     if (error) {
@@ -435,12 +506,102 @@ export default function TodayDashboard() {
       loadDay();
       return;
     }
-    awardPoints(
-      nextStatus === "completed" ? 1 : -1,
-      nextStatus === "completed" ? "Task completed" : "Task undone"
-    );
-    if (nextStatus === "completed") triggerCompanionReaction("Task complete! You did it! 🎉");
+    if (clearTimer) void persistTiming("task", t.id, { timer_started_at: null });
+    if (done) {
+      awardTaskPoints(t.id, getPriorityReward(t.priority), "Task completed");
+      triggerCompanionReaction("Task complete! You did it! 🎉");
+    } else {
+      reverseTaskPoints(t.id, "Task undone");
+    }
     scheduleSocialSync({ stats: true });
+  }
+
+  // ── Timed task / subtask actions ──────────────────────────────────────────
+  function startTaskTimer(t: Task) {
+    if (t.status === "completed" || !t.id) return;
+    const startedAt = new Date().toISOString();
+    setTasks((prev) =>
+      prev.map((x) => (x.id === t.id ? { ...x, timer_started_at: startedAt } : x))
+    );
+    void persistTiming("task", t.id, { timer_started_at: startedAt });
+  }
+
+  async function finishTaskTimer(t: Task) {
+    const startedAt = t.timer_started_at;
+    if (!startedAt || t.status === "completed" || !t.id) return;
+    if (finishingTaskRef.current.has(t.id)) return;
+    finishingTaskRef.current.add(t.id);
+    const elapsedMinutes = elapsedMinutesSince(startedAt);
+    const estimatedMinutes = getTaskEstimatedMinutes(t.estimated_minutes);
+    const result = calculateTimedReward(
+      getPriorityReward(t.priority),
+      estimatedMinutes,
+      elapsedMinutes
+    );
+    const actualMinutes = Math.max(1, Math.round(elapsedMinutes));
+    const previous = t;
+
+    setTasks((prev) =>
+      prev.map((x) =>
+        x.id === t.id
+          ? {
+              ...x,
+              status: "completed",
+              timer_started_at: null,
+              actual_minutes: actualMinutes,
+            }
+          : x
+      )
+    );
+
+    try {
+      const { error } = await sb
+        .from("tasks")
+        .update({
+          status: "completed",
+          completed_at: new Date().toISOString(),
+          actual_minutes: actualMinutes,
+        })
+        .eq("id", t.id);
+      if (error) {
+        setErr(error.message);
+        setTasks((prev) => prev.map((x) => (x.id === t.id ? previous : x)));
+        return;
+      }
+      void persistTiming("task", t.id, {
+        timer_started_at: null,
+        actual_minutes: actualMinutes,
+      });
+      const awarded = awardTaskPoints(t.id, result.reward, result.label);
+      if (awarded > 0) {
+        triggerCompanionReaction("Task complete! You did it! 🎉");
+      }
+      scheduleSocialSync({ stats: true });
+    } finally {
+      finishingTaskRef.current.delete(t.id);
+    }
+  }
+
+  function handleStartSubtask(t: Task, sub: Subtask) {
+    if (!sub.id || sub.done) return;
+    startSubtaskTimer(t.id, sub.id);
+  }
+
+  async function handleFinishSubtask(t: Task, sub: Subtask) {
+    if (!sub.id || sub.done || !sub.timer_started_at) return;
+    const elapsedMinutes = elapsedMinutesSince(sub.timer_started_at);
+    const estimatedMinutes = getSubtaskEstimatedMinutes(sub.estimated_minutes);
+    const result = calculateTimedReward(
+      getPriorityReward(t.priority),
+      estimatedMinutes,
+      elapsedMinutes
+    );
+    const res = await finishSubtaskTimer(t.id, sub.id, {
+      reward: result.reward,
+      label: result.label,
+      actualMinutes: Math.max(1, Math.round(elapsedMinutes)),
+    });
+    if (res.error) setErr(res.error);
   }
 
   // Delete Task — optimistic with rollback
@@ -707,6 +868,16 @@ export default function TodayDashboard() {
           </div>
 
           <div className="flex items-center gap-2 justify-end">
+            <input
+              type="number"
+              min={1}
+              inputMode="numeric"
+              value={quickTaskEst}
+              onChange={(e) => setQuickTaskEst(e.target.value)}
+              placeholder="Est. 30m"
+              aria-label="Estimated minutes"
+              className="w-24 rounded-xl border border-white/10 bg-card px-2.5 py-2 text-xs text-mute outline-none focus:border-accent"
+            />
             <select
               value={quickTaskPrio}
               onChange={(e) => setQuickTaskPrio(e.target.value as any)}
@@ -820,6 +991,13 @@ export default function TodayDashboard() {
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
+                      <RewardTimerButton
+                        startedAt={t.timer_started_at}
+                        estimatedMinutes={getTaskEstimatedMinutes(t.estimated_minutes)}
+                        disabled={t.status === "completed"}
+                        onStart={() => startTaskTimer(t)}
+                        onFinish={() => void finishTaskTimer(t)}
+                      />
                       <span className="rounded-md bg-bad/15 px-2 py-0.5 text-xs font-medium text-bad">
                         Due {t.due_date}
                       </span>
@@ -837,6 +1015,8 @@ export default function TodayDashboard() {
                     onToggle={(sub) => {
                       if (sub.id) toggleSubtask(t.id, sub.id);
                     }}
+                    onStartTimer={(sub) => handleStartSubtask(t, sub)}
+                    onFinishTimer={(sub) => void handleFinishSubtask(t, sub)}
                     className="ml-8"
                   />
                 </div>
@@ -931,6 +1111,13 @@ export default function TodayDashboard() {
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
+                      <RewardTimerButton
+                        startedAt={t.timer_started_at}
+                        estimatedMinutes={getTaskEstimatedMinutes(t.estimated_minutes)}
+                        disabled={isDone}
+                        onStart={() => startTaskTimer(t)}
+                        onFinish={() => void finishTaskTimer(t)}
+                      />
                       {subtasks.length > 0 && (
                         <span
                           className="badge bg-surface text-mute border-white/5"
@@ -955,6 +1142,8 @@ export default function TodayDashboard() {
                     onToggle={(sub) => {
                       if (sub.id) toggleSubtask(t.id, sub.id);
                     }}
+                    onStartTimer={(sub) => handleStartSubtask(t, sub)}
+                    onFinishTimer={(sub) => void handleFinishSubtask(t, sub)}
                     className="ml-8"
                   />
                 </div>
