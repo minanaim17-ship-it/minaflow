@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Avatar from "@/components/Avatar";
+import { isNudgeComment } from "@/lib/nudge";
 import {
   SUPPORT_REACTIONS,
   isFocusingNow,
@@ -111,7 +112,7 @@ export default function SupportPanel({
   const comments = useMemo(
     () =>
       targetInteractions
-        .filter((i) => i.type === "comment" && i.comment)
+        .filter((i) => i.type === "comment" && i.comment && !isNudgeComment(i.comment))
         .slice()
         .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
     [targetInteractions]

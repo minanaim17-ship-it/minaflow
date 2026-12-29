@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { BellIcon, BellOffIcon } from "@/components/Icons";
 import {
   markAllSocialNotificationsRead,
@@ -160,6 +161,7 @@ export function SocialAlertsToggle({
 
 export function SocialNotificationsBell() {
   const state = useSocialNotifications();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const unread = state.unreadCount;
@@ -218,7 +220,7 @@ export function SocialNotificationsBell() {
             <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5 sm:pb-3">
               <div className="min-w-0">
                 <div className="break-words text-xs font-semibold text-white">Social Notifications</div>
-                <div className="break-words text-[10px] text-mute">Gifts, reactions &amp; support comments</div>
+                <div className="break-words text-[10px] text-mute">Gifts, reactions, comments &amp; nudges</div>
               </div>
               <button
                 type="button"
@@ -239,7 +241,13 @@ export function SocialNotificationsBell() {
                   <li key={notification.id}>
                     <button
                       type="button"
-                      onClick={() => markSocialNotificationRead(notification.id)}
+                      onClick={() => {
+                        markSocialNotificationRead(notification.id);
+                        if (notification.kind === "nudge") {
+                          setOpen(false);
+                          router.push("/pomodoro");
+                        }
+                      }}
                       className={`flex w-full items-start gap-2 px-2 py-2.5 text-left transition hover:bg-white/5 sm:px-1 ${
                         notification.read ? "opacity-65" : ""
                       }`}

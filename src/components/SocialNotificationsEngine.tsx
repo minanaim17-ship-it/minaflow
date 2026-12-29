@@ -42,32 +42,39 @@ function SocialNotificationToasts() {
       aria-live="polite"
       aria-atomic="false"
     >
-      {toasts.map((toast) => (
-        <div
-          key={toast.id}
-          className="mf-toast pointer-events-auto flex w-full items-start gap-2.5 rounded-2xl border border-accent/35 bg-card/95 px-3.5 py-3 text-white shadow-glow backdrop-blur-md"
-        >
-          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent/20 text-accentLight">
-            <BellIcon className="h-3.5 w-3.5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-accentLight">
-              Social notification
-            </div>
-            <p className="mt-0.5 break-words text-xs font-medium leading-relaxed text-slate-100">
-              {toast.message}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => dismissSocialToast(toast.id)}
-            className="shrink-0 rounded-lg p-1 text-mute transition hover:bg-white/10 hover:text-white"
-            aria-label="Dismiss social notification"
+      {toasts.map((toast) => {
+        const isNudge = toast.kind === "nudge";
+        return (
+          <div
+            key={toast.id}
+            className="mf-toast pointer-events-auto flex w-full items-start gap-2.5 rounded-2xl border border-accent/35 bg-card/95 px-3.5 py-3 text-white shadow-glow backdrop-blur-md"
           >
-            <XIcon className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      ))}
+            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent/20 text-accentLight">
+              {isNudge ? (
+                <span className="text-sm leading-none" aria-hidden="true">👋</span>
+              ) : (
+                <BellIcon className="h-3.5 w-3.5" />
+              )}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-accentLight">
+                {isNudge ? "Study nudge" : "Social notification"}
+              </div>
+              <p className="mt-0.5 break-words text-xs font-medium leading-relaxed text-slate-100">
+                {toast.message}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => dismissSocialToast(toast.id)}
+              className="shrink-0 rounded-lg p-1 text-mute transition hover:bg-white/10 hover:text-white"
+              aria-label={isNudge ? "Dismiss study nudge" : "Dismiss social notification"}
+            >
+              <XIcon className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { formatNudgeComment, isNudgeMessage } from "@/lib/nudge";
 import {
   BUNDOQ_PIXEL_PET_TYPE,
   EXCLUSIVE_DOG_PET_TYPE,
@@ -1042,6 +1043,27 @@ export async function sendInteraction(input: {
   } catch (e) {
     return e instanceof Error ? e.message : "Could not send support.";
   }
+}
+
+export async function sendNudge(
+  targetUserId: string,
+  message: string
+): Promise<string | null> {
+  const selected = message.trim();
+  if (!isNudgeMessage(selected)) return "Choose a nudge message.";
+  const error = await sendInteraction({
+    targetUserId,
+    type: "comment",
+    comment: formatNudgeComment(selected),
+  });
+  if (!error) return null;
+  if (error.toLowerCase().includes("accepted friends")) {
+    return "You can only nudge accepted friends.";
+  }
+  if (error.toLowerCase().includes("support yourself")) {
+    return "You can't nudge yourself.";
+  }
+  return error;
 }
 
 function friendlyGiftError(message: string): string {

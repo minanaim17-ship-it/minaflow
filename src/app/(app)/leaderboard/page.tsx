@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Avatar from "@/components/Avatar";
 import GiftComposer from "@/components/GiftComposer";
+import NudgeButton from "@/components/NudgeButton";
 import SupportPanel, { FocusingNowBadge } from "@/components/SupportPanel";
 import { CopyIcon, CrownIcon, TrophyIcon, UsersIcon } from "@/components/Icons";
 import {
@@ -527,8 +528,16 @@ export default function LeaderboardPage() {
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 flex-col justify-center text-right">
-                        <div className="text-sm font-bold text-white">{view.primary}</div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <div className="flex shrink-0 flex-col justify-center text-right">
+                          <div className="text-sm font-bold text-white">{view.primary}</div>
+                        </div>
+                        {!entry.isMe && (
+                          <NudgeButton
+                            targetUserId={entry.profile.user_id}
+                            targetName={entry.profile.display_name}
+                          />
+                        )}
                       </div>
                     </div>
 
@@ -838,6 +847,10 @@ export default function LeaderboardPage() {
                           </div>
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
+                          <NudgeButton
+                            targetUserId={friend.user_id}
+                            targetName={friend.display_name}
+                          />
                           <button
                             type="button"
                             className="btn-secondary !px-2.5 !py-1.5 text-xs"

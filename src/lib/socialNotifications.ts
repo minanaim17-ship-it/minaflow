@@ -1,13 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  installNudgeAudioUnlock,
+  parseNudgeComment,
+  playNudgeSound,
+  readNudgeEnabled,
+  stopNudgeSound,
+  writeNudgeEnabled,
+} from "@/lib/nudge";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { notifySocialUpdated } from "@/lib/social";
 
 export const SOCIAL_NOTIF_SOUND_MAX_BYTES = 3 * 1024 * 1024;
 export const SOCIAL_NOTIF_ALLOWED_EXTENSIONS = ["mp3", "wav", "ogg", "m4a"] as const;
 
-export type SocialNotificationKind = "gift" | "reaction" | "comment";
+export type SocialNotificationKind = "gift" | "reaction" | "comment" | "nudge";
 
 export type SocialNotification = {
   id: string;
@@ -29,6 +37,7 @@ export type SocialNotificationToast = {
 export type SocialNotificationsState = {
   loaded: boolean;
   enabled: boolean;
+  nudgeEnabled: boolean;
   soundUrl: string | null;
   soundName: string | null;
   notifications: SocialNotification[];
@@ -55,6 +64,7 @@ const POLL_INTERVAL_MS = 25000;
 const DEFAULT_STATE: SocialNotificationsState = {
   loaded: false,
   enabled: true,
+  nudgeEnabled: true,
   soundUrl: null,
   soundName: null,
   notifications: [],
@@ -75,7 +85,12 @@ function emit() {
 
 function updateState(patch: Partial<SocialNotificationsState>) {
   const next = { ...state, ...patch };
-  next.unreadCount = next.notifications.reduce((count, item) => count + (item.read ? 0 : 1), 0);
+  next.unreadCount = next.notifications.reduce(
+    (count, item) =>
+      count +
+      (!item.read && !(item.kind === "nudge" && !next.nudgeEnabled) ? 1 : 0),
+    0
+  );
   state = next;
   emit();
 }
@@ -161,7 +176,10 @@ function readLocalList(): SocialNotification[] {
       if (!entry || typeof entry !== "object") continue;
       const item = entry as Record<string, unknown>;
       const kind =
-        item.kind === "gift" || item.kind === "reaction" || item.kind === "comment"
+        item.kind === "gift" ||
+        item.kind === "reaction" ||
+        item.kind === "comment" ||
+        item.kind === "nudge"
           ? item.kind
           : null;
       if (
@@ -256,7 +274,10 @@ export function initSocialNotifications(): Promise<void> {
     const localSettings = readLocalSettings();
     const localList = readLocalList();
 
-    const initialPatch: Partial<SocialNotificationsState> = { loaded: true };
+    const initialPatch: Partial<SocialNotificationsState> = {
+      loaded: true,
+      nudgeEnabled: readNudgeEnabled(),
+    };
     if (localSettings) {
       initialPatch.enabled = localSettings.social_notif_enabled;
       initialPatch.soundUrl = localSettings.social_notif_sound_url;
@@ -332,6 +353,15 @@ export async function setSocialNotifEnabled(enabled: boolean): Promise<string | 
     sound_name: state.soundName,
   });
   return updateProfileSettings({ social_notif_enabled: enabled });
+}
+
+export function setNudgeEnabled(enabled: boolean): void {
+  if (!enabled) {
+    clearNudgeToasts();
+    stopNudgeSound();
+  }
+  writeNudgeEnabled(enabled);
+  updateState({ nudgeEnabled: enabled });
 }
 
 // ── Sound upload / reset / test ──────────────────────────────────────────────
@@ -628,7 +658,9 @@ export async function requestBrowserNotificationPermission(): Promise<BrowserNot
 }
 
 function fireBrowserNotification(notification: SocialNotification) {
-  if (!state.enabled) return;
+  const alertsEnabled =
+    notification.kind === "nudge" ? state.nudgeEnabled : state.enabled;
+  if (!alertsEnabled) return;
   if (typeof window === "undefined" || typeof Notification === "undefined") return;
   if (!document.hidden) return;
   let permission: NotificationPermission;
@@ -641,11 +673,13 @@ function fireBrowserNotification(notification: SocialNotification) {
 
   try {
     const title =
-      notification.kind === "gift"
-        ? "🎁 New gift on MinaFlow"
-        : notification.kind === "reaction"
-          ? "New reaction on MinaFlow"
-          : "New support message on MinaFlow";
+      notification.kind === "nudge"
+        ? "👋 Study nudge from a friend"
+        : notification.kind === "gift"
+          ? "🎁 New gift on MinaFlow"
+          : notification.kind === "reaction"
+            ? "New reaction on MinaFlow"
+            : "New support message on MinaFlow";
     const browserNotification = new Notification(title, {
       body: notification.message,
       tag: notification.id,
@@ -657,6 +691,9 @@ function fireBrowserNotification(notification: SocialNotification) {
       try {
         window.focus();
         browserNotification.close();
+        if (notification.kind === "nudge") {
+          window.location.assign("/pomodoro");
+        }
       } catch {
         // Ignore focus errors.
       }
@@ -674,6 +711,22 @@ function clearSocialToasts() {
   for (const timer of toastTimers.values()) clearTimeout(timer);
   toastTimers.clear();
   if (state.toasts.length) updateState({ toasts: [] });
+}
+
+function clearNudgeToasts() {
+  let changed = false;
+  for (const toast of state.toasts) {
+    if (toast.kind !== "nudge") continue;
+    const timer = toastTimers.get(toast.id);
+    if (timer) {
+      clearTimeout(timer);
+      toastTimers.delete(toast.id);
+    }
+    changed = true;
+  }
+  if (changed) {
+    updateState({ toasts: state.toasts.filter((toast) => toast.kind !== "nudge") });
+  }
 }
 
 export function dismissSocialToast(id: string) {
@@ -712,7 +765,7 @@ export function markSocialNotificationRead(id: string) {
 }
 
 export function markAllSocialNotificationsRead() {
-  if (state.unreadCount === 0) return;
+  if (!state.notifications.some((item) => !item.read)) return;
   const next = state.notifications.map((item) =>
     item.read ? item : { ...item, read: true }
   );
@@ -728,7 +781,15 @@ function addNotification(notification: SocialNotification, live: boolean) {
   writeLocalList(next);
 
   if (live) {
-    if (state.enabled) {
+    if (notification.kind === "nudge") {
+      if (state.nudgeEnabled) {
+        showSocialToast(notification);
+        fireBrowserNotification(notification);
+        void playNudgeSound().catch((error) => {
+          console.warn("[Nudge] Incoming nudge sound failed:", error);
+        });
+      }
+    } else if (state.enabled) {
       showSocialToast(notification);
       fireBrowserNotification(notification);
       void playSocialNotificationSound();
@@ -752,7 +813,7 @@ type ParsedInteraction = {
   id: string;
   senderId: string;
   targetUserId: string;
-  type: "reaction" | "comment";
+  type: "reaction" | "comment" | "nudge";
   emoji: string;
   comment: string;
   createdAt: string;
@@ -843,7 +904,21 @@ function parseInteractionRow(row: Record<string, unknown>): ParsedInteraction | 
   if (!id || !senderId || !targetUserId || !createdAt || !type) return null;
   const emoji = typeof row.emoji === "string" ? row.emoji.trim() : "";
   const comment = typeof row.comment === "string" ? row.comment.trim() : "";
-  if (type === "comment" && !comment) return null;
+  if (type === "comment") {
+    if (!comment) return null;
+    const nudgeMessage = parseNudgeComment(comment);
+    if (nudgeMessage) {
+      return {
+        id,
+        senderId,
+        targetUserId,
+        type: "nudge",
+        emoji: "👋",
+        comment: nudgeMessage,
+        createdAt,
+      };
+    }
+  }
   return {
     id,
     senderId,
@@ -876,6 +951,17 @@ function buildInteractionNotification(
   senderName: string,
   read: boolean
 ): SocialNotification {
+  if (interaction.type === "nudge") {
+    return {
+      id: `interaction:${interaction.id}`,
+      kind: "nudge",
+      senderId: interaction.senderId,
+      senderName,
+      message: `👋 ${senderName} nudged you: ${interaction.comment}`,
+      createdAt: interaction.createdAt,
+      read,
+    };
+  }
   const message =
     interaction.type === "reaction"
       ? `${interaction.emoji} ${senderName} reacted to you`
@@ -908,6 +994,7 @@ export async function startSocialNotificationsEngine(): Promise<() => void> {
 
   const uid = userId;
   installSocialAudioUnlock();
+  installNudgeAudioUnlock();
 
   for (const item of state.notifications) seenNotificationIds.add(item.id);
 

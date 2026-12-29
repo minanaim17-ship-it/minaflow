@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Avatar from "@/components/Avatar";
 import SocialNotificationsSettings from "@/components/SocialNotificationsSettings";
+import NudgeSettings from "@/components/NudgeSettings";
 import { EngineeringThemeSwitcher } from "@/components/EngineeringThemeProvider";
 import {
   BUNDOQ_PIXEL_PET_ID,
@@ -1081,6 +1082,9 @@ export default function ProfileModal() {
 
         {/* Social notifications */}
         <SocialNotificationsSettings />
+
+        {/* Friend nudges */}
+        <NudgeSettings />
 
         {/* Privacy Lock (client-side E2EE) */}
         <div id="privacy-lock-section" className="mb-5 rounded-xl border border-white/10 bg-surface/50 p-3.5">
