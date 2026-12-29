@@ -236,6 +236,11 @@ function BlossomBackdrop() {
   );
 }
 
+function BackdropIllustration({ src, className }: { src: string; className: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt="" aria-hidden="true" draggable={false} className={`mf-illustration ${className}`} />;
+}
+
 function EngineeringBackdrop({ theme }: { theme: EngineeringTheme }) {
   if (theme === "classic") return null;
   return (
@@ -243,7 +248,19 @@ function EngineeringBackdrop({ theme }: { theme: EngineeringTheme }) {
       className={`mf-theme-backdrop ${theme === "mech_lab" ? "mf-backdrop-lab" : "mf-backdrop-blossom"}`}
       aria-hidden="true"
     >
-      {theme === "mech_lab" ? <MechLabBackdrop /> : <BlossomBackdrop />}
+      {theme === "mech_lab" ? (
+        <>
+          <MechLabBackdrop />
+          <BackdropIllustration src="/themes/lab-piston.png" className="mf-illus-piston" />
+          <BackdropIllustration src="/themes/lab-robot-arm.png" className="mf-illus-robot" />
+        </>
+      ) : (
+        <>
+          <BlossomBackdrop />
+          <BackdropIllustration src="/themes/blossom-piston.png" className="mf-illus-piston" />
+          <BackdropIllustration src="/themes/blossom-robot-arm.png" className="mf-illus-robot" />
+        </>
+      )}
       {theme === "mech_blossom" &&
         Array.from({ length: 8 }).map((_, i) => <span key={i} className="mf-particle" />)}
     </div>
@@ -308,7 +325,7 @@ export function EngineeringThemeProvider({ children }: { children: React.ReactNo
   return (
     <ThemeContext.Provider value={value}>
       <EngineeringBackdrop theme={theme} />
-      <div className="relative z-10">{children}</div>
+      <div className="relative z-30">{children}</div>
     </ThemeContext.Provider>
   );
 }
