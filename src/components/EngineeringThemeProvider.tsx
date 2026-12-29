@@ -15,9 +15,10 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { MechaReactionOverlay } from "@/components/MechaModeUI";
 import "@/styles/engineering-themes.css";
 
-export type EngineeringTheme = "classic" | "mech_lab" | "mech_blossom";
+export type EngineeringTheme = "classic" | "mech_lab" | "mech_blossom" | "mecha_mode";
 
 const STORAGE_KEY = "minaflow.engineering-theme";
 const ALLOWED_EMAILS = new Set([
@@ -26,9 +27,10 @@ const ALLOWED_EMAILS = new Set([
 ]);
 
 const THEME_OPTIONS: { id: EngineeringTheme; label: string; title: string }[] = [
-  { id: "classic", label: "Classic", title: "الكلاسيك" },
-  { id: "mech_lab", label: "Mech Lab", title: "هندسي — ميكاترونكس & ميكانيكا" },
-  { id: "mech_blossom", label: "Mech Blossom", title: "بناتي — هندسة الميكانيكا" },
+  { id: "classic", label: "Classic", title: "Classic theme" },
+  { id: "mech_lab", label: "Mech Lab", title: "Mech Lab — mechatronics & mechanics" },
+  { id: "mech_blossom", label: "Mech Blossom", title: "Mech Blossom — mechanical engineering" },
+  { id: "mecha_mode", label: "Mecha Mode", title: "Mecha Mode — robotics & mechatronics" },
 ];
 
 type ThemeContextValue = {
@@ -43,14 +45,27 @@ const ThemeContext = createContext<ThemeContextValue>({
   setTheme: () => {},
 });
 
+export function useEngineeringTheme(): ThemeContextValue {
+  return useContext(ThemeContext);
+}
+
 function isAllowedEmail(email: string | null | undefined) {
   return !!email && ALLOWED_EMAILS.has(email.trim().toLowerCase());
+}
+
+function isSelectableTheme(value: string | null): value is EngineeringTheme {
+  return (
+    value === "classic" ||
+    value === "mech_lab" ||
+    value === "mech_blossom" ||
+    value === "mecha_mode"
+  );
 }
 
 function readSavedTheme(): EngineeringTheme {
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (saved === "mech_lab" || saved === "mech_blossom") return saved;
+    if (isSelectableTheme(saved)) return saved;
   } catch {
     /* localStorage unavailable */
   }
@@ -174,6 +189,54 @@ function MechLabBackdrop() {
   );
 }
 
+function MechaBackdrop() {
+  return (
+    <svg className="mf-backdrop-svg mf-mecha-svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      {/* Blueprint arcs and HUD framing */}
+      <g className="mf-drafting-arc">
+        <path d="M 0 280 A 280 280 0 0 1 280 0" />
+        <path d="M 1440 620 A 280 280 0 0 1 1160 900" />
+      </g>
+      <g className="mf-drafting-line">
+        <path d="M 0 44 H 330" />
+        <path d="M 44 0 V 290" />
+        <path d="M 1440 856 H 1110" />
+        <path d="M 1396 900 V 610" />
+        <path d="M 1130 44 H 1220" />
+        <path d="M 44 610 H 150" />
+      </g>
+      <circle className="mf-drafting-dot" cx="330" cy="44" r="3" />
+      <circle className="mf-drafting-dot" cx="1110" cy="856" r="3" />
+      <text className="mf-dim-label" x="58" y="34">MECHA MODE // SYS 01</text>
+      <text className="mf-dim-label" x="1144" y="844">TORQUE 248 NM</text>
+
+      {/* Interlocking mechanical gear pair — top right */}
+      <g transform="translate(1322 126)">
+        <g className="mf-gear-cw" style={{ animationDuration: "40s" }}>
+          <Gear teeth={12} outerR={90} innerR={32} />
+        </g>
+      </g>
+      <g transform="translate(1192 200)">
+        <g className="mf-gear-ccw" style={{ animationDuration: "24s" }}>
+          <Gear teeth={8} outerR={56} innerR={21} />
+        </g>
+      </g>
+
+      {/* Interlocking mechanical gear pair — bottom left */}
+      <g transform="translate(132 786)">
+        <g className="mf-gear-ccw" style={{ animationDuration: "38s" }}>
+          <Gear teeth={12} outerR={84} innerR={30} />
+        </g>
+      </g>
+      <g transform="translate(250 716)">
+        <g className="mf-gear-cw" style={{ animationDuration: "23s" }}>
+          <Gear teeth={8} outerR={52} innerR={19} />
+        </g>
+      </g>
+    </svg>
+  );
+}
+
 function BlossomBackdrop() {
   return (
     <svg className="mf-backdrop-svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -238,27 +301,48 @@ function BlossomBackdrop() {
 
 function BackdropIllustration({ src, className }: { src: string; className: string }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt="" aria-hidden="true" draggable={false} className={`mf-illustration ${className}`} />;
+  return <img src={src} alt="" aria-hidden="true" draggable={false} decoding="async" className={`mf-illustration ${className}`} />;
 }
 
 function EngineeringBackdrop({ theme }: { theme: EngineeringTheme }) {
   if (theme === "classic") return null;
+  const backdropClass =
+    theme === "mech_lab"
+      ? "mf-backdrop-lab"
+      : theme === "mecha_mode"
+      ? "mf-backdrop-mecha"
+      : "mf-backdrop-blossom";
   return (
-    <div
-      className={`mf-theme-backdrop ${theme === "mech_lab" ? "mf-backdrop-lab" : "mf-backdrop-blossom"}`}
-      aria-hidden="true"
-    >
+    <div className={`mf-theme-backdrop ${backdropClass}`} aria-hidden="true">
       {theme === "mech_lab" ? (
         <>
           <MechLabBackdrop />
           <BackdropIllustration src="/themes/lab-piston.png" className="mf-illus-piston" />
           <BackdropIllustration src="/themes/lab-robot-arm.png" className="mf-illus-robot" />
+          <BackdropIllustration src="/themes/mecha/crankshaft.png" className="mf-illus-lab-engine" />
+        </>
+      ) : theme === "mecha_mode" ? (
+        <>
+          <MechaBackdrop />
+          <BackdropIllustration src="/themes/mecha/robot-m.png" className="mf-illus-mecha-robot" />
+          <BackdropIllustration src="/themes/mecha/v8-engine.png" className="mf-illus-mecha-engine" />
+          <BackdropIllustration src="/themes/mecha/turbo.png" className="mf-illus-mecha-turbo" />
+          <BackdropIllustration src="/themes/mecha/pistons.png" className="mf-illus-mecha-piston" />
+          <BackdropIllustration src="/themes/mecha/arduino.png" className="mf-float-icon mf-float-arduino" />
+          <BackdropIllustration src="/themes/mecha/stm32.png" className="mf-float-icon mf-float-stm32" />
+          <BackdropIllustration src="/themes/mecha/servo.png" className="mf-float-icon mf-float-servo" />
+          <BackdropIllustration src="/themes/mecha/gear.png" className="mf-float-icon mf-float-gear" />
+          <BackdropIllustration src="/themes/mecha/robot-arm.png" className="mf-float-icon mf-float-robot-arm" />
+          <BackdropIllustration src="/themes/mecha/crankshaft.png" className="mf-float-icon mf-float-crankshaft" />
         </>
       ) : (
         <>
           <BlossomBackdrop />
-          <BackdropIllustration src="/themes/blossom-piston.png" className="mf-illus-piston" />
-          <BackdropIllustration src="/themes/blossom-robot-arm.png" className="mf-illus-robot" />
+          <BackdropIllustration src="/themes/blossom/turbo.png" className="mf-illus-piston" />
+          <BackdropIllustration src="/themes/blossom/robot-arm.png" className="mf-illus-robot" />
+          <BackdropIllustration src="/themes/blossom/cute-robot.png" className="mf-illus-blossom-cute" />
+          <BackdropIllustration src="/themes/blossom/engineer-book.png" className="mf-illus-blossom-book" />
+          <BackdropIllustration src="/themes/blossom/gears.png" className="mf-illus-blossom-gears" />
         </>
       )}
       {theme === "mech_blossom" &&
@@ -273,7 +357,7 @@ export function EngineeringThemeProvider({ children }: { children: React.ReactNo
 
   const setTheme = useCallback(
     (next: EngineeringTheme) => {
-      if (!allowed || (next !== "classic" && next !== "mech_lab" && next !== "mech_blossom")) {
+      if (!allowed || !isSelectableTheme(next)) {
         applyThemeAttribute("classic");
         setThemeState("classic");
         return;
@@ -325,6 +409,7 @@ export function EngineeringThemeProvider({ children }: { children: React.ReactNo
   return (
     <ThemeContext.Provider value={value}>
       <EngineeringBackdrop theme={theme} />
+      <MechaReactionOverlay active={theme === "mecha_mode"} />
       <div className="relative z-30">{children}</div>
     </ThemeContext.Provider>
   );
@@ -340,7 +425,7 @@ export function EngineeringThemeSwitcher() {
         <div className="text-xs font-semibold text-slate-100">Theme</div>
         <span className="text-[10px] text-mute">Allowed account</span>
       </div>
-      <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-card/70 p-1">
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-card/70 p-1">
         {THEME_OPTIONS.map((option) => {
           const active = theme === option.id;
           return (
@@ -349,7 +434,7 @@ export function EngineeringThemeSwitcher() {
               type="button"
               title={option.title}
               onClick={() => setTheme(option.id)}
-              className={`rounded-lg px-2 py-1.5 text-[11px] font-semibold transition ${
+              className={`rounded-lg px-2 py-1.5 text-[11px] font-semibold leading-tight transition ${
                 active
                   ? "bg-accent text-white shadow-glow"
                   : "text-mute hover:bg-white/5 hover:text-slate-200"

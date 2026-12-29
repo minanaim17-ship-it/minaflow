@@ -21,6 +21,8 @@ import {
 import SubtaskList, { type Subtask } from "@/components/SubtaskList";
 import ProtectedText from "@/components/ProtectedText";
 import RewardTimerButton from "@/components/RewardTimerButton";
+import { useEngineeringTheme } from "@/components/EngineeringThemeProvider";
+import { MechaMiniGauge } from "@/components/MechaModeUI";
 import {
   calculateTimedReward,
   elapsedMinutesSince,
@@ -170,6 +172,8 @@ function TaskSkeleton() {
 export default function Tasks() {
   const sb = useMemo(() => supabaseBrowser(), []);
   const e2ee = useE2EE();
+  const { theme } = useEngineeringTheme();
+  const mechaMode = theme === "mecha_mode";
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [err, setErr] = useState("");
@@ -812,6 +816,10 @@ export default function Tasks() {
   }, [tasks, q, fPrio, fStatus, fCat, fDate, sort]);
 
   const today = TODAY();
+  const shownCompleted = useMemo(
+    () => shown.filter((t) => t.status === "completed").length,
+    [shown]
+  );
 
   const Card = ({ t }: { t: Task }) => {
     const overdue = !!t.due_date && t.due_date < today && t.status !== "completed";
@@ -831,14 +839,14 @@ export default function Tasks() {
           <button
             type="button"
             onClick={() => setStatus(t, t.status === "completed" ? "todo" : "completed")}
-            className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-lg border transition-all ${
+            className={`mf-check-box mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-lg border transition-all ${
               t.status === "completed"
-                ? "border-accent bg-accent text-white"
+                ? "is-checked border-accent bg-accent text-white"
                 : "border-white/20 bg-surface hover:border-accent"
             }`}
             aria-label={`Toggle completion for ${t.title}`}
           >
-            {t.status === "completed" && <CheckIcon className="h-3.5 w-3.5" />}
+            {t.status === "completed" && <CheckIcon className="mf-check-mark h-3.5 w-3.5" />}
           </button>
 
           <div className="flex-1 cursor-pointer" onClick={() => edit(t)}>
@@ -946,6 +954,13 @@ export default function Tasks() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-3">
             <span>Tasks</span>
+            {mechaMode && shown.length > 0 && (
+              <MechaMiniGauge
+                value={Math.round((shownCompleted / shown.length) * 100)}
+                label="Tasks"
+                className="mf-mecha-header-gauge"
+              />
+            )}
             {tasks !== null && (
               <span className="rounded-full bg-surface border border-white/10 px-2.5 py-0.5 text-xs font-medium text-mute">
                 {shown.length} {shown.length === 1 ? "task" : "tasks"}

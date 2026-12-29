@@ -42,13 +42,13 @@ export default function SubtaskList({
               e.stopPropagation();
               onToggle(sub, idx);
             }}
-            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-all ${
+            className={`mf-check-box flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-all ${
               sub.done
-                ? "border-accent bg-accent text-white"
+                ? "is-checked border-accent bg-accent text-white"
                 : "border-white/20 bg-surface hover:border-accent"
             }`}
           >
-            {sub.done && <CheckIcon className="h-2.5 w-2.5" />}
+            {sub.done && <CheckIcon className="mf-check-mark h-2.5 w-2.5" />}
           </button>
           <span
             className={`min-w-0 flex-1 text-xs transition ${

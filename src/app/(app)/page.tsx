@@ -26,6 +26,8 @@ import {
 } from "@/lib/e2ee";
 import Avatar from "@/components/Avatar";
 import StudyToday from "@/components/StudyToday";
+import { useEngineeringTheme } from "@/components/EngineeringThemeProvider";
+import { MechaDailyMeter, MechaMiniGauge } from "@/components/MechaModeUI";
 import SubtaskList, { type Subtask } from "@/components/SubtaskList";
 import ProtectedText from "@/components/ProtectedText";
 import RewardTimerButton from "@/components/RewardTimerButton";
@@ -115,6 +117,8 @@ export default function TodayDashboard() {
   const today = useMemo(() => iso(new Date()), []);
   const profile = useGamification();
   const e2ee = useE2EE();
+  const { theme } = useEngineeringTheme();
+  const mechaMode = theme === "mecha_mode";
 
   const [loading, setLoading] = useState(true);
   const [userName, setUserName] = useState("User");
@@ -897,28 +901,37 @@ export default function TodayDashboard() {
         </div>
       </form>
 
-      {/* Daily Progress Bar */}
+      {/* Daily Progress Bar / Mecha Productivity Meter */}
       {todaysTasks.length > 0 && (
-        <div className="card space-y-3 bg-gradient-to-r from-surface via-card to-surface">
-          <div className="flex items-center justify-between text-sm">
-            <div className="flex items-center gap-2">
-              <SparklesIcon className="h-4 w-4 text-accentLight" />
-              <span className="font-medium text-slate-200">Daily Completion</span>
+        mechaMode ? (
+          <MechaDailyMeter
+            done={doneCount}
+            total={todaysTasks.length}
+            remaining={remainingCount}
+            percent={progressPercent}
+          />
+        ) : (
+          <div className="card space-y-3 bg-gradient-to-r from-surface via-card to-surface">
+            <div className="flex items-center justify-between text-sm">
+              <div className="flex items-center gap-2">
+                <SparklesIcon className="h-4 w-4 text-accentLight" />
+                <span className="font-medium text-slate-200">Daily Completion</span>
+              </div>
+              <span className="font-semibold text-accentLight">{progressPercent}%</span>
             </div>
-            <span className="font-semibold text-accentLight">{progressPercent}%</span>
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface border border-white/5">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-accent to-purple-400 transition-all duration-500 ease-out"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+            <p className="text-xs text-mute">
+              {doneCount === todaysTasks.length
+                ? "All caught up for today! Outstanding work. 🎉"
+                : `${doneCount} of ${todaysTasks.length} tasks completed today (${remainingCount} left).`}
+            </p>
           </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface border border-white/5">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-accent to-purple-400 transition-all duration-500 ease-out"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
-          <p className="text-xs text-mute">
-            {doneCount === todaysTasks.length
-              ? "All caught up for today! Outstanding work. 🎉"
-              : `${doneCount} of ${todaysTasks.length} tasks completed today (${remainingCount} left).`}
-          </p>
-        </div>
+        )
       )}
 
       <StudyToday />
@@ -982,10 +995,12 @@ export default function TodayDashboard() {
                     <div className="flex items-center gap-3">
                       <button
                         onClick={() => toggleTask(t)}
-                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-white/20 bg-surface hover:border-accent"
+                        className={`mf-check-box flex h-5 w-5 shrink-0 items-center justify-center rounded border border-white/20 bg-surface hover:border-accent ${
+                          t.status === "completed" ? "is-checked" : ""
+                        }`}
                         title="Mark done"
                       >
-                        {t.status === "completed" && <CheckIcon className="h-3.5 w-3.5" />}
+                        {t.status === "completed" && <CheckIcon className="mf-check-mark h-3.5 w-3.5" />}
                       </button>
                       <span className="font-medium text-slate-200"><ProtectedText text={t.title} /></span>
                     </div>
@@ -1092,14 +1107,14 @@ export default function TodayDashboard() {
                     <div className="flex items-center gap-3 flex-1 min-w-0">
                       <button
                         onClick={() => toggleTask(t)}
-                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-lg border transition-all ${
+                        className={`mf-check-box flex h-5 w-5 shrink-0 items-center justify-center rounded-lg border transition-all ${
                           isDone
-                            ? "border-accent bg-accent text-white shadow-glow"
+                            ? "is-checked border-accent bg-accent text-white shadow-glow"
                             : "border-white/20 bg-surface hover:border-accent"
                         }`}
                         aria-label="Toggle completion"
                       >
-                        {isDone && <CheckIcon className="h-3.5 w-3.5" />}
+                        {isDone && <CheckIcon className="mf-check-mark h-3.5 w-3.5" />}
                       </button>
                       <span
                         className={`text-sm font-medium transition ${
@@ -1164,6 +1179,12 @@ export default function TodayDashboard() {
             </div>
           </div>
           <div className="flex items-center gap-3">
+            {mechaMode && habits.length > 0 && (
+              <MechaMiniGauge
+                value={Math.round((habitCompletedIds.filter((id) => habits.some((h) => h.id === id)).length / habits.length) * 100)}
+                label="Habits"
+              />
+            )}
             <span className="text-xs text-mute font-medium">
               {habitCompletedIds.length}/{habits.length} Done
             </span>
@@ -1201,13 +1222,13 @@ export default function TodayDashboard() {
                 >
                   <button
                     type="button"
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-all ${
+                    className={`mf-check-box flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-all ${
                       isDone
-                        ? "bg-gradient-to-tr from-accent to-purple-500 text-white shadow-glow"
+                        ? "is-checked bg-gradient-to-tr from-accent to-purple-500 text-white shadow-glow"
                         : "border border-white/20 bg-card hover:border-accent"
                     }`}
                   >
-                    {isDone && <CheckIcon className="h-3.5 w-3.5" />}
+                    {isDone && <CheckIcon className="mf-check-mark h-3.5 w-3.5" />}
                   </button>
                   <div className="flex-1 min-w-0">
                     <p
