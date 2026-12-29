@@ -21,8 +21,7 @@ import {
 import SubtaskList, { type Subtask } from "@/components/SubtaskList";
 import ProtectedText from "@/components/ProtectedText";
 import RewardTimerButton from "@/components/RewardTimerButton";
-import { useEngineeringTheme } from "@/components/EngineeringThemeProvider";
-import { MechaMiniGauge } from "@/components/MechaModeUI";
+import { EngineeringMiniGauge } from "@/components/EngineeringThemeUI";
 import {
   calculateTimedReward,
   elapsedMinutesSince,
@@ -172,8 +171,6 @@ function TaskSkeleton() {
 export default function Tasks() {
   const sb = useMemo(() => supabaseBrowser(), []);
   const e2ee = useE2EE();
-  const { theme } = useEngineeringTheme();
-  const mechaMode = theme === "mecha_mode";
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [err, setErr] = useState("");
@@ -831,7 +828,7 @@ export default function Tasks() {
       <div
         draggable
         onDragStart={(e) => e.dataTransfer.setData("id", t.id)}
-        className={`group card card-hover flex flex-col gap-2.5 p-3.5 transition-all ${
+        className={`group card card-hover mf-eng-hover flex flex-col gap-2.5 p-3.5 transition-all ${
           overdue ? "border-bad/40 bg-bad/[0.03]" : ""
         }`}
       >
@@ -954,11 +951,11 @@ export default function Tasks() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-3">
             <span>Tasks</span>
-            {mechaMode && shown.length > 0 && (
-              <MechaMiniGauge
+            {shown.length > 0 && (
+              <EngineeringMiniGauge
                 value={Math.round((shownCompleted / shown.length) * 100)}
                 label="Tasks"
-                className="mf-mecha-header-gauge"
+                className="mf-eng-header-gauge"
               />
             )}
             {tasks !== null && (

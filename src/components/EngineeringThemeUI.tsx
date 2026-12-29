@@ -19,7 +19,7 @@ function arcPath(cx: number, cy: number, radius: number, startAngle: number, end
   return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${radius} ${radius} 0 1 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
 }
 
-export function MechaGauge({
+export function EngineeringGauge({
   value,
   caption = "DAILY LOAD",
   compact = false,
@@ -45,23 +45,23 @@ export function MechaGauge({
 
   return (
     <div
-      className="mf-mecha-gauge"
+      className="mf-eng-gauge"
       role="img"
       aria-label={`${caption}: ${Math.round(percent)} percent`}
     >
       <svg viewBox="0 0 220 152" aria-hidden="true">
         <defs>
           <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#0EA5E9" />
-            <stop offset="62%" stopColor="#38BDF8" />
-            <stop offset="100%" stopColor="#F97316" />
+            <stop offset="0%" className="mf-eng-grad-start" />
+            <stop offset="62%" className="mf-eng-grad-mid" />
+            <stop offset="100%" className="mf-eng-grad-end" />
           </linearGradient>
         </defs>
-        <path d={arcPath(cx, cy, radius, 150, 390)} className="mf-mecha-gauge-bezel" />
-        <path d={arcPath(cx, cy, radius - 6, 150, 390)} className="mf-mecha-gauge-track" />
+        <path d={arcPath(cx, cy, radius, 150, 390)} className="mf-eng-gauge-bezel" />
+        <path d={arcPath(cx, cy, radius - 6, 150, 390)} className="mf-eng-gauge-track" />
         <path
           d={arcPath(cx, cy, radius - 6, 150, 390)}
-          className="mf-mecha-gauge-progress"
+          className="mf-eng-gauge-progress"
           pathLength={100}
           strokeDasharray="100"
           strokeDashoffset={100 - percent}
@@ -74,35 +74,35 @@ export function MechaGauge({
               y1={tick.outer.y}
               x2={tick.inner.x}
               y2={tick.inner.y}
-              className={tick.major ? "mf-mecha-gauge-tick-major" : "mf-mecha-gauge-tick"}
+              className={tick.major ? "mf-eng-gauge-tick-major" : "mf-eng-gauge-tick"}
             />
             {!compact && tick.label !== null && (
               <text
                 x={polar(cx, cy, radius - 22, tick.angle).x}
                 y={polar(cx, cy, radius - 22, tick.angle).y}
-                className="mf-mecha-gauge-label"
+                className="mf-eng-gauge-label"
               >
                 {tick.label}
               </text>
             )}
           </g>
         ))}
-        <g className="mf-mecha-gauge-needle" style={{ transform: `rotate(${needleAngle}deg)` }}>
-          <line className="mf-mecha-gauge-needle-tail" x1={cx} y1={cy} x2={cx} y2={cy + 14} />
-          <line className="mf-mecha-gauge-needle-line" x1={cx} y1={cy + 4} x2={cx} y2={cy - radius + 14} />
+        <g className="mf-eng-gauge-needle" style={{ transform: `rotate(${needleAngle}deg)` }}>
+          <line className="mf-eng-gauge-needle-tail" x1={cx} y1={cy} x2={cx} y2={cy + 14} />
+          <line className="mf-eng-gauge-needle-line" x1={cx} y1={cy + 4} x2={cx} y2={cy - radius + 14} />
         </g>
-        <circle className="mf-mecha-gauge-hub" cx={cx} cy={cy} r={6.5} />
-        <circle className="mf-mecha-gauge-hub-core" cx={cx} cy={cy} r={2.5} />
+        <circle className="mf-eng-gauge-hub" cx={cx} cy={cy} r={6.5} />
+        <circle className="mf-eng-gauge-hub-core" cx={cx} cy={cy} r={2.5} />
       </svg>
-      <div className="mf-mecha-gauge-readout">
-        <div className="mf-mecha-gauge-value">{Math.round(percent)}%</div>
-        <div className="mf-mecha-gauge-caption">{caption}</div>
+      <div className="mf-eng-gauge-readout">
+        <div className="mf-eng-gauge-value">{Math.round(percent)}%</div>
+        <div className="mf-eng-gauge-caption">{caption}</div>
       </div>
     </div>
   );
 }
 
-export function MechaMiniGauge({
+export function EngineeringMiniGauge({
   value,
   label,
   className = "",
@@ -121,7 +121,7 @@ export function MechaMiniGauge({
 
   return (
     <div
-      className={`mf-mecha-mini ${className}`}
+      className={`mf-eng-mini ${className}`}
       role="img"
       aria-label={`${label}: ${Math.round(percent)} percent`}
       title={`${label}: ${Math.round(percent)}%`}
@@ -129,40 +129,42 @@ export function MechaMiniGauge({
       <svg viewBox="0 0 100 68" aria-hidden="true">
         <defs>
           <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#0EA5E9" />
-            <stop offset="70%" stopColor="#38BDF8" />
-            <stop offset="100%" stopColor="#F97316" />
+            <stop offset="0%" className="mf-eng-grad-start" />
+            <stop offset="70%" className="mf-eng-grad-mid" />
+            <stop offset="100%" className="mf-eng-grad-end" />
           </linearGradient>
         </defs>
-        <path d={arcPath(cx, cy, radius, 150, 390)} className="mf-mecha-mini-track" />
+        <path d={arcPath(cx, cy, radius, 150, 390)} className="mf-eng-mini-track" />
         <path
           d={arcPath(cx, cy, radius, 150, 390)}
-          className="mf-mecha-mini-progress"
+          className="mf-eng-mini-progress"
           pathLength={100}
           strokeDasharray="100"
           strokeDashoffset={100 - percent}
           stroke={`url(#${gradientId})`}
         />
-        <g className="mf-mecha-mini-needle" style={{ transform: `rotate(${needleAngle}deg)` }}>
+        <g className="mf-eng-mini-needle" style={{ transform: `rotate(${needleAngle}deg)` }}>
           <line x1={cx} y1={cy} x2={cx} y2={cy - radius + 8} />
         </g>
-        <circle className="mf-mecha-mini-hub" cx={cx} cy={cy} r={3} />
+        <circle className="mf-eng-mini-hub" cx={cx} cy={cy} r={3} />
       </svg>
-      <span className="mf-mecha-mini-value">{Math.round(percent)}%</span>
+      <span className="mf-eng-mini-value">{Math.round(percent)}%</span>
     </div>
   );
 }
 
-export function MechaDailyMeter({
+export function EngineeringDailyMeter({
   done,
   total,
   remaining,
   percent,
+  mascotSrc = "/themes/robotics/robot-m.png",
 }: {
   done: number;
   total: number;
   remaining: number;
   percent: number;
+  mascotSrc?: string;
 }) {
   const clamped = clampPercent(percent);
   const previousDone = useRef(done);
@@ -197,60 +199,60 @@ export function MechaDailyMeter({
       : `${done} of ${total} tasks completed — ${remaining} remaining on today's schedule.`;
 
   return (
-    <section className="card mf-mecha-meter space-y-1">
-      <div className="mf-mecha-meter-head">
+    <section className="card mf-eng-meter space-y-1">
+      <div className="mf-eng-meter-head">
         <div>
-          <div className="mf-mecha-eyebrow">Daily Productivity Meter</div>
-          <h2 className="mf-mecha-meter-title">Daily Completion</h2>
+          <div className="mf-eng-eyebrow">Daily Productivity Meter</div>
+          <h2 className="mf-eng-meter-title">Daily Completion</h2>
         </div>
-        <span className="mf-mecha-status-chip">{chip}</span>
+        <span className="mf-eng-status-chip">{chip}</span>
       </div>
 
-      <div className="mf-mecha-meter-body">
-        <div className="mf-mecha-meter-gauge">
-          <MechaGauge value={clamped} caption="DAILY LOAD" />
+      <div className="mf-eng-meter-body">
+        <div className="mf-eng-meter-gauge">
+          <EngineeringGauge value={clamped} caption="DAILY LOAD" />
         </div>
 
-        <div className="mf-mecha-meter-stats">
-          <div className="mf-mecha-stat">
+        <div className="mf-eng-meter-stats">
+          <div className="mf-eng-stat">
             <span>PROGRESS</span>
             <strong>
               {done}/{total}
             </strong>
           </div>
-          <div className="mf-mecha-stat">
+          <div className="mf-eng-stat">
             <span>ENGINE SPEED</span>
             <strong>
               {rpm} <small>RPM</small>
             </strong>
           </div>
-          <div className="mf-mecha-stat">
+          <div className="mf-eng-stat">
             <span>REMAINING</span>
             <strong>{remaining}</strong>
           </div>
-          <p className="mf-mecha-meter-note">{note}</p>
+          <p className="mf-eng-meter-note">{note}</p>
         </div>
 
-        <div className={`mf-mecha-mascot ${reacting ? "is-reacting" : ""}`}>
-          <span className="mf-mecha-mascot-ring" aria-hidden="true" />
+        <div className={`mf-eng-mascot ${reacting ? "is-reacting" : ""}`}>
+          <span className="mf-eng-mascot-ring" aria-hidden="true" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/themes/mecha/robot-m.png" alt="" aria-hidden="true" draggable={false} />
-          <span className="mf-mecha-mascot-label">{mascotLabel}</span>
+          <img src={mascotSrc} alt="" aria-hidden="true" draggable={false} />
+          <span className="mf-eng-mascot-label">{mascotLabel}</span>
         </div>
       </div>
     </section>
   );
 }
 
-export function MechaReactionOverlay({ active }: { active: boolean }) {
+export function EngineeringReactionOverlay({
+  mascotSrc = "/themes/robotics/robot-m.png",
+}: {
+  mascotSrc?: string;
+}) {
   const [reaction, setReaction] = useState<{ id: number; label: string } | null>(null);
   const timeoutRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!active) {
-      setReaction(null);
-      return;
-    }
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<{ message?: string }>).detail;
       const message = String(detail?.message ?? "");
@@ -271,20 +273,20 @@ export function MechaReactionOverlay({ active }: { active: boolean }) {
       window.removeEventListener(COMPANION_REACT_EVENT, handler);
       if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
     };
-  }, [active]);
+  }, []);
 
-  if (!active || !reaction) return null;
+  if (!reaction) return null;
 
   return (
     <div
       key={reaction.id}
-      className="mf-mecha-reaction"
+      className="mf-eng-reaction"
       role="status"
       aria-live="polite"
       onAnimationEnd={() => setReaction(null)}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/themes/mecha/robot-m.png" alt="" aria-hidden="true" draggable={false} />
+      <img src={mascotSrc} alt="" aria-hidden="true" draggable={false} />
       <div>
         <span>UNIT M</span>
         <strong>{reaction.label}</strong>

@@ -27,7 +27,7 @@ import {
 import Avatar from "@/components/Avatar";
 import StudyToday from "@/components/StudyToday";
 import { useEngineeringTheme } from "@/components/EngineeringThemeProvider";
-import { MechaDailyMeter, MechaMiniGauge } from "@/components/MechaModeUI";
+import { EngineeringDailyMeter, EngineeringMiniGauge } from "@/components/EngineeringThemeUI";
 import SubtaskList, { type Subtask } from "@/components/SubtaskList";
 import ProtectedText from "@/components/ProtectedText";
 import RewardTimerButton from "@/components/RewardTimerButton";
@@ -118,7 +118,6 @@ export default function TodayDashboard() {
   const profile = useGamification();
   const e2ee = useE2EE();
   const { theme } = useEngineeringTheme();
-  const mechaMode = theme === "mecha_mode";
 
   const [loading, setLoading] = useState(true);
   const [userName, setUserName] = useState("User");
@@ -901,37 +900,17 @@ export default function TodayDashboard() {
         </div>
       </form>
 
-      {/* Daily Progress Bar / Mecha Productivity Meter */}
+      {/* Daily Productivity Meter */}
       {todaysTasks.length > 0 && (
-        mechaMode ? (
-          <MechaDailyMeter
-            done={doneCount}
-            total={todaysTasks.length}
-            remaining={remainingCount}
-            percent={progressPercent}
-          />
-        ) : (
-          <div className="card space-y-3 bg-gradient-to-r from-surface via-card to-surface">
-            <div className="flex items-center justify-between text-sm">
-              <div className="flex items-center gap-2">
-                <SparklesIcon className="h-4 w-4 text-accentLight" />
-                <span className="font-medium text-slate-200">Daily Completion</span>
-              </div>
-              <span className="font-semibold text-accentLight">{progressPercent}%</span>
-            </div>
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface border border-white/5">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-accent to-purple-400 transition-all duration-500 ease-out"
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-            <p className="text-xs text-mute">
-              {doneCount === todaysTasks.length
-                ? "All caught up for today! Outstanding work. 🎉"
-                : `${doneCount} of ${todaysTasks.length} tasks completed today (${remainingCount} left).`}
-            </p>
-          </div>
-        )
+        <EngineeringDailyMeter
+          done={doneCount}
+          total={todaysTasks.length}
+          remaining={remainingCount}
+          percent={progressPercent}
+          mascotSrc={
+            theme === "mech_blossom" ? "/themes/blossom/cute-robot.png" : "/themes/robotics/robot-m.png"
+          }
+        />
       )}
 
       <StudyToday />
@@ -1170,7 +1149,7 @@ export default function TodayDashboard() {
 
       {/* TODAY'S HABITS SECTION */}
       <section className="card space-y-4">
-        <div className="flex items-center justify-between border-b border-white/5 pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 pb-3">
           <div className="flex items-center gap-2">
             <FlameIcon className="h-5 w-5 text-warn" />
             <div>
@@ -1178,9 +1157,9 @@ export default function TodayDashboard() {
               <p className="text-[11px] text-mute">One-click daily habit check-in</p>
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            {mechaMode && habits.length > 0 && (
-              <MechaMiniGauge
+          <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
+            {habits.length > 0 && (
+              <EngineeringMiniGauge
                 value={Math.round((habitCompletedIds.filter((id) => habits.some((h) => h.id === id)).length / habits.length) * 100)}
                 label="Habits"
               />
@@ -1214,7 +1193,7 @@ export default function TodayDashboard() {
                 <div
                   key={h.id}
                   onClick={() => toggleHabit(h.id)}
-                  className={`flex items-center gap-3 rounded-xl border p-3 cursor-pointer transition-all duration-200 ${
+                  className={`mf-eng-hover flex items-center gap-3 rounded-xl border p-3 cursor-pointer transition-all duration-200 ${
                     isDone
                       ? "border-accent/40 bg-accent/10"
                       : "border-white/5 bg-surface/60 hover:border-white/15 hover:bg-surface"

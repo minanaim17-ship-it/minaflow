@@ -1182,7 +1182,7 @@ export default function HabitsPage() {
               0
             );
             return (
-              <article key={h.id} className="card min-w-0 p-4 sm:p-5">
+              <article key={h.id} className="card mf-eng-hover min-w-0 p-4 sm:p-5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 flex-1 items-start gap-2.5">
                     <span
@@ -1296,7 +1296,7 @@ export default function HabitsPage() {
                                 : "border-white/10 bg-surface text-slate-300 group-hover:border-accent/50 group-hover:bg-surfaceHover"
                             }`}
                           >
-                            {done ? <CheckIcon className="h-4 w-4" /> : d.dayNum}
+                            {done ? <CheckIcon className="mf-check-mark h-4 w-4" /> : d.dayNum}
                           </span>
                         </button>
                       );
