@@ -17,6 +17,7 @@ import {
 } from "@/lib/gamification";
 import { loadState, subscribe as subscribeStudy } from "@/lib/study";
 import { subscribeCompanionReactions } from "@/lib/companion";
+import { playPetClickSound } from "@/lib/petSound";
 
 export type PetOption = {
   id: string;
@@ -985,6 +986,7 @@ export default function FloatingCompanion() {
     (typeof window === "undefined" ? 0 : Math.max(8, window.innerWidth - 130));
 
   function handleTap() {
+    void playPetClickSound({ allowDefault: state.petSoundDefaultAllowed });
     const next = PET_MESSAGES[Math.floor(Math.random() * PET_MESSAGES.length)];
     showReaction(next, ["❤️", "🐾", "✨"], 7);
   }

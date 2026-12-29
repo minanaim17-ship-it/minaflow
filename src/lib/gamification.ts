@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { isPetSoundDefaultAllowedEmail } from "@/lib/petSound";
 
 export type PetDisplayMode = "animated" | "photo";
 
@@ -35,6 +36,7 @@ export type GamificationState = {
   companionVisible: boolean;
   canUseExclusiveDog: boolean;
   canUseBundoqPixel: boolean;
+  petSoundDefaultAllowed: boolean;
   currencyEmoji: string;
   points: number;
   streak: number;
@@ -106,6 +108,7 @@ const INITIAL: GamificationState = {
   companionVisible: true,
   canUseExclusiveDog: false,
   canUseBundoqPixel: false,
+  petSoundDefaultAllowed: false,
   currencyEmoji: DEFAULT_CURRENCY_EMOJI,
   points: 0,
   streak: 0,
@@ -389,6 +392,7 @@ export function initGamification(): Promise<void> {
           loaded: true,
           canUseBundoqPixel:
             memoryState.canUseExclusiveDog || isBundoqPixelAllowedEmail(currentUserEmail),
+          petSoundDefaultAllowed: isPetSoundDefaultAllowedEmail(currentUserEmail),
         };
         saveLocal();
         emit();
@@ -489,6 +493,7 @@ export function initGamification(): Promise<void> {
         companionVisible,
         canUseBundoqPixel:
           memoryState.canUseExclusiveDog || isBundoqPixelAllowedEmail(currentUserEmail),
+        petSoundDefaultAllowed: isPetSoundDefaultAllowedEmail(currentUserEmail),
         currencyEmoji,
         points,
         streak,
@@ -681,9 +686,11 @@ export async function saveProfile(input: {
 export function setExclusiveDogAccess(allowed: boolean): void {
   const next = allowed === true;
   const nextPixel = next || isBundoqPixelAllowedEmail(currentUserEmail);
+  const nextPetSound = isPetSoundDefaultAllowedEmail(currentUserEmail);
   if (
     memoryState.canUseExclusiveDog === next &&
-    memoryState.canUseBundoqPixel === nextPixel
+    memoryState.canUseBundoqPixel === nextPixel &&
+    memoryState.petSoundDefaultAllowed === nextPetSound
   ) {
     return;
   }
@@ -691,6 +698,7 @@ export function setExclusiveDogAccess(allowed: boolean): void {
     ...memoryState,
     canUseExclusiveDog: next,
     canUseBundoqPixel: nextPixel,
+    petSoundDefaultAllowed: nextPetSound,
   };
   emit();
 }

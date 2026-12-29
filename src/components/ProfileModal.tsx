@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Avatar from "@/components/Avatar";
 import SocialNotificationsSettings from "@/components/SocialNotificationsSettings";
 import NudgeSettings from "@/components/NudgeSettings";
+import PetSoundSettings from "@/components/PetSoundSettings";
 import { EngineeringThemeSwitcher } from "@/components/EngineeringThemeProvider";
 import {
   BUNDOQ_PIXEL_PET_ID,
@@ -1075,6 +1076,8 @@ export default function ProfileModal() {
               <span>Show floating companion in app</span>
             </label>
           </div>
+
+          <PetSoundSettings allowDefault={state.petSoundDefaultAllowed} />
         </div>
 
         {/* Theme switcher (allowlisted accounts only) */}
