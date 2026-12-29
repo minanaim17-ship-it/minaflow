@@ -1045,6 +1045,23 @@ export async function sendInteraction(input: {
   }
 }
 
+function triggerNudgePush(targetUserId: string, message: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    void fetch("/api/nudge/push", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      keepalive: true,
+      body: JSON.stringify({ targetUserId, message }),
+    }).catch((pushError) => {
+      console.warn("[Nudge] Push request failed:", pushError);
+    });
+  } catch (pushError) {
+    console.warn("[Nudge] Push request failed:", pushError);
+  }
+}
+
 export async function sendNudge(
   targetUserId: string,
   message: string
@@ -1056,7 +1073,10 @@ export async function sendNudge(
     type: "comment",
     comment: formatNudgeComment(selected),
   });
-  if (!error) return null;
+  if (!error) {
+    triggerNudgePush(targetUserId.trim(), selected);
+    return null;
+  }
   if (error.toLowerCase().includes("accepted friends")) {
     return "You can only nudge accepted friends.";
   }

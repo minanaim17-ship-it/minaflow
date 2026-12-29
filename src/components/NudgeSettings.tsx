@@ -16,6 +16,12 @@ import {
   uploadNudgeSound,
   validateNudgeSoundFile,
 } from "@/lib/nudge";
+import {
+  disableNudgePush,
+  enableNudgePush,
+  getNudgePushStatus,
+  type NudgePushStatus,
+} from "@/lib/push";
 import { setNudgeEnabled, useSocialNotifications } from "@/lib/socialNotifications";
 
 export default function NudgeSettings() {
@@ -26,6 +32,8 @@ export default function NudgeSettings() {
   const [uploading, setUploading] = useState(false);
   const [testing, setTesting] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushStatus, setPushStatus] = useState<NudgePushStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -35,6 +43,16 @@ export default function NudgeSettings() {
       if (!active) return;
       setSoundName(info?.name ?? null);
       setLoadingSound(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void getNudgePushStatus().then((status) => {
+      if (active) setPushStatus(status);
     });
     return () => {
       active = false;
@@ -95,8 +113,96 @@ export default function NudgeSettings() {
     setNotice("Default gentle chime restored.");
   }
 
+  async function connectPush() {
+    setPushBusy(true);
+    try {
+      const result = await enableNudgePush();
+      setPushStatus(await getNudgePushStatus());
+      if (result.status === "active") {
+        setNotice("Nudge notifications enabled. Phone push is active on this device.");
+      } else if (result.status === "blocked") {
+        setError(
+          "In-app nudges are on, but notifications are blocked. Allow notifications in browser settings to enable phone push."
+        );
+      } else if (result.status === "error") {
+        setError(
+          result.message
+            ? `In-app nudges are on, but phone push failed: ${result.message}`
+            : "In-app nudges are on, but phone push could not be enabled."
+        );
+      } else if (result.status === "unconfigured") {
+        setNotice(
+          "In-app nudges are on. Add NEXT_PUBLIC_VAPID_PUBLIC_KEY in Vercel to enable phone push."
+        );
+      } else if (result.status === "unsupported") {
+        setNotice("In-app nudges are on. This browser does not support Web Push.");
+      } else {
+        setNotice(
+          "In-app nudges are on. Allow notifications when prompted to enable phone push."
+        );
+      }
+    } catch (enableError) {
+      console.warn("[Nudge] Enable push failed:", enableError);
+      setPushStatus(await getNudgePushStatus());
+      setError("In-app nudges are on, but phone push could not be enabled.");
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function handleToggleNudge() {
+    if (pushBusy) return;
+    setError(null);
+    setNotice(null);
+    if (enabled) {
+      setNudgeEnabled(false);
+      setPushBusy(true);
+      try {
+        const result = await disableNudgePush();
+        setPushStatus(await getNudgePushStatus());
+        if (result.error) {
+          setError(result.error);
+        } else {
+          setNotice("Nudge notifications turned off on this device.");
+        }
+      } finally {
+        setPushBusy(false);
+      }
+      return;
+    }
+    setNudgeEnabled(true);
+    await connectPush();
+  }
+
+  async function handleEnablePushClick() {
+    if (pushBusy) return;
+    setError(null);
+    setNotice(null);
+    await connectPush();
+  }
+
   const enabled = state.nudgeEnabled;
   const ToggleIcon = enabled ? BellIcon : BellOffIcon;
+  const pushStatusLabel =
+    pushStatus === "active"
+      ? "Active on this device"
+      : pushStatus === "blocked"
+      ? "Blocked in browser settings"
+      : pushStatus === "unsupported"
+      ? "Not supported by this browser"
+      : pushStatus === "unconfigured"
+      ? "VAPID public key not configured"
+      : pushStatus === "inactive"
+      ? enabled
+        ? "Not enabled on this device"
+        : "Off"
+      : "Checking…";
+  const pushStatusTone =
+    pushStatus === "active"
+      ? "text-ok"
+      : pushStatus === "blocked"
+      ? "text-bad"
+      : "text-mute";
 
   return (
     <div className="mb-5 rounded-xl border border-white/10 bg-surface/50 p-3.5">
@@ -107,7 +213,7 @@ export default function NudgeSettings() {
         <div>
           <div className="text-xs font-semibold text-slate-100">Nudge Notifications</div>
           <p className="mt-0.5 text-[11px] leading-relaxed text-mute">
-            Study pings from accepted friends. Saved on this device.
+            Study pings from accepted friends. In-app alerts stay on this device; phone push can arrive when the app is closed.
           </p>
         </div>
       </div>
@@ -117,8 +223,10 @@ export default function NudgeSettings() {
         role="switch"
         aria-checked={enabled}
         aria-label={`Nudge Notifications ${enabled ? "ON" : "OFF"}`}
-        onClick={() => setNudgeEnabled(!enabled)}
-        className={`mt-3 flex w-full items-center justify-between gap-3 rounded-xl border p-2.5 text-left transition active:scale-[0.99] ${
+        aria-busy={pushBusy}
+        disabled={pushBusy}
+        onClick={() => void handleToggleNudge()}
+        className={`mt-3 flex w-full items-center justify-between gap-3 rounded-xl border p-2.5 text-left transition active:scale-[0.99] disabled:cursor-wait disabled:opacity-80 ${
           enabled
             ? "border-accent/35 bg-accent/10"
             : "border-white/10 bg-card/70 hover:border-white/20"
@@ -138,7 +246,7 @@ export default function NudgeSettings() {
             </span>
             <span className="mt-0.5 block text-[10px] leading-relaxed text-mute">
               {enabled
-                ? "Incoming nudges show a toast and play your nudge sound."
+                ? "Incoming nudges show a toast and play your sound. Phone push also rings when the app is closed."
                 : "Incoming nudges are silenced and hidden from the unread badge."}
             </span>
           </span>
@@ -156,6 +264,25 @@ export default function NudgeSettings() {
           />
         </span>
       </button>
+
+      <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-card/70 px-3 py-2.5">
+        <div className="min-w-0">
+          <div className="text-[11px] font-semibold text-slate-200">Phone Push</div>
+          <div className={`mt-0.5 truncate text-[10px] ${pushStatusTone}`}>
+            {pushStatusLabel}
+          </div>
+        </div>
+        {enabled && pushStatus === "inactive" && (
+          <button
+            type="button"
+            onClick={() => void handleEnablePushClick()}
+            disabled={pushBusy}
+            className="btn-secondary shrink-0 !px-2.5 !py-1 text-[10px] disabled:cursor-wait disabled:opacity-60"
+          >
+            {pushBusy ? "Enabling…" : "Enable Phone Push"}
+          </button>
+        )}
+      </div>
 
       <div className="mt-2.5 rounded-xl border border-white/10 bg-card/70 p-3">
         <div className="text-[11px] font-semibold text-slate-200">Nudge Sound</div>

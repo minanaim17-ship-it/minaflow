@@ -1,4 +1,4 @@
-// MinaFlow Service Worker — v6
+// MinaFlow Service Worker — v7
 //
 // Caching strategy:
 //   _next/static/*        → cache-first (content-hashed, immutable)
@@ -12,9 +12,9 @@
 //      (not just returning without responding)
 //   3. The manifest, start_url, and icons are reachable without auth redirect
 
-const SHELL_CACHE  = "mf-shell-v6";
-const STATIC_CACHE = "mf-static-v6";
-const IMAGE_CACHE  = "mf-images-v6";
+const SHELL_CACHE  = "mf-shell-v7";
+const STATIC_CACHE = "mf-static-v7";
+const IMAGE_CACHE  = "mf-images-v7";
 
 const SHELL_URLS = [
   "/",
@@ -89,6 +89,90 @@ self.addEventListener("fetch", (event) => {
   // All other same-origin GETs (API routes, _next/data, etc.) — network-only.
   // We intentionally do NOT call event.respondWith() here so the browser
   // handles them normally.
+});
+
+// ─── Web Push ─────────────────────────────────────────────────────────────────
+self.addEventListener("push", (event) => {
+  let payload = {};
+  if (event.data) {
+    try {
+      payload = event.data.json();
+    } catch {
+      payload = { body: event.data.text() };
+    }
+  }
+
+  const title =
+    typeof payload.title === "string" && payload.title.trim()
+      ? payload.title
+      : "MinaFlow";
+  const body =
+    typeof payload.body === "string" && payload.body.trim()
+      ? payload.body
+      : "You have a new study nudge.";
+  const url =
+    typeof payload.url === "string" && payload.url.trim()
+      ? payload.url
+      : "/pomodoro";
+  const tag =
+    typeof payload.tag === "string" && payload.tag.trim()
+      ? payload.tag
+      : "minaflow-nudge";
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      vibrate: [200, 100, 200],
+      requireInteraction: false,
+      tag,
+      data: { url: url || "/pomodoro" },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const data = event.notification.data || {};
+  const path =
+    typeof data.url === "string" && data.url.startsWith("/")
+      ? data.url
+      : "/pomodoro";
+  const targetUrl = new URL(path, self.location.origin).href;
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then((clientList) => {
+        const sameOriginClients = clientList.filter((client) => {
+          try {
+            return new URL(client.url).origin === self.location.origin;
+          } catch {
+            return false;
+          }
+        });
+
+        const exactMatch = sameOriginClients.find(
+          (client) => client.url === targetUrl && "focus" in client
+        );
+        if (exactMatch) return exactMatch.focus();
+
+        const existingClient = sameOriginClients.find((client) => "focus" in client);
+        if (existingClient) {
+          if ("navigate" in existingClient) {
+            return existingClient
+              .navigate(targetUrl)
+              .then((navigated) => (navigated || existingClient).focus())
+              .catch(() => existingClient.focus());
+          }
+          return existingClient.focus();
+        }
+
+        if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
+        return undefined;
+      })
+  );
 });
 
 // ─── Strategy helpers ─────────────────────────────────────────────────────────
