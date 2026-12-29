@@ -104,6 +104,29 @@ button, [role="button"] {
   animation: mf-toast-in 260ms ease-out both;
 }
 
+@keyframes mf-nudge-pop-up {
+  0% { opacity: 0; transform: translateY(6px) scale(0.97); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes mf-nudge-pop-down {
+  0% { opacity: 0; transform: translateY(-6px) scale(0.97); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.mf-nudge-menu-up {
+  animation: mf-nudge-pop-up 160ms ease-out both;
+  transform-origin: bottom right;
+}
+.mf-nudge-menu-down {
+  animation: mf-nudge-pop-down 160ms ease-out both;
+  transform-origin: top right;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mf-nudge-menu-up,
+  .mf-nudge-menu-down {
+    animation: none;
+  }
+}
+
 /* ─── Alarm stop button pulse ────────────────────────────────────────────── */
 @keyframes mf-alarm-ring {
   0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.5); }
