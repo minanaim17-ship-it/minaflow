@@ -9,7 +9,6 @@ import CoinRequestInbox from "@/components/CoinRequestInbox";
 import ChallengeHub from "@/components/ChallengeHub";
 import PrivacyLockBanner from "@/components/PrivacyLockBanner";
 import { EngineeringThemeProvider } from "@/components/EngineeringThemeProvider";
-import { EngineIntro } from "@/components/MechSuite";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -28,7 +27,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           {children}
         </main>
         <FocusChip />
-        <EngineIntro />
       </div>
     </EngineeringThemeProvider>
   );

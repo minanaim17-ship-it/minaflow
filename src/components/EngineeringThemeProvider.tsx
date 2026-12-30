@@ -16,6 +16,7 @@
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { EngineeringReactionOverlay } from "@/components/EngineeringThemeUI";
+import { EngineIntro } from "@/components/MechSuite";
 import { AutomotiveFXLayer } from "@/components/AutomotiveFX";
 import { MechFXLayer } from "@/components/MechFX";
 import { initLiteMotion, setLiteMotion as setLiteMotionPref, useLiteMotion } from "@/lib/motionPerf";
@@ -29,6 +30,7 @@ const ALLOWED_EMAILS = new Set([
   "naimmina464@gmail.com",
   "claraaa17aa@gmail.com",
 ]);
+const CLARA_EMAIL = "claraaa17aa@gmail.com";
 
 const THEME_OPTIONS: { id: EngineeringTheme; label: string; title: string }[] = [
   { id: "classic", label: "Classic", title: "Classic theme" },
@@ -39,6 +41,7 @@ const THEME_OPTIONS: { id: EngineeringTheme; label: string; title: string }[] = 
 type ThemeContextValue = {
   theme: EngineeringTheme;
   allowed: boolean;
+  isClara: boolean;
   setTheme: (theme: EngineeringTheme) => void;
   liteMotion: boolean;
   setLiteMotion: (value: boolean) => void;
@@ -47,6 +50,7 @@ type ThemeContextValue = {
 const ThemeContext = createContext<ThemeContextValue>({
   theme: "classic",
   allowed: false,
+  isClara: false,
   setTheme: () => {},
   liteMotion: false,
   setLiteMotion: () => {},
@@ -58,6 +62,10 @@ export function useEngineeringTheme(): ThemeContextValue {
 
 function isAllowedEmail(email: string | null | undefined) {
   return !!email && ALLOWED_EMAILS.has(email.trim().toLowerCase());
+}
+
+function isClaraEmail(email: string | null | undefined) {
+  return (email ?? "").trim().toLowerCase() === CLARA_EMAIL;
 }
 
 function isSelectableTheme(value: string | null): value is EngineeringTheme {
@@ -353,7 +361,7 @@ function BackdropIllustrationImpl({ src, className }: { src: string; className: 
   return <img src={src} alt="" aria-hidden="true" draggable={false} decoding="async" className={`mf-illustration ${className}`} />;
 }
 
-function EngineeringBackdropImpl({ theme }: { theme: EngineeringTheme }) {
+function EngineeringBackdropImpl({ theme, isClara }: { theme: EngineeringTheme; isClara: boolean }) {
   const backdropClass =
     theme === "mech_lab"
       ? "mf-backdrop-lab"
@@ -392,6 +400,9 @@ function EngineeringBackdropImpl({ theme }: { theme: EngineeringTheme }) {
           <BackdropIllustration src="/themes/blossom/piston.png" className="mf-illus-piston mf-illus-blossom-piston" />
           <BackdropIllustration src="/themes/blossom/car.png" className="mf-illus-blossom-car" />
           <BackdropIllustration src="/themes/blossom/dohc-engine.png" className="mf-illus-blossom-dohc" />
+          {isClara && (
+            <BackdropIllustration src="/assets/clara-engineering-queen.png" className="mf-illus-blossom-queen" />
+          )}
           <BackdropIllustration src="/assets/pink-w16-engine.png" className="mf-illus-blossom-w16" />
           <BackdropIllustration src="/themes/blossom/robot-arm.png" className="mf-illus-robot" />
           <BackdropIllustration src="/themes/blossom/cute-robot.png" className="mf-illus-blossom-cute" />
@@ -415,6 +426,7 @@ const EngineeringBackdrop = memo(EngineeringBackdropImpl);
 export function EngineeringThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<EngineeringTheme>("classic");
   const [allowed, setAllowed] = useState(false);
+  const [isClara, setIsClara] = useState(false);
   const liteMotion = useLiteMotion();
 
   const setTheme = useCallback(
@@ -441,7 +453,9 @@ export function EngineeringThemeProvider({ children }: { children: React.ReactNo
 
     const syncForEmail = (email: string | null | undefined) => {
       if (!active) return;
+      const clara = isClaraEmail(email);
       const canUse = isAllowedEmail(email);
+      setIsClara(clara);
       setAllowed(canUse);
       const next = canUse ? readSavedTheme() : "classic";
       applyThemeAttribute(next);
@@ -477,13 +491,13 @@ export function EngineeringThemeProvider({ children }: { children: React.ReactNo
   }, []);
 
   const value = useMemo(
-    () => ({ theme, allowed, setTheme, liteMotion, setLiteMotion: setLiteMotionPref }),
-    [theme, allowed, setTheme, liteMotion]
+    () => ({ theme, allowed, isClara, setTheme, liteMotion, setLiteMotion: setLiteMotionPref }),
+    [theme, allowed, isClara, setTheme, liteMotion]
   );
 
   return (
     <ThemeContext.Provider value={value}>
-      <EngineeringBackdrop theme={theme} />
+      <EngineeringBackdrop theme={theme} isClara={isClara} />
       <EngineeringReactionOverlay
         mascotSrc={
           theme === "mech_blossom" ? "/themes/blossom/cute-robot.png" : "/themes/robotics/robot-m.png"
@@ -491,6 +505,7 @@ export function EngineeringThemeProvider({ children }: { children: React.ReactNo
       />
       <AutomotiveFXLayer />
       <MechFXLayer />
+      <EngineIntro isClara={isClara} />
       <div className="relative z-30">{children}</div>
     </ThemeContext.Provider>
   );

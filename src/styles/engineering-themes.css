@@ -687,6 +687,10 @@ html[data-theme="mech_blossom"] .from-accentLight.text-white {
   0%, 100% { transform: translate3d(0, 0, 0); }
   50% { transform: translate3d(6px, -8px, 0); }
 }
+@keyframes mf-queen-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-2deg); }
+  50% { transform: translate3d(6px, -8px, 0) rotate(-1deg); }
+}
 @keyframes mf-eng-float {
   0%, 100% { transform: translate3d(0, 0, 0) rotate(-3deg); }
   50% { transform: translate3d(4px, -10px, 0) rotate(3deg); }
@@ -875,6 +879,17 @@ html[data-theme="mech_blossom"] .mf-illus-blossom-w16 {
   will-change: transform;
   animation: mf-eng-drift 18s ease-in-out infinite;
 }
+html[data-theme="mech_blossom"] .mf-illus-blossom-queen {
+  right: 6px;
+  top: 84px;
+  z-index: 2;
+  width: clamp(104px, 30vw, 136px);
+  opacity: 0.82;
+  pointer-events: none;
+  filter: drop-shadow(0 8px 14px rgba(74, 59, 64, 0.18));
+  will-change: transform;
+  animation: mf-queen-float 15s ease-in-out infinite;
+}
 
 @media (min-width: 768px) {
   .mf-illus-classic-robot {
@@ -995,6 +1010,12 @@ html[data-theme="mech_blossom"] .mf-illus-blossom-w16 {
     bottom: 8px;
     width: clamp(250px, 25vw, 380px);
     opacity: 0.18;
+  }
+  html[data-theme="mech_blossom"] .mf-illus-blossom-queen {
+    right: 16px;
+    top: 24px;
+    width: clamp(150px, 13vw, 205px);
+    opacity: 0.9;
   }
 }
 
@@ -2036,6 +2057,8 @@ body {
   .mf-illus-classic-engine,
   .mf-illus-blossom-car,
   .mf-illus-blossom-dohc,
+  .mf-illus-blossom-queen,
+  .mf-intro-queen-plate,
   .mf-eng-mascot img,
   .mf-eng-mascot-ring,
   .mf-check-mark polyline,
@@ -3335,6 +3358,49 @@ html[data-theme="mech_blossom"] {
   box-shadow: 0 24px 70px -24px rgb(var(--mf-overlay-rgb) / 0.92), 0 0 0 1px rgb(var(--mf-accent-rgb) / 0.18), 0 0 44px -18px rgb(var(--mf-accent-rgb) / 0.7);
   cursor: default;
 }
+.mf-intro-card.has-welcome {
+  width: min(440px, 92vw);
+}
+.mf-intro-welcome {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 10px 0 2px;
+  max-width: 100%;
+}
+.mf-intro-queen-plate {
+  flex: 0 1 220px;
+  min-width: 0;
+  padding: 6px;
+  border-radius: 16px;
+  border: 1px solid rgba(244, 114, 182, 0.35);
+  background: rgba(255, 251, 252, 0.95);
+  box-shadow: 0 8px 20px -10px rgba(74, 59, 64, 0.35);
+  pointer-events: none;
+  will-change: transform;
+  animation: mf-eng-drift 5s ease-in-out infinite;
+}
+.mf-intro-queen-img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+.mf-intro-welcome-label {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgb(var(--mf-accent-rgb) / 0.38);
+  background: rgb(var(--mf-accent-rgb) / 0.14);
+  color: var(--mf-accent-light);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
 .mf-intro-head {
   display: flex;
   align-items: center;
@@ -4004,6 +4070,7 @@ html.lite-motion .mf-temp-gauge.is-overdue::after,
 html.lite-motion .mf-temp-steam i,
 html.lite-motion .mf-island-dot.is-running,
 html.lite-motion .mf-redline-timer,
+html.lite-motion .mf-intro-queen-plate,
 html.lite-motion .card.mf-eng-meter.is-turbo .mf-eng-status-chip,
 html.lite-motion .card.mf-eng-meter.is-redline .mf-eng-status-chip {
   animation: none !important;
@@ -4044,6 +4111,7 @@ html.lite-motion .mf-backdrop-svg {
   .mf-temp-steam i,
   .mf-island-dot.is-running,
   .mf-redline-timer,
+  .mf-intro-queen-plate,
   html .card.mf-eng-meter.is-turbo .mf-eng-status-chip,
   html .card.mf-eng-meter.is-redline .mf-eng-status-chip {
     animation: none !important;

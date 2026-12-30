@@ -423,7 +423,7 @@ function ConveyorStripImpl({
 const INTRO_STORAGE_KEY = "minaflow.engine-intro-seen.v1";
 const INTRO_PHASES = ["Intake", "Compression", "Spark", "Exhaust"];
 
-function EngineIntroImpl() {
+function EngineIntroImpl({ isClara = false }: { isClara?: boolean }) {
   const [visible, setVisible] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [phase, setPhase] = useState(0);
@@ -482,7 +482,7 @@ function EngineIntroImpl() {
       aria-label="Four-stroke engine intro"
       onClick={skip}
     >
-      <div className="mf-intro-card">
+      <div className={`mf-intro-card ${isClara ? "has-welcome" : ""}`}>
         <div className="mf-intro-head">
           <span className="mf-intro-eyebrow">MINAFLOW // 4-STROKE POWERTRAIN</span>
           <button
@@ -496,6 +496,22 @@ function EngineIntroImpl() {
             Skip intro
           </button>
         </div>
+
+        {isClara && (
+          <div className="mf-intro-welcome">
+            <span className="mf-intro-queen-plate">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/assets/clara-engineering-queen.png"
+                alt="Engineering Queen sticker"
+                draggable={false}
+                decoding="async"
+                className="mf-intro-queen-img"
+              />
+            </span>
+            <span className="mf-intro-welcome-label">Welcome</span>
+          </div>
+        )}
 
         <svg className="mf-intro-svg" viewBox="0 0 280 152" aria-hidden="true">
           <defs>
