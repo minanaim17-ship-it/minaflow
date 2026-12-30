@@ -77,9 +77,9 @@ function SocialNotificationToasts() {
         return (
           <div
             key={toast.id}
-            className="mf-toast pointer-events-auto flex w-full items-start gap-2.5 rounded-2xl border border-accent/35 bg-card/95 px-3.5 py-3 text-white shadow-glow backdrop-blur-md"
+            className="mf-toast mf-reaction-toast pointer-events-auto flex w-full items-start gap-2.5 rounded-2xl border border-accent/35 bg-card/95 px-3.5 py-3 text-white shadow-glow backdrop-blur-md"
           >
-            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent/20 text-accentLight">
+            <span className="mf-reaction-toast-icon mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent/20 text-accentLight">
               {icon ? (
                 <span className="text-sm leading-none" aria-hidden="true">{icon}</span>
               ) : (
@@ -87,17 +87,17 @@ function SocialNotificationToasts() {
               )}
             </span>
             <div className="min-w-0 flex-1">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-accentLight">
+              <div className="mf-reaction-toast-title text-[10px] font-semibold uppercase tracking-wide text-accentLight">
                 {isNudge ? "Study nudge" : toast.title ?? "Social notification"}
               </div>
-              <p className="mt-0.5 break-words text-xs font-medium leading-relaxed text-slate-100">
+              <p className="mf-reaction-toast-message mt-0.5 break-words text-xs font-medium leading-relaxed text-slate-100">
                 {toast.message}
               </p>
             </div>
             <button
               type="button"
               onClick={() => dismissSocialToast(toast.id)}
-              className="shrink-0 rounded-lg p-1 text-mute transition hover:bg-white/10 hover:text-white"
+              className="mf-reaction-toast-close shrink-0 rounded-lg p-1 text-mute transition hover:bg-white/10 hover:text-white"
               aria-label={isNudge ? "Dismiss study nudge" : "Dismiss social notification"}
             >
               <XIcon className="h-3.5 w-3.5" />
@@ -207,11 +207,11 @@ function CoffeeBreakOverlay({ effect }: { effect: PrivatePairEffect }) {
             className="h-44 w-44 select-none object-contain drop-shadow-[0_18px_32px_rgba(0,0,0,0.45)] sm:h-60 sm:w-60"
           />
         </div>
-        <div className="mt-3 rounded-full border border-amber-300/35 bg-slate-950/75 px-5 py-2 text-base font-extrabold tracking-wide text-amber-100 shadow-2xl backdrop-blur-sm sm:text-lg">
+        <div className="mf-reaction-coffee-badge mt-3 rounded-full border border-amber-300/35 bg-slate-950/75 px-5 py-2 text-base font-extrabold tracking-wide text-amber-100 shadow-2xl backdrop-blur-sm sm:text-lg">
           ☕ Coffee Break!
         </div>
         {effect.senderName && (
-          <p className="mt-2 text-xs font-medium text-amber-100/85">
+          <p className="mf-reaction-coffee-sender mt-2 text-xs font-medium text-amber-100/85">
             {effect.senderName} invites you to take a break
           </p>
         )}
@@ -235,7 +235,7 @@ function ScreamOverlay({ effect }: { effect: PrivatePairEffect }) {
       />
       <div className="absolute inset-0 flex items-center justify-center px-4 text-center">
         <div
-          className={`rounded-3xl border border-rose-400/40 bg-card/90 px-7 py-6 shadow-2xl backdrop-blur-md ${
+          className={`mf-reaction-card mf-reaction-card-scream rounded-3xl border border-rose-400/40 bg-card/90 px-7 py-6 shadow-2xl backdrop-blur-md ${
             lite ? "" : "mf-celebrate-pop"
           }`}
         >
@@ -245,11 +245,11 @@ function ScreamOverlay({ effect }: { effect: PrivatePairEffect }) {
           >
             😱
           </div>
-          <div className="mt-3 text-xl font-extrabold tracking-wide text-white">
+          <div className="mf-reaction-title mt-3 text-xl font-extrabold tracking-wide text-white">
             Scream!
           </div>
           {effect.senderName && (
-            <p className="mt-1 text-xs font-medium text-slate-200">
+            <p className="mf-reaction-subtext mt-1 text-xs font-medium text-slate-200">
               {effect.senderName} sent you a scream!
             </p>
           )}
@@ -310,16 +310,16 @@ function CelebrateOverlay({ effect }: { effect: PrivatePairEffect }) {
       ))}
       <div className="absolute inset-0 flex items-center justify-center px-4 text-center">
         <div
-          className={`rounded-3xl border border-accent/35 bg-card/90 px-7 py-6 shadow-2xl backdrop-blur-md ${
+          className={`mf-reaction-card mf-reaction-card-celebrate rounded-3xl border border-accent/35 bg-card/90 px-7 py-6 shadow-2xl backdrop-blur-md ${
             lite ? "" : "mf-celebrate-pop"
           }`}
         >
           <div className="text-5xl leading-none" aria-hidden="true">🎉</div>
-          <div className="mt-3 text-xl font-extrabold tracking-wide text-white">
+          <div className="mf-reaction-title mt-3 text-xl font-extrabold tracking-wide text-white">
             Celebrate!
           </div>
           {effect.senderName && (
-            <p className="mt-1 text-xs font-medium text-slate-200">
+            <p className="mf-reaction-subtext mt-1 text-xs font-medium text-slate-200">
               {effect.senderName} sent you a celebration!
             </p>
           )}

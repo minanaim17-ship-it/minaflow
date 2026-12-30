@@ -359,7 +359,7 @@ export default function CoinRequestInbox() {
       {cards.map((card) => (
         <div
           key={card.id}
-          className="mf-celebrate-pop pointer-events-auto w-full rounded-2xl border border-yellow-400/35 bg-[#111827]/95 p-3.5 text-white shadow-glow backdrop-blur-md"
+          className="mf-celebrate-pop mf-reaction-coin-card pointer-events-auto w-full rounded-2xl border border-yellow-400/35 bg-[#111827]/95 p-3.5 text-white shadow-glow backdrop-blur-md"
           role="dialog"
           aria-label={`Coin request from ${card.senderName}`}
         >
@@ -422,7 +422,7 @@ export default function CoinRequestInbox() {
               <button
                 type="button"
                 onClick={() => setCards((prev) => prev.filter((item) => item.id !== card.id))}
-                className="shrink-0 rounded-lg p-1 text-mute transition hover:bg-white/10 hover:text-white"
+                className="mf-reaction-toast-close shrink-0 rounded-lg p-1 text-mute transition hover:bg-white/10 hover:text-white"
                 aria-label="Dismiss coin request"
               >
                 ✕

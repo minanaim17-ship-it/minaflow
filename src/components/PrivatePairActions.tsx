@@ -213,7 +213,7 @@ export default function PrivatePairActions({
             role="dialog"
             aria-modal="true"
             aria-label={`Request coins from ${targetName}`}
-            className="mf-celebrate-pop w-full max-w-sm rounded-2xl border border-yellow-400/25 bg-[#111827] p-4 text-left text-white shadow-2xl"
+            className="mf-celebrate-pop mf-reaction-coin-dialog w-full max-w-sm rounded-2xl border border-yellow-400/25 bg-[#111827] p-4 text-left text-white shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
@@ -226,7 +226,7 @@ export default function PrivatePairActions({
                 type="button"
                 onClick={() => setCoinDialogOpen(false)}
                 disabled={coinBusy}
-                className="rounded-lg p-1 text-mute transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                className="mf-reaction-toast-close rounded-lg p-1 text-mute transition hover:bg-white/10 hover:text-white disabled:opacity-50"
                 aria-label="Close coin request"
               >
                 ✕

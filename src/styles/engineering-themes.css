@@ -4834,3 +4834,64 @@ html[data-theme="mech_blossom"] .mf-challenge-chip.is-muted {
   border-color: rgba(130, 60, 95, 0.25);
   background-color: rgba(94, 67, 82, 0.06);
 }
+
+/* Reaction overlays: crisp light blush cards with berry borders and deep plum text. */
+html[data-theme="mech_blossom"] .mf-reaction-card {
+  background-color: #FFFAFC;
+  background-image: linear-gradient(180deg, #FFF8FB 0%, #F8E7EE 100%);
+  border-color: rgba(190, 45, 110, 0.4);
+  color: #2b1f27;
+  box-shadow: 0 22px 50px -20px rgba(43, 31, 39, 0.5), 0 0 0 1px rgba(190, 45, 110, 0.1);
+}
+html[data-theme="mech_blossom"] .mf-reaction-card-scream {
+  border-color: rgba(166, 27, 61, 0.42);
+}
+html[data-theme="mech_blossom"] .mf-reaction-title {
+  color: #2b1f27;
+}
+html[data-theme="mech_blossom"] .mf-reaction-subtext {
+  color: #5e4352;
+}
+html[data-theme="mech_blossom"] .mf-reaction-coffee-badge {
+  background-color: #FFFAFC;
+  background-image: linear-gradient(180deg, #FFF8F4 0%, #FBEEDF 100%);
+  border-color: rgba(122, 69, 8, 0.42);
+  color: #7a4508;
+  box-shadow: 0 16px 36px -18px rgba(43, 31, 39, 0.5);
+}
+html[data-theme="mech_blossom"] .mf-reaction-coffee-sender {
+  color: #7a4508;
+  text-shadow: 0 1px 0 rgba(255, 250, 252, 0.9);
+}
+html[data-theme="mech_blossom"] .mf-reaction-toast {
+  background-color: #FFFAFC;
+  background-image: linear-gradient(180deg, #FFF8FB 0%, #F8E9EF 100%);
+  border-color: rgba(190, 45, 110, 0.35);
+  color: #2b1f27;
+  box-shadow: 0 14px 34px -18px rgba(43, 31, 39, 0.45);
+}
+html[data-theme="mech_blossom"] .mf-reaction-toast-icon {
+  background-color: rgba(190, 45, 110, 0.14);
+  color: #9d1f58;
+}
+html[data-theme="mech_blossom"] .mf-reaction-toast-title {
+  color: #9d1f58;
+}
+html[data-theme="mech_blossom"] .mf-reaction-toast-message {
+  color: #2b1f27;
+}
+html[data-theme="mech_blossom"] .mf-reaction-toast-close {
+  color: #5e4352;
+}
+html[data-theme="mech_blossom"] .mf-reaction-toast-close:hover {
+  background-color: rgba(190, 45, 110, 0.12);
+  color: #2b1f27;
+}
+html[data-theme="mech_blossom"] .mf-reaction-coin-card,
+html[data-theme="mech_blossom"] .mf-reaction-coin-dialog {
+  background-color: #FFFAFC;
+  background-image: linear-gradient(180deg, #FFFBF6 0%, #FBEFE0 100%);
+  border-color: rgba(122, 69, 8, 0.38);
+  color: #2b1f27;
+  box-shadow: 0 20px 46px -22px rgba(43, 31, 39, 0.48), 0 0 0 1px rgba(122, 69, 8, 0.08);
+}
