@@ -80,17 +80,11 @@ export function SocialAlertsToggle({
               </span>
             </span>
           </span>
-          <span
-            aria-hidden="true"
-            className={`relative h-5 w-9 shrink-0 rounded-full transition ${
-              state.enabled ? "bg-accent" : "bg-white/15"
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${
-                state.enabled ? "left-[1.125rem]" : "left-0.5"
-              }`}
-            />
+          <span className="mf-flip-switch" aria-hidden="true">
+            <span className="mf-flip-switch-track">
+              <span className="mf-flip-switch-knob" />
+            </span>
+            <span className="mf-flip-switch-led" />
           </span>
         </button>
         {syncError && (

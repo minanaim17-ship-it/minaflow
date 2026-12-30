@@ -21,6 +21,7 @@ import {
   UploadIcon,
   VolumeIcon,
 } from "@/components/Icons";
+import { GearLoader } from "@/components/MechSuite";
 
 export default function AlarmSettings() {
   const alarm = usePomodoroAlarm();
@@ -138,17 +139,12 @@ export default function AlarmSettings() {
               onClick={() =>
                 updateAlarmSettings({ enabled: !alarm.enabled })
               }
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition ${
-                alarm.enabled
-                  ? "border-accent bg-accent"
-                  : "border-white/10 bg-surface"
-              }`}
+              className="mf-flip-switch"
             >
-              <span
-                className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
-                  alarm.enabled ? "translate-x-5" : "translate-x-0.5"
-                }`}
-              />
+              <span className="mf-flip-switch-track" aria-hidden="true">
+                <span className="mf-flip-switch-knob" />
+              </span>
+              <span className="mf-flip-switch-led" aria-hidden="true" />
             </button>
           </div>
 
@@ -281,12 +277,17 @@ export default function AlarmSettings() {
                   disabled={uploading}
                   className="btn-secondary px-3 py-1.5 text-xs"
                 >
-                  <UploadIcon className="h-3.5 w-3.5" />
-                  {uploading
-                    ? "Saving..."
-                    : alarm.customAvailable
-                    ? "Replace"
-                    : "Upload"}
+                  {uploading ? (
+                    <>
+                      <GearLoader size={14} className="mf-gear-loader-sm" />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <>
+                      <UploadIcon className="h-3.5 w-3.5" />
+                      <span>{alarm.customAvailable ? "Replace" : "Upload"}</span>
+                    </>
+                  )}
                 </button>
                 {alarm.customAvailable && (
                   <button

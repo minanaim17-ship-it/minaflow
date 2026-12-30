@@ -16,6 +16,7 @@ import {
   useE2EE,
 } from "@/lib/e2ee";
 import ProtectedText from "@/components/ProtectedText";
+import { ConveyorStrip, GearLoader } from "@/components/MechSuite";
 import {
   FlameIcon,
   PlusIcon,
@@ -1152,6 +1153,10 @@ export default function HabitsPage() {
       <section className="space-y-3">
         {habits === null ? (
           <div className="space-y-3">
+            <div className="flex items-center gap-2 px-1 text-xs text-mute">
+              <GearLoader size={26} />
+              <span>Loading habits...</span>
+            </div>
             {[0, 1, 2].map((i) => (
               <div key={i} className="card h-[248px] animate-pulse bg-card/60" />
             ))}
@@ -1239,6 +1244,8 @@ export default function HabitsPage() {
                     </button>
                   </div>
                 </div>
+
+                <ConveyorStrip done={doneDays.has(todayStr)} className="mf-habit-conveyor-wrap" />
 
                 {/* Quick 7-day toggle strip */}
                 <div className="mt-4">
@@ -1472,11 +1479,16 @@ export default function HabitsPage() {
                 className="btn flex-1 shadow-glow"
                 disabled={formSaving}
               >
-                {formSaving
-                  ? "Saving..."
-                  : modalMode === "add"
-                  ? "Save Habit"
-                  : "Save Changes"}
+                {formSaving ? (
+                  <>
+                    <GearLoader size={16} className="mf-gear-loader-sm" />
+                    <span>Saving...</span>
+                  </>
+                ) : modalMode === "add" ? (
+                  "Save Habit"
+                ) : (
+                  "Save Changes"
+                )}
               </button>
               <button
                 type="button"

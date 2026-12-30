@@ -28,6 +28,8 @@ import Avatar from "@/components/Avatar";
 import StudyToday from "@/components/StudyToday";
 import { useEngineeringTheme } from "@/components/EngineeringThemeProvider";
 import { EngineeringDailyMeter, EngineeringMiniGauge } from "@/components/EngineeringThemeUI";
+import { ConveyorStrip, EngineTempGauge, GearLoader } from "@/components/MechSuite";
+import { announceRobotArm, announceTaskCreatedFx, taskRect } from "@/lib/mechFx";
 import SubtaskList, { type Subtask } from "@/components/SubtaskList";
 import ProtectedText from "@/components/ProtectedText";
 import RewardTimerButton from "@/components/RewardTimerButton";
@@ -439,6 +441,7 @@ export default function TodayDashboard() {
       subtasks: [],
     };
     setTasks((prev) => [optimistic, ...prev]);
+    announceTaskCreatedFx(tempId);
     setQuickTaskTitle("");
     setQuickTaskEst("");
     const { data, error } = await sb
@@ -610,6 +613,7 @@ export default function TodayDashboard() {
   // Delete Task — optimistic with rollback
   async function deleteTask(id: string) {
     const removed = tasks.find((x) => x.id === id);
+    announceRobotArm("sweep", taskRect(id));
     setTasks((prev) => prev.filter((x) => x.id !== id));
     const { error } = await sb.from("tasks").delete().eq("id", id);
     if (error) {
@@ -768,7 +772,14 @@ export default function TodayDashboard() {
               disabled={modalSaving || !modalInput.trim()}
               className="btn w-full shadow-glow py-3 text-sm"
             >
-              {modalSaving ? "Saving…" : "Save & Continue →"}
+              {modalSaving ? (
+                <>
+                  <GearLoader size={16} className="mf-gear-loader-sm" />
+                  <span>Saving…</span>
+                </>
+              ) : (
+                "Save & Continue →"
+              )}
             </button>
           </form>
         </div>
@@ -953,7 +964,10 @@ export default function TodayDashboard() {
 
       {/* Overdue Tasks Alert (with quick 'Move to Today' action) */}
       {overdueTasks.length > 0 && (
-        <section className="card border border-bad/30 bg-bad/5 space-y-3">
+        <section className="card relative border border-bad/30 bg-bad/5 space-y-3">
+          <span className="mf-temp-corner">
+            <EngineTempGauge overdue />
+          </span>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-bad">
               <AlertTriangleIcon className="h-5 w-5" />
@@ -969,7 +983,12 @@ export default function TodayDashboard() {
             {overdueTasks.map((t) => {
               const subtasks = normalizeSubtasks(t.subtasks);
               return (
-                <div key={t.id} className="py-2.5 text-sm">
+                <div
+                  key={t.id}
+                  data-mf-today-task={t.id}
+                  data-mf-stamp
+                  className="py-2.5 text-sm"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-3">
                       <button
@@ -1061,7 +1080,10 @@ export default function TodayDashboard() {
         </div>
 
         {loading ? (
-          <div className="py-8 text-center text-xs text-mute">Loading today's tasks...</div>
+          <div className="flex flex-col items-center justify-center gap-2 py-8 text-center text-xs text-mute">
+            <GearLoader size={32} />
+            <span>Loading today's tasks...</span>
+          </div>
         ) : displayedTasks.length === 0 ? (
           <div className="py-10 text-center text-mute space-y-2">
             <p className="text-sm font-medium text-slate-300">
@@ -1081,7 +1103,12 @@ export default function TodayDashboard() {
               const subtasks = normalizeSubtasks(t.subtasks);
               const subDone = subtasks.filter((s) => s.done).length;
               return (
-                <div key={t.id} className="py-3 hover:bg-surface/30 px-2 rounded-xl transition">
+                <div
+                  key={t.id}
+                  data-mf-today-task={t.id}
+                  data-mf-stamp
+                  className="py-3 hover:bg-surface/30 px-2 rounded-xl transition"
+                >
                   <div className="group flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 flex-1 min-w-0">
                       <button
@@ -1218,6 +1245,7 @@ export default function TodayDashboard() {
                       <ProtectedText text={h.name} />
                     </p>
                     <p className="text-[10px] text-mute capitalize">{h.frequency}</p>
+                    <ConveyorStrip done={isDone} className="mf-conveyor-habit" />
                   </div>
                 </div>
               );

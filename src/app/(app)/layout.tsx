@@ -7,6 +7,7 @@ import SocialEngine from "@/components/SocialEngine";
 import SocialNotificationsEngine from "@/components/SocialNotificationsEngine";
 import PrivacyLockBanner from "@/components/PrivacyLockBanner";
 import { EngineeringThemeProvider } from "@/components/EngineeringThemeProvider";
+import { EngineIntro } from "@/components/MechSuite";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -23,6 +24,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           {children}
         </main>
         <FocusChip />
+        <EngineIntro />
       </div>
     </EngineeringThemeProvider>
   );

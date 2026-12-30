@@ -4,6 +4,7 @@ import { CheckIcon } from "@/components/Icons";
 import ProtectedText from "@/components/ProtectedText";
 import RewardTimerButton from "@/components/RewardTimerButton";
 import { getSubtaskEstimatedMinutes } from "@/lib/rewardsPolicy";
+import { ConveyorStrip } from "@/components/MechSuite";
 
 export type Subtask = {
   id?: string;
@@ -32,7 +33,8 @@ export default function SubtaskList({
   return (
     <div className={`mt-2 space-y-1 border-t border-white/5 pt-2 ${className}`}>
       {subtasks.map((sub, idx) => (
-        <div key={sub.id ?? idx} className="flex items-center gap-2 group/sub">
+        <div key={sub.id ?? idx} className="mf-subtask-item" data-mf-stamp>
+        <div className="flex items-center gap-2 group/sub">
           <button
             type="button"
             role="checkbox"
@@ -67,6 +69,8 @@ export default function SubtaskList({
               onFinish={() => onFinishTimer(sub, idx)}
             />
           )}
+        </div>
+        <ConveyorStrip done={sub.done} className="mf-conveyor-sub" />
         </div>
       ))}
     </div>

@@ -31,6 +31,7 @@ import {
 import AlarmSettings from "@/components/AlarmSettings";
 import { BellIcon, StopIcon, TrashIcon } from "@/components/Icons";
 import { EngineeringCarTrack, PitTelemetry } from "@/components/EngineeringThemeUI";
+import { GearLoader, SafetyFlipButton, TurboSpool } from "@/components/MechSuite";
 import { IgnitionRing, useIgnition } from "@/components/IgnitionButton";
 import { showNoticeToast } from "@/lib/gamification";
 import { getFocusRewardForMinutes, getFocusStreakUpdate } from "@/lib/rewardsPolicy";
@@ -310,7 +311,7 @@ export default function StudyPage() {
     return (
       <div className="space-y-4">
         <div className="card flex flex-col items-center justify-center py-20 gap-3">
-          <div className="h-8 w-8 rounded-full border-2 border-accent border-t-transparent animate-spin" />
+          <GearLoader size={48} label="Loading Pomodoro" />
           <p className="text-sm text-mute">Loading Pomodoro...</p>
         </div>
       </div>
@@ -443,18 +444,21 @@ export default function StudyPage() {
             25-min focus · 5-min break · long break after 4 sessions. Timer runs in the background.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
+        <SafetyFlipButton
+          onConfirm={() => {
             setClearError(null);
             setConfirmClear(true);
           }}
           disabled={clearing}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-bad/25 bg-bad/5 px-3 py-2 text-xs font-medium text-bad transition hover:border-bad/40 hover:bg-bad/15 disabled:cursor-not-allowed disabled:opacity-50"
+          ariaLabel="Clear sessions"
+          title="Clear sessions"
+          coverLabel="Open safety cover for Clear Sessions"
+          actionClassName="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-bad/25 bg-bad/5 px-3 py-2 text-xs font-medium text-bad transition hover:border-bad/40 hover:bg-bad/15 disabled:cursor-not-allowed disabled:opacity-50"
+          className="shrink-0"
         >
           <TrashIcon className="h-3.5 w-3.5" />
           Clear Sessions
-        </button>
+        </SafetyFlipButton>
       </div>
 
       {/* Tabs */}
@@ -487,6 +491,7 @@ export default function StudyPage() {
           <section
             className={`card space-y-5 mf-pomodoro-card ${nosBoost ? "is-nos-boost" : ""}`}
             data-mf-coin-source="pomodoro"
+            data-mf-timer-card
           >
             {/* Mode selector */}
             <div className="flex rounded-xl border border-white/10 bg-surface p-1 text-xs">
@@ -561,6 +566,8 @@ export default function StudyPage() {
               )}
             </div>
 
+            <TurboSpool running={timer.status === "running"} mode={timer.mode} />
+
             {/* Controls */}
             <div className="grid grid-cols-3 gap-2">
               {timer.status === "running" ? (
@@ -575,6 +582,7 @@ export default function StudyPage() {
               ) : (
                 <button
                   type="button"
+                  data-mf-ignite-start
                   onClick={() => {
                     ignite();
                     void unlockAlarmAudio();
@@ -587,15 +595,30 @@ export default function StudyPage() {
                   <span>Start</span>
                 </button>
               )}
-              <button type="button" onClick={resetTimer} className="btn-secondary">Reset</button>
-              <button
-                type="button"
-                onClick={handleSkip}
-                className="btn-secondary"
-                aria-label={timer.mode === "focus" ? "Skip focus session" : "Skip break"}
+              <SafetyFlipButton
+                onConfirm={resetTimer}
+                ariaLabel="Reset timer"
+                title="Reset timer"
+                coverLabel="Open safety cover for Reset"
+                fullWidth
+                actionClassName="btn-secondary"
+              >
+                Reset
+              </SafetyFlipButton>
+              <SafetyFlipButton
+                onConfirm={handleSkip}
+                ariaLabel={timer.mode === "focus" ? "Skip focus session" : "Skip break"}
+                title={timer.mode === "focus" ? "Skip focus session" : "Skip break"}
+                coverLabel={
+                  timer.mode === "focus"
+                    ? "Open safety cover for Skip"
+                    : "Open safety cover for Skip Break"
+                }
+                fullWidth
+                actionClassName="btn-secondary"
               >
                 {timer.mode === "focus" ? "Skip" : "Skip Break"}
-              </button>
+              </SafetyFlipButton>
             </div>
 
             {/* Duration customization */}
@@ -621,8 +644,9 @@ export default function StudyPage() {
             )}
 
             <PitTelemetry
-              active={timer.mode === "focus" && timer.status === "running"}
+              active={timer.status === "running"}
               progress={progress}
+              mode={timer.mode}
             />
             <span
               key={nosKey}

@@ -17,6 +17,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { EngineeringReactionOverlay } from "@/components/EngineeringThemeUI";
 import { AutomotiveFXLayer } from "@/components/AutomotiveFX";
+import { MechFXLayer } from "@/components/MechFX";
 import "@/styles/engineering-themes.css";
 
 export type EngineeringTheme = "classic" | "mech_lab" | "mech_blossom";
@@ -462,6 +463,7 @@ export function EngineeringThemeProvider({ children }: { children: React.ReactNo
         }
       />
       <AutomotiveFXLayer />
+      <MechFXLayer />
       <div className="relative z-30">{children}</div>
     </ThemeContext.Provider>
   );

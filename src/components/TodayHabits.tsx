@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { FlameIcon, CheckIcon, ArrowRightIcon } from "@/components/Icons";
+import { ConveyorStrip } from "@/components/MechSuite";
 
 type Habit = {
   id: string;
@@ -97,6 +98,7 @@ export default function TodayHabits({
                   {h.name}
                 </p>
                 <p className="text-[10px] text-mute capitalize">{h.frequency}</p>
+                <ConveyorStrip done={isDone} className="mf-conveyor-habit" />
               </div>
             </div>
           );

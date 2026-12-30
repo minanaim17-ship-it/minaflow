@@ -7,6 +7,8 @@ import { awardTaskPoints, reverseTaskPoints } from "@/lib/gamification";
 import { triggerCompanionReaction } from "@/lib/companion";
 import { scheduleSocialSync } from "@/lib/social";
 import { prefersReducedMotion } from "@/lib/automotiveFx";
+import { announceRobotArm, announceTaskCreatedFx, taskRect } from "@/lib/mechFx";
+import { EngineTempGauge, GearLoader } from "@/components/MechSuite";
 import { useSubtaskSync } from "@/lib/subtaskSync";
 import {
   LOCKED_PLACEHOLDER,
@@ -156,6 +158,10 @@ const blank = (): Draft => ({
 function TaskSkeleton() {
   return (
     <div className="space-y-2.5">
+      <div className="flex items-center gap-2 px-1 text-xs text-mute">
+        <GearLoader size={26} />
+        <span>Loading tasks...</span>
+      </div>
       {[1, 2, 3, 4].map((i) => (
         <div key={i} className="card p-3.5 flex items-center gap-3">
           <div className="skeleton h-5 w-5 rounded-lg shrink-0" />
@@ -336,6 +342,7 @@ export default function Tasks() {
       subtasks: [],
     };
     startTransition(() => setTasks((prev) => [optimistic, ...(prev ?? [])]));
+    announceTaskCreatedFx(tempId);
     setQuick("");
     setQuickEst("");
     const { data, error } = await sb
@@ -587,6 +594,7 @@ export default function Tasks() {
   // ── Delete ────────────────────────────────────────────────────────────────
   async function remove(t: Task) {
     if (!confirm(`Delete "${t.title}" and its subtasks? This cannot be undone.`)) return;
+    announceRobotArm("sweep", taskRect(t.id));
     setDraft(null);
     setRemovingIds((prev) => new Set(prev).add(t.id));
     await new Promise((resolve) =>
@@ -735,6 +743,7 @@ export default function Tasks() {
         subtasks: draftSubs,
       };
       applyTasks((prev) => [optimistic, ...prev]);
+      announceTaskCreatedFx(tempId);
       setDraft(null);
       setSaving(false);
       setErr("");
@@ -882,11 +891,18 @@ export default function Tasks() {
         <div className="mf-task-collapse-inner">
           <div
             draggable
+            data-mf-task-card={t.id}
+            data-mf-stamp
             onDragStart={(e) => e.dataTransfer.setData("id", t.id)}
-            className={`group card card-hover mf-eng-hover flex flex-col gap-2.5 p-3.5 transition-all ${
+            className={`group card card-hover mf-eng-hover relative flex flex-col gap-2.5 p-3.5 transition-all ${
               overdue ? "border-bad/40 bg-bad/[0.03]" : ""
             }`}
           >
+            {overdue && (
+              <span className="mf-temp-corner">
+                <EngineTempGauge overdue />
+              </span>
+            )}
         <div className="flex items-start gap-3">
           <button
             type="button"
@@ -1437,7 +1453,14 @@ export default function Tasks() {
 
             <div className="flex items-center gap-2 pt-2 border-t border-white/5">
               <button className="btn flex-1 shadow-glow" disabled={saving}>
-                {saving ? "Saving..." : "Save Task"}
+                {saving ? (
+                  <>
+                    <GearLoader size={16} className="mf-gear-loader-sm" />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  "Save Task"
+                )}
               </button>
               <button type="button" className="btn-secondary" onClick={() => { setDraft(null); setErr(""); }}>
                 Cancel

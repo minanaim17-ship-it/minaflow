@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { COMPANION_REACT_EVENT } from "@/lib/companion";
 import { useAutomotiveState } from "@/components/AutomotiveFX";
+import { BatteryLedBar } from "@/components/MechSuite";
 
 function clampPercent(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -237,6 +238,8 @@ export function EngineeringDailyMeter({
         <span className="mf-eng-status-chip">{chip}</span>
       </div>
 
+      <BatteryLedBar done={done} total={total} percent={clamped} />
+
       <div className="mf-eng-meter-body">
         <div className="mf-eng-meter-gauge">
           <EngineeringGauge
@@ -352,30 +355,48 @@ export function EngineeringCarTrack({
   );
 }
 
-const TELEMETRY_WAVE =
+const SINE_WAVE =
   "M0 12 C 12 8 20 6 32 11 S 52 16 64 10 S 86 4 98 12 S 118 17 132 9 S 154 8 168 13 S 190 15 204 8 S 226 6 240 12 S 262 17 276 10 S 298 5 312 12 S 334 16 348 9 S 370 7 384 12 S 406 17 420 10 S 442 4 456 12 S 478 16 492 9 S 514 7 528 12 S 550 16 564 10 S 582 6 600 12";
+
+const PWM_WAVE = (() => {
+  const cycles = 12;
+  const duties = [0.42, 0.58, 0.34, 0.52, 0.46, 0.62];
+  const width = 600 / cycles;
+  let d = "M0 16";
+  for (let i = 0; i < cycles; i++) {
+    const start = i * width;
+    const highEnd = start + duties[i % duties.length] * width;
+    const end = start + width;
+    d += ` H${highEnd.toFixed(1)} V4 H${end.toFixed(1)} V16`;
+  }
+  return d;
+})();
 
 export function PitTelemetry({
   active,
   progress,
+  mode = "focus",
 }: {
   active: boolean;
   progress: number;
+  mode?: string;
 }) {
   const clamped = clampPercent(progress);
-  const warm = clamped >= 65;
-  const redline = clamped >= 85;
+  const isBreak = mode !== "focus";
+  const warm = !isBreak && clamped >= 65;
+  const redline = !isBreak && clamped >= 85;
+  const wave = isBreak ? SINE_WAVE : PWM_WAVE;
   return (
     <div
-      className={`mf-pit-telemetry !mt-0 ${active ? "is-active" : ""} ${
-        warm ? "is-warm" : ""
-      } ${redline ? "is-redline" : ""}`}
+      className={`mf-pit-telemetry !mt-0 ${isBreak ? "is-sine" : "is-pwm"} ${
+        active ? "is-active" : ""
+      } ${warm ? "is-warm" : ""} ${redline ? "is-redline" : ""}`}
       aria-hidden="true"
     >
       <svg viewBox="0 0 600 20" preserveAspectRatio="none">
         <g className="mf-telemetry-flow">
-          <path d={TELEMETRY_WAVE} />
-          <path d={TELEMETRY_WAVE} transform="translate(600 0)" />
+          <path d={wave} />
+          <path d={wave} transform="translate(600 0)" />
         </g>
       </svg>
     </div>

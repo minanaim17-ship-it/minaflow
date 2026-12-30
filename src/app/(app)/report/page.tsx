@@ -15,6 +15,7 @@ import {
   TrendingUpIcon,
   XIcon,
 } from "@/components/Icons";
+import { GearLoader } from "@/components/MechSuite";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -566,7 +567,7 @@ export default function ReportPage() {
 
       {loading && (
         <div className="card flex flex-col items-center justify-center py-20 gap-3">
-          <div className="h-8 w-8 rounded-full border-2 border-accent border-t-transparent animate-spin" />
+          <GearLoader size={48} label="Building monthly report" />
           <p className="text-sm text-mute">Building your monthly report…</p>
         </div>
       )}

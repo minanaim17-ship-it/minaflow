@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { GearLoader } from "@/components/MechSuite";
 import { SparklesIcon, MailIcon, LockIcon, ArrowRightIcon, AlertTriangleIcon } from "@/components/Icons";
 
 export default function Login() {
@@ -134,7 +135,7 @@ export default function Login() {
             >
               {busy ? (
                 <div className="flex items-center gap-2">
-                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                  <GearLoader size={18} />
                   <span>Please wait...</span>
                 </div>
               ) : (

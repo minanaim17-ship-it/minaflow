@@ -15,6 +15,7 @@ import {
   isMyDogPet,
 } from "@/components/CompanionPet";
 import { EditIcon, LockIcon, TrashIcon, XIcon } from "@/components/Icons";
+import { GearLoader } from "@/components/MechSuite";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import {
   closeProfileModal,
@@ -1457,7 +1458,14 @@ export default function ProfileModal() {
             Cancel
           </button>
           <button type="submit" className="btn" disabled={saving || resetting || privacyBusy}>
-            {saving ? "Saving…" : "Save Profile"}
+            {saving ? (
+              <>
+                <GearLoader size={16} className="mf-gear-loader-sm" />
+                <span>Saving…</span>
+              </>
+            ) : (
+              "Save Profile"
+            )}
           </button>
         </div>
       </form>
