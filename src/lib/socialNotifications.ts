@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import {
   installNudgeAudioUnlock,
   parseNudgeComment,
+  playCelebrateSound,
   playNudgeSound,
+  playScreamSound,
   readNudgeEnabled,
   stopNudgeSound,
   writeNudgeEnabled,
@@ -12,11 +14,28 @@ import {
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { notifySocialUpdated } from "@/lib/social";
 import { formatGiftNotificationBody, normalizeGiftMessage } from "@/lib/giftNotifications";
+import { isPrivatePairWith } from "@/lib/privatePairClient";
+import { PRIVATE_PAIR_EFFECT_DURATION_MS } from "@/lib/privatePairConfig";
 
 export const SOCIAL_NOTIF_SOUND_MAX_BYTES = 3 * 1024 * 1024;
 export const SOCIAL_NOTIF_ALLOWED_EXTENSIONS = ["mp3", "wav", "ogg", "m4a"] as const;
 
-export type SocialNotificationKind = "gift" | "reaction" | "comment" | "nudge";
+export type SocialNotificationKind =
+  | "gift"
+  | "reaction"
+  | "comment"
+  | "nudge"
+  | "scream"
+  | "coffee"
+  | "celebrate";
+
+export type PrivatePairEffectKind = "coffee" | "celebrate";
+
+export type PrivatePairEffect = {
+  id: string;
+  kind: PrivatePairEffectKind;
+  senderName?: string;
+};
 
 export type SocialNotification = {
   id: string;
@@ -45,6 +64,7 @@ export type SocialNotificationsState = {
   soundName: string | null;
   notifications: SocialNotification[];
   toasts: SocialNotificationToast[];
+  effects: PrivatePairEffect[];
   unreadCount: number;
   realtimeConnected: boolean;
 };
@@ -72,6 +92,7 @@ const DEFAULT_STATE: SocialNotificationsState = {
   soundName: null,
   notifications: [],
   toasts: [],
+  effects: [],
   unreadCount: 0,
   realtimeConnected: false,
 };
@@ -182,7 +203,10 @@ function readLocalList(): SocialNotification[] {
         item.kind === "gift" ||
         item.kind === "reaction" ||
         item.kind === "comment" ||
-        item.kind === "nudge"
+        item.kind === "nudge" ||
+        item.kind === "scream" ||
+        item.kind === "coffee" ||
+        item.kind === "celebrate"
           ? item.kind
           : null;
       if (
@@ -685,7 +709,13 @@ function fireBrowserNotification(notification: SocialNotification) {
           ? "🎁 New gift on MinaFlow"
           : notification.kind === "reaction"
             ? "New reaction on MinaFlow"
-            : "New support message on MinaFlow");
+            : notification.kind === "scream"
+              ? "😱 Scream on MinaFlow"
+              : notification.kind === "coffee"
+                ? "☕ Coffee break on MinaFlow"
+                : notification.kind === "celebrate"
+                  ? "🎉 Celebration on MinaFlow"
+                  : "New support message on MinaFlow");
     const browserNotification = new Notification(title, {
       body: notification.message,
       tag: notification.id,
@@ -780,6 +810,41 @@ export function markAllSocialNotificationsRead() {
   writeLocalList(next);
 }
 
+const effectTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+export function dismissPrivatePairEffect(id: string) {
+  const timer = effectTimers.get(id);
+  if (timer) {
+    clearTimeout(timer);
+    effectTimers.delete(id);
+  }
+  if (!state.effects.some((effect) => effect.id === id)) return;
+  updateState({ effects: state.effects.filter((effect) => effect.id !== id) });
+}
+
+function pushPrivatePairEffect(kind: PrivatePairEffectKind, senderName?: string) {
+  const id = `effect-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const effect: PrivatePairEffect = { id, kind, senderName };
+  updateState({ effects: [...state.effects.slice(-2), effect] });
+  const timer = setTimeout(() => {
+    effectTimers.delete(id);
+    dismissPrivatePairEffect(id);
+  }, PRIVATE_PAIR_EFFECT_DURATION_MS);
+  effectTimers.set(id, timer);
+}
+
+export function triggerPrivatePairEffect(
+  kind: PrivatePairEffectKind,
+  senderName?: string
+) {
+  pushPrivatePairEffect(kind, senderName);
+  if (kind === "celebrate") {
+    void playCelebrateSound({ allowPrivateDefault: true }).catch((error) => {
+      console.warn("[Celebrate] Sound playback failed:", error);
+    });
+  }
+}
+
 function addNotification(notification: SocialNotification, live: boolean) {
   if (state.notifications.some((item) => item.id === notification.id)) return;
   seenNotificationIds.add(notification.id);
@@ -792,10 +857,35 @@ function addNotification(notification: SocialNotification, live: boolean) {
       if (state.nudgeEnabled) {
         showSocialToast(notification);
         fireBrowserNotification(notification);
-        void playNudgeSound().catch((error) => {
-          console.warn("[Nudge] Incoming nudge sound failed:", error);
-        });
+        void isPrivatePairWith(notification.senderId)
+          .then((allowed) => playNudgeSound({ allowPrivateDefault: allowed }))
+          .catch((error) => {
+            console.warn("[Nudge] Incoming nudge sound failed:", error);
+          });
       }
+    } else if (
+      notification.kind === "scream" ||
+      notification.kind === "coffee" ||
+      notification.kind === "celebrate"
+    ) {
+      const kind = notification.kind;
+      void isPrivatePairWith(notification.senderId)
+        .then((allowed) => {
+          if (!allowed || !state.enabled) return;
+          showSocialToast(notification);
+          fireBrowserNotification(notification);
+          if (kind === "scream") {
+            void playScreamSound({ allowPrivateDefault: true });
+          } else if (kind === "coffee") {
+            pushPrivatePairEffect("coffee", notification.senderName);
+          } else {
+            pushPrivatePairEffect("celebrate", notification.senderName);
+            void playCelebrateSound({ allowPrivateDefault: true });
+          }
+        })
+        .catch((error) => {
+          console.warn("[PrivatePair] Incoming action effect failed:", error);
+        });
     } else if (state.enabled) {
       showSocialToast(notification);
       fireBrowserNotification(notification);
@@ -821,7 +911,7 @@ type ParsedInteraction = {
   id: string;
   senderId: string;
   targetUserId: string;
-  type: "reaction" | "comment" | "nudge";
+  type: "reaction" | "comment" | "nudge" | "scream" | "coffee" | "celebrate";
   emoji: string;
   comment: string;
   createdAt: string;
@@ -909,10 +999,28 @@ function parseInteractionRow(row: Record<string, unknown>): ParsedInteraction | 
   const senderId = typeof row.sender_id === "string" ? row.sender_id : "";
   const targetUserId = typeof row.target_user_id === "string" ? row.target_user_id : "";
   const createdAt = typeof row.created_at === "string" ? row.created_at : "";
-  const type = row.type === "reaction" || row.type === "comment" ? row.type : null;
+  const type =
+    row.type === "reaction" ||
+    row.type === "comment" ||
+    row.type === "scream" ||
+    row.type === "coffee" ||
+    row.type === "celebrate"
+      ? row.type
+      : null;
   if (!id || !senderId || !targetUserId || !createdAt || !type) return null;
   const emoji = typeof row.emoji === "string" ? row.emoji.trim() : "";
   const comment = typeof row.comment === "string" ? row.comment.trim() : "";
+  if (type === "scream" || type === "coffee" || type === "celebrate") {
+    return {
+      id,
+      senderId,
+      targetUserId,
+      type,
+      emoji: type === "scream" ? "😱" : type === "coffee" ? "☕" : "🎉",
+      comment: "",
+      createdAt,
+    };
+  }
   if (type === "comment") {
     if (!comment) return null;
     const nudgeMessage = parseNudgeComment(comment);
@@ -968,6 +1076,34 @@ function buildInteractionNotification(
       senderId: interaction.senderId,
       senderName,
       message: `👋 ${senderName} nudged you: ${interaction.comment}`,
+      createdAt: interaction.createdAt,
+      read,
+    };
+  }
+  if (
+    interaction.type === "scream" ||
+    interaction.type === "coffee" ||
+    interaction.type === "celebrate"
+  ) {
+    const title =
+      interaction.type === "scream"
+        ? "Scream"
+        : interaction.type === "coffee"
+          ? "Coffee Break"
+          : "Celebrate";
+    const message =
+      interaction.type === "scream"
+        ? `😱 ${senderName} sent you a scream!`
+        : interaction.type === "coffee"
+          ? `☕ ${senderName} invites you for a coffee break!`
+          : `🎉 ${senderName} sent you a celebration!`;
+    return {
+      id: `interaction:${interaction.id}`,
+      kind: interaction.type,
+      senderId: interaction.senderId,
+      senderName,
+      title,
+      message,
       createdAt: interaction.createdAt,
       read,
     };
@@ -1030,9 +1166,21 @@ export async function startSocialNotificationsEngine(): Promise<() => void> {
     addNotification(buildGiftNotification(gift, senderName, read), !read);
   }
 
+  async function isDeliverableInteraction(interaction: ParsedInteraction): Promise<boolean> {
+    if (
+      interaction.type === "scream" ||
+      interaction.type === "coffee" ||
+      interaction.type === "celebrate"
+    ) {
+      return isPrivatePairWith(interaction.senderId);
+    }
+    return true;
+  }
+
   async function deliverInteraction(interaction: ParsedInteraction, read = false) {
     const notificationId = `interaction:${interaction.id}`;
     if (seenNotificationIds.has(notificationId)) return;
+    if (!(await isDeliverableInteraction(interaction))) return;
     seenNotificationIds.add(notificationId);
     advanceCursor(interaction.createdAt);
     const senderName = await resolveSenderName(interaction.senderId);
@@ -1098,6 +1246,7 @@ export async function startSocialNotificationsEngine(): Promise<() => void> {
       );
     }
     for (const interaction of interactions) {
+      if (!(await isDeliverableInteraction(interaction))) continue;
       const notificationId = `interaction:${interaction.id}`;
       seenNotificationIds.add(notificationId);
       if (state.notifications.some((item) => item.id === notificationId)) continue;

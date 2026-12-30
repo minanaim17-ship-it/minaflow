@@ -242,6 +242,8 @@ export default function Tasks() {
   const {
     toggleSubtask,
     startSubtaskTimer,
+    pauseSubtaskTimer,
+    resumeSubtaskTimer,
     finishSubtaskTimer,
     applyServerTasks,
     syncTaskSubtasks,
@@ -574,9 +576,25 @@ export default function Tasks() {
     startSubtaskTimer(t.id, sub.id);
   }
 
+  function handlePauseSubtask(t: Task, sub: Sub) {
+    if (!sub.id || sub.done || !sub.timer_started_at) return;
+    pauseSubtaskTimer(t.id, sub.id);
+  }
+
+  function handleResumeSubtask(t: Task, sub: Sub) {
+    if (!sub.id || sub.done || !sub.timer_started_at || !sub.timer_paused_at) return;
+    resumeSubtaskTimer(t.id, sub.id);
+  }
+
   async function handleFinishSubtask(t: Task, sub: Sub) {
     if (!sub.id || sub.done || !sub.timer_started_at) return;
-    const elapsedMinutes = elapsedMinutesSince(sub.timer_started_at);
+    const startedMs = Date.parse(sub.timer_started_at);
+    const pausedMs = sub.timer_paused_at ? Date.parse(sub.timer_paused_at) : NaN;
+    const elapsedUntil =
+      Number.isFinite(pausedMs) && Number.isFinite(startedMs) && pausedMs >= startedMs
+        ? pausedMs
+        : Date.now();
+    const elapsedMinutes = elapsedMinutesSince(sub.timer_started_at, elapsedUntil);
     const estimatedMinutes = getSubtaskEstimatedMinutes(sub.estimated_minutes);
     const result = calculateTimedReward(
       getPriorityReward(t.priority),
@@ -1008,6 +1026,8 @@ export default function Tasks() {
           }}
           onStartTimer={(sub) => handleStartSubtask(t, sub)}
           onFinishTimer={(sub) => void handleFinishSubtask(t, sub)}
+          onPauseTimer={(sub) => handlePauseSubtask(t, sub)}
+          onResumeTimer={(sub) => handleResumeSubtask(t, sub)}
         />
           </div>
         </div>

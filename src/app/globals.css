@@ -519,6 +519,115 @@ button, [role="button"] {
   will-change: transform, opacity;
 }
 
+/* ─── Private pair action overlays ──────────────────────────────────────── */
+@keyframes mf-coffee-screen-shake-kf {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  12% { transform: translate3d(-6px, 4px, 0) rotate(-0.5deg); }
+  25% { transform: translate3d(5px, -4px, 0) rotate(0.45deg); }
+  38% { transform: translate3d(-4px, -3px, 0) rotate(0.35deg); }
+  50% { transform: translate3d(4px, 3px, 0) rotate(-0.3deg); }
+  63% { transform: translate3d(-2px, 2px, 0) rotate(0.2deg); }
+  76% { transform: translate3d(2px, -1px, 0) rotate(-0.15deg); }
+  88% { transform: translate3d(-1px, 1px, 0) rotate(0.1deg); }
+}
+.mf-coffee-screen-shake {
+  animation: mf-coffee-screen-shake-kf 1.2s ease-in-out both;
+  will-change: transform;
+}
+
+@keyframes mf-coffee-bounce-kf {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1) rotate(-1.5deg); }
+  25% { transform: translate3d(0, -10px, 0) scale(1.03) rotate(1.5deg); }
+  50% { transform: translate3d(0, 0, 0) scale(1) rotate(-1deg); }
+  75% { transform: translate3d(0, -6px, 0) scale(1.02) rotate(1deg); }
+}
+.mf-coffee-bounce {
+  animation: mf-coffee-bounce-kf 0.95s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes mf-coffee-steam-kf {
+  0% { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.7) rotate(0deg); }
+  25% { opacity: 0.85; }
+  100% { opacity: 0; transform: translate3d(0, -44px, 0) scale(1.45) rotate(8deg); }
+}
+.mf-coffee-steam {
+  position: absolute;
+  top: 27%;
+  left: calc(50% + var(--mf-steam-x, 0px));
+  width: var(--mf-steam-size, 8px);
+  height: calc(var(--mf-steam-size, 8px) * 2.4);
+  margin-left: -4px;
+  border-radius: 9999px;
+  background: linear-gradient(to top, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.72));
+  filter: blur(1px);
+  opacity: 0;
+  animation: mf-coffee-steam-kf 1.75s ease-out infinite;
+  animation-delay: var(--mf-steam-delay, 0s);
+  will-change: transform, opacity;
+}
+
+@keyframes mf-coffee-sparkle-kf {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.4) rotate(0deg); }
+  35% { opacity: 1; transform: translate3d(0, -8px, 0) scale(1.2) rotate(45deg); }
+  70% { opacity: 0.85; transform: translate3d(var(--mf-spark-drift, 0px), -16px, 0) scale(0.9) rotate(90deg); }
+  100% { opacity: 0; transform: translate3d(var(--mf-spark-drift, 0px), -24px, 0) scale(0.35) rotate(135deg); }
+}
+.mf-coffee-sparkle {
+  position: absolute;
+  width: var(--mf-spark-size, 6px);
+  height: var(--mf-spark-size, 6px);
+  border-radius: 9999px;
+  background: #fde68a;
+  box-shadow: 0 0 8px rgba(253, 230, 138, 0.9);
+  opacity: 0;
+  animation: mf-coffee-sparkle-kf 1.5s ease-in-out infinite;
+  animation-delay: var(--mf-spark-delay, 0s);
+  will-change: transform, opacity;
+}
+
+@keyframes mf-confetti-fall-kf {
+  0% { opacity: 0; transform: translate3d(0, -10vh, 0) rotate(0deg) scale(0.8); }
+  10% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(var(--mf-conf-x, 0px), 108vh, 0) rotate(var(--mf-conf-rot, 360deg)) scale(1); }
+}
+.mf-confetti-piece {
+  position: absolute;
+  top: -8%;
+  display: block;
+  opacity: 0;
+  animation: mf-confetti-fall-kf var(--mf-conf-duration, 2.4s) cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  animation-delay: var(--mf-conf-delay, 0s);
+  will-change: transform, opacity;
+}
+
+@keyframes mf-celebrate-pop-kf {
+  0% { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.86); }
+  60% { opacity: 1; transform: translate3d(0, -4px, 0) scale(1.03); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.mf-celebrate-pop {
+  animation: mf-celebrate-pop-kf 420ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.lite-motion .mf-coffee-screen-shake,
+.lite-motion .mf-coffee-bounce,
+.lite-motion .mf-coffee-steam,
+.lite-motion .mf-coffee-sparkle,
+.lite-motion .mf-confetti-piece,
+.lite-motion .mf-celebrate-pop {
+  animation: none !important;
+}
+.lite-motion .mf-coffee-steam,
+.lite-motion .mf-coffee-sparkle {
+  opacity: 0.55;
+}
+.lite-motion .mf-confetti-piece {
+  opacity: 0.55;
+  transform: translate3d(0, 24vh, 0) rotate(var(--mf-conf-rot, 180deg));
+}
+
 /* ─── Reduced motion ─────────────────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

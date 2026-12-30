@@ -540,7 +540,11 @@ export function initGamification(): Promise<void> {
 }
 
 // ── Actions ───────────────────────────────────────────────────────────────────
-export function awardPoints(delta: number, label: string): number {
+export function awardPoints(
+  delta: number,
+  label: string,
+  options?: { silent?: boolean }
+): number {
   if (!Number.isFinite(delta) || delta === 0) return 0;
   mutationCount += 1;
   const today = localIso();
@@ -564,7 +568,7 @@ export function awardPoints(delta: number, label: string): number {
   emit();
 
   if (applied !== 0) {
-    pushToast(applied, label);
+    if (!options?.silent) pushToast(applied, label);
     schedulePersist();
   } else if (delta > 0) {
     schedulePersist();

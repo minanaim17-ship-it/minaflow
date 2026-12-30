@@ -207,13 +207,22 @@ export function useSubtaskSync<T extends SubtaskTask>(options: Options<T>) {
                 ...t,
                 subtasks: (t.subtasks ?? []).map((s) =>
                   s.id === subId
-                    ? { ...s, done: nextDone, ...(nextDone ? { timer_started_at: null } : {}) }
+                    ? {
+                        ...s,
+                        done: nextDone,
+                        ...(nextDone ? { timer_started_at: null, timer_paused_at: null } : {}),
+                      }
                     : s
                 ),
               }
         )
       );
-      if (nextDone) void persistTiming("subtask", subId, { timer_started_at: null });
+      if (nextDone) {
+        void persistTiming("subtask", subId, {
+          timer_started_at: null,
+          timer_paused_at: null,
+        });
+      }
 
       let dirty = dirtyRef.current.get(taskId);
       if (!dirty) {
@@ -259,15 +268,73 @@ export function useSubtaskSync<T extends SubtaskTask>(options: Options<T>) {
             : {
                 ...t,
                 subtasks: (t.subtasks ?? []).map((s) =>
-                  s.id === subId ? { ...s, timer_started_at: startedAt } : s
+                  s.id === subId
+                    ? { ...s, timer_started_at: startedAt, timer_paused_at: null }
+                    : s
                 ),
               }
         )
       );
-      void persistTiming("subtask", subId, { timer_started_at: startedAt });
+      void persistTiming("subtask", subId, {
+        timer_started_at: startedAt,
+        timer_paused_at: null,
+      });
     },
     []
   );
+
+  const pauseSubtaskTimer = useCallback((taskId: string, subId: string) => {
+    const task = getTasksRef.current().find((t) => t.id === taskId);
+    const sub = task?.subtasks?.find((s) => s.id === subId);
+    if (!task || !sub || sub.done) return;
+    const startedMs = sub.timer_started_at ? Date.parse(sub.timer_started_at) : NaN;
+    if (!Number.isFinite(startedMs)) return;
+    const existingPausedMs = sub.timer_paused_at ? Date.parse(sub.timer_paused_at) : NaN;
+    if (Number.isFinite(existingPausedMs) && existingPausedMs >= startedMs) return;
+    const pausedAt = new Date().toISOString();
+    setTasksRef.current((prev) =>
+      prev.map((t) =>
+        t.id !== taskId
+          ? t
+          : {
+              ...t,
+              subtasks: (t.subtasks ?? []).map((s) =>
+                s.id === subId ? { ...s, timer_paused_at: pausedAt } : s
+              ),
+            }
+      )
+    );
+    void persistTiming("subtask", subId, { timer_paused_at: pausedAt });
+  }, []);
+
+  const resumeSubtaskTimer = useCallback((taskId: string, subId: string) => {
+    const task = getTasksRef.current().find((t) => t.id === taskId);
+    const sub = task?.subtasks?.find((s) => s.id === subId);
+    if (!task || !sub || sub.done) return;
+    const startedMs = sub.timer_started_at ? Date.parse(sub.timer_started_at) : NaN;
+    const pausedMs = sub.timer_paused_at ? Date.parse(sub.timer_paused_at) : NaN;
+    if (!Number.isFinite(startedMs) || !Number.isFinite(pausedMs) || pausedMs < startedMs) return;
+    const elapsedMs = Math.max(0, pausedMs - startedMs);
+    const resumedStartedAt = new Date(Date.now() - elapsedMs).toISOString();
+    setTasksRef.current((prev) =>
+      prev.map((t) =>
+        t.id !== taskId
+          ? t
+          : {
+              ...t,
+              subtasks: (t.subtasks ?? []).map((s) =>
+                s.id === subId
+                  ? { ...s, timer_started_at: resumedStartedAt, timer_paused_at: null }
+                  : s
+              ),
+            }
+      )
+    );
+    void persistTiming("subtask", subId, {
+      timer_started_at: resumedStartedAt,
+      timer_paused_at: null,
+    });
+  }, []);
 
   const finishSubtaskTimer = useCallback(
     async (
@@ -289,6 +356,7 @@ export function useSubtaskSync<T extends SubtaskTask>(options: Options<T>) {
         }
 
         const previousStarted = latestSub.timer_started_at ?? null;
+        const previousPaused = latestSub.timer_paused_at ?? null;
         const previousActual = latestSub.actual_minutes ?? null;
 
         setTasksRef.current((prev) =>
@@ -303,6 +371,7 @@ export function useSubtaskSync<T extends SubtaskTask>(options: Options<T>) {
                           ...s,
                           done: true,
                           timer_started_at: null,
+                          timer_paused_at: null,
                           actual_minutes: completion.actualMinutes,
                         }
                       : s
@@ -334,6 +403,7 @@ export function useSubtaskSync<T extends SubtaskTask>(options: Options<T>) {
                             ...s,
                             done: false,
                             timer_started_at: previousStarted,
+                            timer_paused_at: previousPaused,
                             actual_minutes: previousActual,
                           }
                         : s
@@ -353,6 +423,7 @@ export function useSubtaskSync<T extends SubtaskTask>(options: Options<T>) {
 
         void persistTiming("subtask", subId, {
           timer_started_at: null,
+          timer_paused_at: null,
           actual_minutes: completion.actualMinutes,
         });
         const awarded = awardSubtaskPoints(
@@ -432,6 +503,8 @@ export function useSubtaskSync<T extends SubtaskTask>(options: Options<T>) {
   return {
     toggleSubtask,
     startSubtaskTimer,
+    pauseSubtaskTimer,
+    resumeSubtaskTimer,
     finishSubtaskTimer,
     applyServerTasks,
     syncTaskSubtasks,

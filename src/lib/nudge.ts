@@ -1,5 +1,11 @@
 "use client";
 
+import {
+  CELEBRATE_DEFAULT_URLS,
+  PRIVATE_NUDGE_DEFAULT_URL,
+  SCREAM_DEFAULT_URL,
+} from "@/lib/privatePairConfig";
+
 export const NUDGE_COOLDOWN_MS = 60_000;
 export const NUDGE_SOUND_MAX_BYTES = 3 * 1024 * 1024;
 export const NUDGE_SOUND_ALLOWED_EXTENSIONS = ["mp3", "wav", "ogg", "m4a"] as const;
@@ -11,6 +17,7 @@ export const NUDGE_MESSAGES = [
 ] as const;
 
 export type NudgeMessage = (typeof NUDGE_MESSAGES)[number];
+export type FriendSoundSlot = "nudge" | "scream" | "celebrate";
 
 const NUDGE_MARKER = "[nudge]";
 const NUDGE_SETTINGS_KEY = "minaflow.nudge.settings.v1";
@@ -19,6 +26,18 @@ const NUDGE_DB_NAME = "minaflow-nudge-sound";
 const NUDGE_DB_VERSION = 1;
 const NUDGE_STORE = "sounds";
 const NUDGE_SOUND_KEY = "nudge";
+
+const SLOT_KEYS: Record<FriendSoundSlot, string> = {
+  nudge: NUDGE_SOUND_KEY,
+  scream: "scream",
+  celebrate: "celebrate",
+};
+
+const SLOT_DEFAULT_NAMES: Record<FriendSoundSlot, string> = {
+  nudge: "Custom nudge sound",
+  scream: "Custom scream sound",
+  celebrate: "Custom celebration sound",
+};
 
 export function isNudgeMessage(value: string): value is NudgeMessage {
   return (NUDGE_MESSAGES as readonly string[]).includes(value);
@@ -192,13 +211,13 @@ function openNudgeDb(): Promise<IDBDatabase> {
   });
 }
 
-export async function getNudgeSound(): Promise<{ blob: Blob; name: string } | null> {
+export async function getSlotSound(slot: FriendSoundSlot): Promise<{ blob: Blob; name: string } | null> {
   try {
     const db = await openNudgeDb();
     try {
       const result = await new Promise<unknown>((resolve, reject) => {
         const tx = db.transaction(NUDGE_STORE, "readonly");
-        const request = tx.objectStore(NUDGE_STORE).get(NUDGE_SOUND_KEY);
+        const request = tx.objectStore(NUDGE_STORE).get(SLOT_KEYS[slot]);
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error ?? new Error("Could not read the saved sound."));
       });
@@ -207,7 +226,10 @@ export async function getNudgeSound(): Promise<{ blob: Blob; name: string } | nu
       if (!(record.blob instanceof Blob)) return null;
       return {
         blob: record.blob,
-        name: typeof record.name === "string" && record.name.trim() ? record.name : "Custom nudge sound",
+        name:
+          typeof record.name === "string" && record.name.trim()
+            ? record.name
+            : SLOT_DEFAULT_NAMES[slot],
       };
     } finally {
       db.close();
@@ -217,15 +239,26 @@ export async function getNudgeSound(): Promise<{ blob: Blob; name: string } | nu
   }
 }
 
-export async function getNudgeSoundInfo(): Promise<{ name: string } | null> {
-  const stored = await getNudgeSound();
+export async function getNudgeSound(): Promise<{ blob: Blob; name: string } | null> {
+  return getSlotSound("nudge");
+}
+
+export async function getSlotSoundInfo(slot: FriendSoundSlot): Promise<{ name: string } | null> {
+  const stored = await getSlotSound(slot);
   return stored ? { name: stored.name } : null;
 }
 
-export async function uploadNudgeSound(file: File): Promise<{ error: string | null; name?: string }> {
+export async function getNudgeSoundInfo(): Promise<{ name: string } | null> {
+  return getSlotSoundInfo("nudge");
+}
+
+export async function uploadSlotSound(
+  slot: FriendSoundSlot,
+  file: File
+): Promise<{ error: string | null; name?: string }> {
   const validation = validateNudgeSoundFile(file);
   if (validation) return { error: validation };
-  const name = file.name?.trim() || "Custom nudge sound";
+  const name = file.name?.trim() || SLOT_DEFAULT_NAMES[slot];
   try {
     const db = await openNudgeDb();
     try {
@@ -240,7 +273,7 @@ export async function uploadNudgeSound(file: File): Promise<{ error: string | nu
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error ?? new Error("Could not save the sound."));
         tx.onabort = () => reject(tx.error ?? new Error("Could not save the sound."));
-        const request = tx.objectStore(NUDGE_STORE).put(record, NUDGE_SOUND_KEY);
+        const request = tx.objectStore(NUDGE_STORE).put(record, SLOT_KEYS[slot]);
         request.onerror = () => reject(request.error ?? new Error("Could not save the sound."));
       });
     } finally {
@@ -249,12 +282,19 @@ export async function uploadNudgeSound(file: File): Promise<{ error: string | nu
     return { error: null, name };
   } catch (error) {
     return {
-      error: error instanceof Error ? error.message : "Could not save the nudge sound on this device.",
+      error:
+        error instanceof Error
+          ? error.message
+          : `Could not save the ${slot} sound on this device.`,
     };
   }
 }
 
-export async function resetNudgeSound(): Promise<string | null> {
+export async function uploadNudgeSound(file: File): Promise<{ error: string | null; name?: string }> {
+  return uploadSlotSound("nudge", file);
+}
+
+export async function resetSlotSound(slot: FriendSoundSlot): Promise<string | null> {
   stopNudgeSound();
   try {
     const db = await openNudgeDb();
@@ -264,7 +304,7 @@ export async function resetNudgeSound(): Promise<string | null> {
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error ?? new Error("Could not reset the sound."));
         tx.onabort = () => reject(tx.error ?? new Error("Could not reset the sound."));
-        const request = tx.objectStore(NUDGE_STORE).delete(NUDGE_SOUND_KEY);
+        const request = tx.objectStore(NUDGE_STORE).delete(SLOT_KEYS[slot]);
         request.onerror = () => reject(request.error ?? new Error("Could not reset the sound."));
       });
     } finally {
@@ -272,8 +312,12 @@ export async function resetNudgeSound(): Promise<string | null> {
     }
     return null;
   } catch (error) {
-    return error instanceof Error ? error.message : "Could not reset the nudge sound.";
+    return error instanceof Error ? error.message : `Could not reset the ${slot} sound.`;
   }
+}
+
+export async function resetNudgeSound(): Promise<string | null> {
+  return resetSlotSound("nudge");
 }
 
 // ── Nudge audio (independent from social & Pomodoro audio) ────────────────────
@@ -392,7 +436,7 @@ async function playStoredNudgeSound(blob: Blob): Promise<boolean> {
     await audio.play();
     return true;
   } catch (error) {
-    console.warn("[Nudge] Custom sound playback failed; using default chime:", error);
+    console.warn("[Nudge] Custom sound playback failed:", error);
     if (activeNudgeAudio && url && activeNudgeObjectUrl === url) {
       stopNudgeSound();
     } else if (url) {
@@ -406,14 +450,65 @@ async function playStoredNudgeSound(blob: Blob): Promise<boolean> {
   }
 }
 
-export async function playNudgeSound(options?: { force?: boolean }): Promise<void> {
+async function playAudioUrl(url: string): Promise<boolean> {
+  try {
+    stopNudgeSound();
+    const audio = new Audio(url);
+    audio.preload = "auto";
+    audio.volume = 0.85;
+    activeNudgeAudio = audio;
+    const cleanup = () => {
+      if (activeNudgeAudio === audio) stopNudgeSound();
+    };
+    audio.addEventListener("ended", cleanup, { once: true });
+    audio.addEventListener("error", cleanup, { once: true });
+    await audio.play();
+    return true;
+  } catch (error) {
+    console.warn("[Nudge] Default sound playback failed:", url, error);
+    stopNudgeSound();
+    return false;
+  }
+}
+
+function shuffled<T>(items: readonly T[]): T[] {
+  const list = [...items];
+  for (let i = list.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+async function tryStoredSlotSound(slot: FriendSoundSlot): Promise<boolean> {
+  const stored = await getSlotSound(slot);
+  if (!stored) return false;
+  return playStoredNudgeSound(stored.blob);
+}
+
+async function playFirstAvailableUrl(urls: readonly string[]): Promise<boolean> {
+  for (const url of urls) {
+    if (await playAudioUrl(url)) return true;
+  }
+  return false;
+}
+
+async function playScreamDefault(): Promise<boolean> {
+  return playFirstAvailableUrl([SCREAM_DEFAULT_URL]);
+}
+
+async function playCelebrateDefault(): Promise<boolean> {
+  return playFirstAvailableUrl(shuffled(CELEBRATE_DEFAULT_URLS));
+}
+
+export async function playNudgeSound(options?: {
+  force?: boolean;
+  allowPrivateDefault?: boolean;
+}): Promise<void> {
   if (!options?.force && !readNudgeEnabled()) return;
   try {
-    const stored = await getNudgeSound();
-    if (stored) {
-      const played = await playStoredNudgeSound(stored.blob);
-      if (played) return;
-    }
+    if (await tryStoredSlotSound("nudge")) return;
+    if (options?.allowPrivateDefault && (await playAudioUrl(PRIVATE_NUDGE_DEFAULT_URL))) return;
     playDefaultNudgeChime();
   } catch (error) {
     console.warn("[Nudge] Sound playback failed:", error);
@@ -425,17 +520,70 @@ export async function playNudgeSound(options?: { force?: boolean }): Promise<voi
   }
 }
 
-export async function previewNudgeSound(): Promise<boolean> {
+export async function previewNudgeSound(options?: {
+  allowPrivateDefault?: boolean;
+}): Promise<boolean> {
   try {
     await unlockNudgeAudio();
-    const stored = await getNudgeSound();
-    if (stored) {
-      const played = await playStoredNudgeSound(stored.blob);
-      if (played) return true;
+    if (await tryStoredSlotSound("nudge")) return true;
+    if (options?.allowPrivateDefault && (await playAudioUrl(PRIVATE_NUDGE_DEFAULT_URL))) {
+      return true;
     }
     return playDefaultNudgeChime();
   } catch (error) {
     console.warn("[Nudge] Test sound failed:", error);
+    return false;
+  }
+}
+
+export async function playScreamSound(options?: {
+  allowPrivateDefault?: boolean;
+}): Promise<boolean> {
+  if (!options?.allowPrivateDefault) return false;
+  try {
+    if (await tryStoredSlotSound("scream")) return true;
+    return playScreamDefault();
+  } catch (error) {
+    console.warn("[Scream] Sound playback failed:", error);
+    return false;
+  }
+}
+
+export async function playCelebrateSound(options?: {
+  allowPrivateDefault?: boolean;
+}): Promise<boolean> {
+  if (!options?.allowPrivateDefault) return false;
+  try {
+    if (await tryStoredSlotSound("celebrate")) return true;
+    return playCelebrateDefault();
+  } catch (error) {
+    console.warn("[Celebrate] Sound playback failed:", error);
+    return false;
+  }
+}
+
+export async function previewSlotSound(
+  slot: FriendSoundSlot,
+  options?: { allowPrivateDefault?: boolean }
+): Promise<boolean> {
+  try {
+    await unlockNudgeAudio();
+    if (slot === "nudge") {
+      if (await tryStoredSlotSound("nudge")) return true;
+      if (options?.allowPrivateDefault && (await playAudioUrl(PRIVATE_NUDGE_DEFAULT_URL))) {
+        return true;
+      }
+      return playDefaultNudgeChime();
+    }
+    if (!options?.allowPrivateDefault) return false;
+    if (slot === "scream") {
+      if (await tryStoredSlotSound("scream")) return true;
+      return playScreamDefault();
+    }
+    if (await tryStoredSlotSound("celebrate")) return true;
+    return playCelebrateDefault();
+  } catch (error) {
+    console.warn(`[${slot}] Test sound failed:`, error);
     return false;
   }
 }

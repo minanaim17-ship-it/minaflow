@@ -7,12 +7,14 @@ export type TimingKind = "task" | "subtask";
 export type TimingFields = {
   estimated_minutes?: number | null;
   timer_started_at?: string | null;
+  timer_paused_at?: string | null;
   actual_minutes?: number | null;
 };
 
 export type ResolvedTiming = {
   estimated_minutes: number | null;
   timer_started_at: string | null;
+  timer_paused_at: string | null;
   actual_minutes: number | null;
 };
 
@@ -20,6 +22,7 @@ export type ActiveTaskTiming = {
   kind: TimingKind;
   id: string;
   startedAt: string;
+  pausedAt: string | null;
   estimatedMinutes: number | null;
 };
 
@@ -55,6 +58,12 @@ function readLocalMap(): LocalMap {
         entry.timer_started_at =
           typeof r.timer_started_at === "string" && r.timer_started_at
             ? r.timer_started_at
+            : null;
+      }
+      if ("timer_paused_at" in r) {
+        entry.timer_paused_at =
+          typeof r.timer_paused_at === "string" && r.timer_paused_at
+            ? r.timer_paused_at
             : null;
       }
       if ("actual_minutes" in r) {
@@ -108,6 +117,7 @@ export function getActiveTaskTimings(): ActiveTaskTiming[] {
       kind,
       id,
       startedAt,
+      pausedAt: cleanTimer(entry.timer_paused_at),
       estimatedMinutes: cleanEstimated(entry.estimated_minutes),
     });
   }
@@ -126,6 +136,7 @@ export function rememberTiming(kind: TimingKind, id: string, patch: TimingFields
   const next: LocalEntry = { ...(map[key] ?? {}) };
   if ("estimated_minutes" in patch) next.estimated_minutes = patch.estimated_minutes ?? null;
   if ("timer_started_at" in patch) next.timer_started_at = patch.timer_started_at ?? null;
+  if ("timer_paused_at" in patch) next.timer_paused_at = patch.timer_paused_at ?? null;
   if ("actual_minutes" in patch) next.actual_minutes = patch.actual_minutes ?? null;
   map[key] = next;
   saveMap(map);
@@ -170,6 +181,9 @@ export function resolveTiming(
   const startedAt = has("timer_started_at")
     ? local.timer_started_at ?? null
     : cleanTimer(remote?.timer_started_at);
+  const pausedAt = has("timer_paused_at")
+    ? local.timer_paused_at ?? null
+    : cleanTimer(remote?.timer_paused_at);
   const actual = has("actual_minutes")
     ? local.actual_minutes ?? null
     : cleanActual(remote?.actual_minutes);
@@ -177,6 +191,7 @@ export function resolveTiming(
   return {
     estimated_minutes: estimated,
     timer_started_at: startedAt,
+    timer_paused_at: pausedAt,
     actual_minutes: actual,
   };
 }
@@ -185,9 +200,15 @@ export async function fetchSubtaskTimingMap(): Promise<Map<string, ResolvedTimin
   const map = new Map<string, ResolvedTiming>();
   try {
     const sb = supabaseBrowser();
-    const { data, error } = await sb
+    let result = await sb
       .from("subtasks")
-      .select("id,estimated_minutes,timer_started_at,actual_minutes");
+      .select("id,estimated_minutes,timer_started_at,timer_paused_at,actual_minutes");
+    if (result.error) {
+      result = await sb
+        .from("subtasks")
+        .select("id,estimated_minutes,timer_started_at,actual_minutes");
+    }
+    const { data, error } = result;
     if (error || !Array.isArray(data)) return map;
     for (const raw of data as Record<string, unknown>[]) {
       const id = typeof raw.id === "string" ? raw.id : "";
@@ -195,6 +216,7 @@ export async function fetchSubtaskTimingMap(): Promise<Map<string, ResolvedTimin
       map.set(id, {
         estimated_minutes: cleanEstimated(raw.estimated_minutes),
         timer_started_at: cleanTimer(raw.timer_started_at),
+        timer_paused_at: cleanTimer(raw.timer_paused_at),
         actual_minutes: cleanActual(raw.actual_minutes),
       });
     }
@@ -215,6 +237,7 @@ export async function persistTiming(
   const payload: Record<string, unknown> = {};
   if ("estimated_minutes" in patch) payload.estimated_minutes = patch.estimated_minutes ?? null;
   if ("timer_started_at" in patch) payload.timer_started_at = patch.timer_started_at ?? null;
+  if ("timer_paused_at" in patch) payload.timer_paused_at = patch.timer_paused_at ?? null;
   if ("actual_minutes" in patch) payload.actual_minutes = patch.actual_minutes ?? null;
   if (Object.keys(payload).length === 0) return true;
 

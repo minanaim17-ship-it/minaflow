@@ -5,6 +5,7 @@ import Link from "next/link";
 import Avatar from "@/components/Avatar";
 import GiftComposer from "@/components/GiftComposer";
 import NudgeButton from "@/components/NudgeButton";
+import PrivatePairActions from "@/components/PrivatePairActions";
 import SupportPanel, { FocusingNowBadge } from "@/components/SupportPanel";
 import { CopyIcon, CrownIcon, TrophyIcon, UsersIcon } from "@/components/Icons";
 import {
@@ -572,15 +573,21 @@ export default function LeaderboardPage() {
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 sm:shrink-0">
                         <div className="flex shrink-0 flex-col justify-center text-right">
                           <div className="text-sm font-bold text-white">{view.primary}</div>
                         </div>
                         {!entry.isMe && (
-                          <NudgeButton
-                            targetUserId={entry.profile.user_id}
-                            targetName={entry.profile.display_name}
-                          />
+                          <>
+                            <NudgeButton
+                              targetUserId={entry.profile.user_id}
+                              targetName={entry.profile.display_name}
+                            />
+                            <PrivatePairActions
+                              targetUserId={entry.profile.user_id}
+                              targetName={entry.profile.display_name}
+                            />
+                          </>
                         )}
                       </div>
                     </div>
@@ -890,8 +897,12 @@ export default function LeaderboardPage() {
                             {friend.current_streak === 1 ? "" : "s"}
                           </div>
                         </div>
-                        <div className="flex shrink-0 items-center gap-1.5">
+                        <div className="flex flex-wrap items-center justify-end gap-1.5 sm:shrink-0">
                           <NudgeButton
+                            targetUserId={friend.user_id}
+                            targetName={friend.display_name}
+                          />
+                          <PrivatePairActions
                             targetUserId={friend.user_id}
                             targetName={friend.display_name}
                           />

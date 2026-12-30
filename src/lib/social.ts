@@ -2,6 +2,7 @@
 
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { formatNudgeComment, isNudgeMessage } from "@/lib/nudge";
+import type { PrivatePairAction } from "@/lib/privatePairConfig";
 import { buildGiftPreview } from "@/lib/rewardsPolicy";
 import {
   BUNDOQ_PIXEL_PET_TYPE,
@@ -1114,6 +1115,103 @@ export async function sendNudge(
     return "You can't nudge yourself.";
   }
   return error;
+}
+
+function triggerFriendActionPush(
+  targetUserId: string,
+  action: PrivatePairAction,
+  actionId: string
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    void fetch("/api/friend-action/push", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      keepalive: true,
+      body: JSON.stringify({ targetUserId, action, actionId }),
+    }).catch((pushError) => {
+      console.warn("[FriendAction] Push request failed:", pushError);
+    });
+  } catch (pushError) {
+    console.warn("[FriendAction] Push request failed:", pushError);
+  }
+}
+
+export type SendPrivatePairActionResult = {
+  ok: boolean;
+  error: string | null;
+  remainingSeconds?: number;
+  id?: string;
+  createdAt?: string;
+};
+
+export async function sendPrivatePairAction(
+  targetUserId: string,
+  action: PrivatePairAction
+): Promise<SendPrivatePairActionResult> {
+  try {
+    const target = targetUserId.trim();
+    if (!UUID_RE.test(target)) {
+      return { ok: false, error: "That friend profile is not valid." };
+    }
+    const sb = supabaseBrowser();
+    const { data: authData, error: authError } = await sb.auth.getUser();
+    if (authError || !authData.user) return { ok: false, error: "Not signed in." };
+    if (authData.user.id === target) {
+      return { ok: false, error: "You can't send this to yourself." };
+    }
+
+    const { data, error } = await sb.rpc("send_friend_action", {
+      p_target_user_id: target,
+      p_action: action,
+    });
+    if (error) {
+      const lower = (error.message ?? "").toLowerCase();
+      if (lower.includes("approved accounts")) {
+        return { ok: false, error: "This action is only available for approved accounts." };
+      }
+      if (lower.includes("accepted friends")) {
+        return { ok: false, error: "You can only use this with accepted friends." };
+      }
+      if (lower.includes("yourself")) {
+        return { ok: false, error: "You can't send this to yourself." };
+      }
+      if (error.code === "28000" || lower.includes("not authenticated")) {
+        return { ok: false, error: "Not signed in." };
+      }
+      if (error.code === "42883" || lower.includes("send_friend_action")) {
+        return { ok: false, error: "Private pair actions are not set up yet. Run the Supabase migration." };
+      }
+      return { ok: false, error: friendlyTableError(error.message) };
+    }
+
+    const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
+    if (!row) return { ok: false, error: "Could not send that action." };
+    if (row.ok !== true) {
+      if (row.reason === "cooldown") {
+        const seconds = Number(row.remaining_seconds);
+        return {
+          ok: false,
+          error: "Scream is on cooldown.",
+          remainingSeconds:
+            Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : undefined,
+        };
+      }
+      return { ok: false, error: "Could not send that action." };
+    }
+
+    const actionId = typeof row.id === "string" ? row.id : "";
+    const createdAt =
+      typeof row.created_at === "string" && row.created_at
+        ? row.created_at
+        : new Date().toISOString();
+    triggerFriendActionPush(target, action, actionId);
+    notifySocialUpdated();
+    return { ok: true, error: null, id: actionId, createdAt };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Could not send that action." };
+  }
 }
 
 async function fetchGiftRows(

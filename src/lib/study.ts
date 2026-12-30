@@ -1,11 +1,12 @@
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { awardPoints } from "@/lib/gamification";
+import { awardPoints, showNoticeToast } from "@/lib/gamification";
 import { triggerCompanionReaction } from "@/lib/companion";
 import { announceFocusReward } from "@/lib/automotiveFx";
 import { triggerAlarm, stopAlarm } from "@/lib/alarm";
 import { scheduleSocialSync } from "@/lib/social";
 import {
   FOCUS_ROUNDS_PER_CYCLE,
+  getFocusPausePenaltyPoints,
   getFocusStreakUpdate,
   rollFourRoundBonus,
 } from "@/lib/rewardsPolicy";
@@ -322,11 +323,20 @@ export function startTimer() {
 }
 
 export function pauseTimer() {
-  update((s) => {
-    if (s.timer.status !== "running" || !s.timer.endsAt) return s;
-    const remaining = Math.max(0, Math.ceil((s.timer.endsAt - Date.now()) / 1000));
-    return { ...s, timer: { ...s.timer, status: "paused", remaining, endsAt: null } };
+  const current = loadState();
+  if (current.timer.status !== "running" || !current.timer.endsAt) return;
+  const isFocus = current.timer.mode === "focus";
+  const remaining = Math.max(0, Math.ceil((current.timer.endsAt - Date.now()) / 1000));
+  saveState({
+    ...current,
+    cumulativeFocusMinutes: isFocus ? 0 : current.cumulativeFocusMinutes,
+    coinsAlreadyAwardedInStreak: isFocus ? 0 : current.coinsAlreadyAwardedInStreak,
+    timer: { ...current.timer, status: "paused", remaining, endsAt: null },
   });
+  if (!isFocus) return;
+  const penalty = getFocusPausePenaltyPoints();
+  awardPoints(-penalty, "Focus paused", { silent: true });
+  showNoticeToast(`Paused focus — streak stopped & -${penalty} pts`);
 }
 
 export function resetTimer() {

@@ -8,32 +8,41 @@ import { EngineTempGauge } from "@/components/MechSuite";
 
 export default function RewardTimerButton({
   startedAt,
+  pausedAt,
   estimatedMinutes,
   onStart,
   onFinish,
+  onPause,
+  onResume,
   disabled = false,
   compact = false,
 }: {
   startedAt: string | null | undefined;
+  pausedAt?: string | null;
   estimatedMinutes: number;
   onStart: () => void;
   onFinish: () => void;
+  onPause?: () => void;
+  onResume?: () => void;
   disabled?: boolean;
   compact?: boolean;
 }) {
   const [now, setNow] = useState(() => Date.now());
   const deadlineId = useId();
   const { igniting, ignite } = useIgnition(820);
-  const running = Boolean(startedAt && Number.isFinite(Date.parse(startedAt)));
+  const startedMs = startedAt ? Date.parse(startedAt) : NaN;
+  const running = Number.isFinite(startedMs);
+  const pausedMs = pausedAt ? Date.parse(pausedAt) : NaN;
+  const paused = running && Number.isFinite(pausedMs) && pausedMs >= startedMs;
 
   useEffect(() => {
-    if (!running) return;
+    if (!running || paused) return;
     setNow(Date.now());
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
-  }, [running, startedAt]);
+  }, [running, paused, startedAt]);
 
-  const elapsed = running ? elapsedSecondsSince(startedAt, now) : 0;
+  const elapsed = running ? elapsedSecondsSince(startedAt, paused ? pausedMs : now) : 0;
   const totalSeconds = Math.max(1, estimatedMinutes) * 60;
   const overtime = running && estimatedMinutes > 0 && elapsed > totalSeconds;
   const redline = running && estimatedMinutes > 0 && elapsed >= totalSeconds * 0.85;
@@ -87,7 +96,9 @@ export default function RewardTimerButton({
           redline ? "mf-redline-timer" : ""
         }`}
         title={
-          overtime
+          paused
+            ? "Timer paused"
+            : overtime
             ? "Overtime — engine temperature rising"
             : redline
             ? "Approaching estimated deadline"
@@ -96,6 +107,22 @@ export default function RewardTimerButton({
       >
         ⏱ {formatElapsedClock(elapsed)}
       </span>
+      {onPause && onResume && (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (paused) onResume();
+            else onPause();
+          }}
+          className={`inline-flex items-center gap-1 rounded-lg border border-warn/35 bg-warn/10 font-medium text-warn transition hover:bg-warn/20 disabled:cursor-not-allowed disabled:opacity-40 ${sizeClass}`}
+          aria-label={paused ? "Resume subtask timer" : "Pause subtask timer"}
+          title={paused ? "Resume subtask timer" : "Pause subtask timer"}
+        >
+          {paused ? "▶ Resume" : "⏸ Pause"}
+        </button>
+      )}
       <button
         type="button"
         disabled={disabled}

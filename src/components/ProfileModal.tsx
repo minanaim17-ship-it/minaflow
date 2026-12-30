@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Avatar from "@/components/Avatar";
 import SocialNotificationsSettings from "@/components/SocialNotificationsSettings";
 import NudgeSettings from "@/components/NudgeSettings";
+import PrivatePairSoundSettings from "@/components/PrivatePairSoundSettings";
 import PetSoundSettings from "@/components/PetSoundSettings";
 import { EngineeringThemeSwitcher } from "@/components/EngineeringThemeProvider";
 import {
@@ -1089,6 +1090,9 @@ export default function ProfileModal() {
 
         {/* Friend nudges */}
         <NudgeSettings />
+
+        {/* Private pair actions */}
+        <PrivatePairSoundSettings />
 
         {/* Privacy Lock (client-side E2EE) */}
         <div id="privacy-lock-section" className="mb-5 rounded-xl border border-white/10 bg-surface/50 p-3.5">

@@ -23,9 +23,11 @@ import {
   type NudgePushStatus,
 } from "@/lib/push";
 import { setNudgeEnabled, useSocialNotifications } from "@/lib/socialNotifications";
+import { usePrivatePairMember } from "@/lib/privatePairClient";
 
 export default function NudgeSettings() {
   const state = useSocialNotifications();
+  const pairMember = usePrivatePairMember();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [soundName, setSoundName] = useState<string | null>(null);
   const [loadingSound, setLoadingSound] = useState(true);
@@ -85,7 +87,7 @@ export default function NudgeSettings() {
     setNotice(null);
     setTesting(true);
     try {
-      const played = await previewNudgeSound();
+      const played = await previewNudgeSound({ allowPrivateDefault: pairMember });
       if (played) {
         setNotice("Test nudge sound played.");
       } else {
@@ -110,7 +112,11 @@ export default function NudgeSettings() {
       return;
     }
     setSoundName(null);
-    setNotice("Default gentle chime restored.");
+    setNotice(
+      pairMember
+        ? "Private default nudge sound restored."
+        : "Default gentle chime restored."
+    );
   }
 
   async function connectPush() {
@@ -296,10 +302,15 @@ export default function NudgeSettings() {
             <div className="truncate text-[11px] font-medium text-slate-100">
               {loadingSound
                 ? "Loading…"
-                : soundName || "Default gentle chime"}
+                : soundName ||
+                  (pairMember ? "Private default sound" : "Default gentle chime")}
             </div>
             <div className="text-[10px] text-mute">
-              {soundName ? "Custom sound active" : "Built-in Web Audio chime"}
+              {soundName
+                ? "Custom sound active"
+                : pairMember
+                ? "Private pair default audio"
+                : "Built-in Web Audio chime"}
             </div>
           </div>
         </div>

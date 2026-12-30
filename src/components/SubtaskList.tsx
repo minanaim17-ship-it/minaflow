@@ -12,6 +12,7 @@ export type Subtask = {
   done: boolean;
   estimated_minutes?: number | null;
   timer_started_at?: string | null;
+  timer_paused_at?: string | null;
   actual_minutes?: number | null;
 };
 
@@ -20,12 +21,16 @@ export default function SubtaskList({
   onToggle,
   onStartTimer,
   onFinishTimer,
+  onPauseTimer,
+  onResumeTimer,
   className = "",
 }: {
   subtasks: Subtask[];
   onToggle: (sub: Subtask, index: number) => void;
   onStartTimer?: (sub: Subtask, index: number) => void;
   onFinishTimer?: (sub: Subtask, index: number) => void;
+  onPauseTimer?: (sub: Subtask, index: number) => void;
+  onResumeTimer?: (sub: Subtask, index: number) => void;
   className?: string;
 }) {
   if (!subtasks.length) return null;
@@ -63,10 +68,13 @@ export default function SubtaskList({
             <RewardTimerButton
               compact
               startedAt={sub.timer_started_at}
+              pausedAt={sub.timer_paused_at}
               estimatedMinutes={getSubtaskEstimatedMinutes(sub.estimated_minutes)}
               disabled={Boolean(sub.done || !sub.id)}
               onStart={() => onStartTimer(sub, idx)}
               onFinish={() => onFinishTimer(sub, idx)}
+              onPause={onPauseTimer ? () => onPauseTimer(sub, idx) : undefined}
+              onResume={onResumeTimer ? () => onResumeTimer(sub, idx) : undefined}
             />
           )}
         </div>

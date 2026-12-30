@@ -69,6 +69,7 @@ type Task = {
   estimated_minutes: number | null;
   actual_minutes: number | null;
   timer_started_at: string | null;
+  timer_paused_at?: string | null;
   subtasks: Subtask[];
 };
 
@@ -150,8 +151,14 @@ export default function TodayDashboard() {
     tasksRef.current = tasks;
   }, [tasks]);
 
-  const { toggleSubtask, startSubtaskTimer, finishSubtaskTimer, applyServerTasks } =
-    useSubtaskSync<Task>({
+  const {
+    toggleSubtask,
+    startSubtaskTimer,
+    pauseSubtaskTimer,
+    resumeSubtaskTimer,
+    finishSubtaskTimer,
+    applyServerTasks,
+  } = useSubtaskSync<Task>({
       getTasks: () => tasksRef.current,
       setTasks: (updater) => applyTasks(updater),
       onError: (message) => setErr(message),
@@ -219,7 +226,7 @@ export default function TodayDashboard() {
     }
 
     const rawTasks = (tasksRes.data as Task[]) ?? [];
-    let nextTasks = await Promise.all(
+    let nextTasks: Task[] = await Promise.all(
       rawTasks.map(async (t) => {
         const timing = resolveTiming("task", t.id, t);
         return {
@@ -593,9 +600,25 @@ export default function TodayDashboard() {
     startSubtaskTimer(t.id, sub.id);
   }
 
+  function handlePauseSubtask(t: Task, sub: Subtask) {
+    if (!sub.id || sub.done || !sub.timer_started_at) return;
+    pauseSubtaskTimer(t.id, sub.id);
+  }
+
+  function handleResumeSubtask(t: Task, sub: Subtask) {
+    if (!sub.id || sub.done || !sub.timer_started_at || !sub.timer_paused_at) return;
+    resumeSubtaskTimer(t.id, sub.id);
+  }
+
   async function handleFinishSubtask(t: Task, sub: Subtask) {
     if (!sub.id || sub.done || !sub.timer_started_at) return;
-    const elapsedMinutes = elapsedMinutesSince(sub.timer_started_at);
+    const startedMs = Date.parse(sub.timer_started_at);
+    const pausedMs = sub.timer_paused_at ? Date.parse(sub.timer_paused_at) : NaN;
+    const elapsedUntil =
+      Number.isFinite(pausedMs) && Number.isFinite(startedMs) && pausedMs >= startedMs
+        ? pausedMs
+        : Date.now();
+    const elapsedMinutes = elapsedMinutesSince(sub.timer_started_at, elapsedUntil);
     const estimatedMinutes = getSubtaskEstimatedMinutes(sub.estimated_minutes);
     const result = calculateTimedReward(
       getPriorityReward(t.priority),
@@ -1030,6 +1053,8 @@ export default function TodayDashboard() {
                     }}
                     onStartTimer={(sub) => handleStartSubtask(t, sub)}
                     onFinishTimer={(sub) => void handleFinishSubtask(t, sub)}
+                    onPauseTimer={(sub) => handlePauseSubtask(t, sub)}
+                    onResumeTimer={(sub) => handleResumeSubtask(t, sub)}
                     className="ml-8"
                   />
                 </div>
@@ -1165,6 +1190,8 @@ export default function TodayDashboard() {
                     }}
                     onStartTimer={(sub) => handleStartSubtask(t, sub)}
                     onFinishTimer={(sub) => void handleFinishSubtask(t, sub)}
+                    onPauseTimer={(sub) => handlePauseSubtask(t, sub)}
+                    onResumeTimer={(sub) => handleResumeSubtask(t, sub)}
                     className="ml-8"
                   />
                 </div>

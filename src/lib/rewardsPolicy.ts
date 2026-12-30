@@ -24,6 +24,16 @@ export const FOCUS_BONUS_MAX = 15;
 export const FOCUS_ROUNDS_PER_CYCLE = 4;
 export const FOCUS_BONUS_COINS_PER_EXTRA_BLOCK = 4;
 export const FOCUS_EXTRA_BLOCK_MINUTES = 25;
+export const FOCUS_PAUSE_PENALTY_POINTS = 5;
+
+export function getFocusPausePenaltyPoints(): number {
+  const raw = process.env.NEXT_PUBLIC_FOCUS_PAUSE_PENALTY_POINTS;
+  if (raw !== undefined && raw !== "") {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed > 0) return Math.max(1, Math.round(parsed));
+  }
+  return FOCUS_PAUSE_PENALTY_POINTS;
+}
 
 export function getPriorityReward(priority: RewardPriority | null | undefined): number {
   const key = String(priority ?? "medium").trim().toLowerCase();

@@ -88,7 +88,7 @@ export default function FocusChip() {
   const activeKey = isStudy
     ? `study:${studyTimer?.mode ?? ""}:${studyTimer?.status ?? ""}`
     : activeTask
-    ? `${activeTask.kind}:${activeTask.id}`
+    ? `${activeTask.kind}:${activeTask.id}:${activeTask.pausedAt ?? ""}`
     : "";
 
   useEffect(() => {
@@ -119,9 +119,21 @@ export default function FocusChip() {
   const subject = (state.subjects ?? []).find((s) => s?.id === timer.subjectId);
   const modeLabel = MODE_LABELS[timer.mode ?? "focus"] ?? "Timer";
   const remaining = Number.isFinite(timer.remaining) ? timer.remaining : 0;
-  const running = isStudy ? timer.status === "running" : true;
+  const taskStartedMs = activeTask ? Date.parse(activeTask.startedAt) : NaN;
+  const taskPausedMs = activeTask?.pausedAt ? Date.parse(activeTask.pausedAt) : NaN;
+  const taskPaused =
+    Boolean(activeTask) &&
+    Number.isFinite(taskStartedMs) &&
+    Number.isFinite(taskPausedMs) &&
+    taskPausedMs >= taskStartedMs;
+  const running = isStudy ? timer.status === "running" : !taskPaused;
   const taskElapsed = activeTask
-    ? Math.max(0, Math.floor((now - Date.parse(activeTask.startedAt)) / 1000))
+    ? Math.max(
+        0,
+        Math.floor(
+          ((taskPaused ? taskPausedMs : now) - Date.parse(activeTask.startedAt)) / 1000
+        )
+      )
     : 0;
   const clock = isStudy ? formatClock(remaining) : formatElapsedClock(taskElapsed);
   const meta = isStudy
@@ -129,8 +141,8 @@ export default function FocusChip() {
         subject?.name ? ` · ${subject.name}` : ""
       }`
     : activeTask?.kind === "subtask"
-    ? "Subtask timer"
-    : "Task timer";
+    ? `Subtask timer${taskPaused ? " paused" : ""}`
+    : `Task timer${taskPaused ? " paused" : ""}`;
   const ariaLabel = isStudy
     ? `${modeLabel} timer ${clock}`
     : `${activeTask?.kind === "subtask" ? "Subtask" : "Task"} timer ${clock}`;
