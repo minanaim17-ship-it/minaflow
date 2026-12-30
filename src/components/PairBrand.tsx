@@ -232,6 +232,8 @@ export function BrandMark({
         <img
           src={PAIR_CUSTOM_ICON_SRC}
           alt={pairOnly ? "MinaFlow" : ""}
+          width={512}
+          height={512}
           draggable={false}
           decoding="async"
           className="mf-pair-brand-img"
