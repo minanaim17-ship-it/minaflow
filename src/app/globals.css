@@ -531,7 +531,7 @@ button, [role="button"] {
   88% { transform: translate3d(-1px, 1px, 0) rotate(0.1deg); }
 }
 .mf-coffee-screen-shake {
-  animation: mf-coffee-screen-shake-kf 1.2s ease-in-out both;
+  animation: mf-coffee-screen-shake-kf 1.2s ease-in-out infinite;
   will-change: transform;
 }
 

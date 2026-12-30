@@ -421,7 +421,13 @@ function playDefaultNudgeChime(): boolean {
   }
 }
 
-async function playStoredNudgeSound(blob: Blob): Promise<boolean> {
+type AudioPlaybackHooks = {
+  onDuration?: (durationMs: number) => void;
+  onEnded?: () => void;
+  onError?: () => void;
+};
+
+async function playStoredNudgeSound(blob: Blob, hooks?: AudioPlaybackHooks): Promise<boolean> {
   let url: string | null = null;
   try {
     stopNudgeSound();
@@ -434,9 +440,45 @@ async function playStoredNudgeSound(blob: Blob): Promise<boolean> {
     const cleanup = () => {
       if (activeNudgeAudio === audio) stopNudgeSound();
     };
-    audio.addEventListener("ended", cleanup, { once: true });
-    audio.addEventListener("error", cleanup, { once: true });
-    await audio.play();
+    let durationReported = false;
+    const reportDuration = () => {
+      if (durationReported) return;
+      const seconds = audio.duration;
+      if (Number.isFinite(seconds) && seconds > 0) {
+        durationReported = true;
+        hooks?.onDuration?.(seconds * 1000);
+      }
+    };
+    let errorReported = false;
+    const reportError = () => {
+      if (errorReported) return;
+      errorReported = true;
+      hooks?.onError?.();
+    };
+    audio.addEventListener("loadedmetadata", reportDuration);
+    audio.addEventListener("durationchange", reportDuration);
+    audio.addEventListener(
+      "ended",
+      () => {
+        cleanup();
+        hooks?.onEnded?.();
+      },
+      { once: true }
+    );
+    audio.addEventListener(
+      "error",
+      () => {
+        reportError();
+        cleanup();
+      },
+      { once: true }
+    );
+    try {
+      await audio.play();
+    } catch (playError) {
+      reportError();
+      throw playError;
+    }
     return true;
   } catch (error) {
     console.warn("[Nudge] Custom sound playback failed:", error);
@@ -453,7 +495,7 @@ async function playStoredNudgeSound(blob: Blob): Promise<boolean> {
   }
 }
 
-async function playAudioUrl(url: string): Promise<boolean> {
+async function playAudioUrl(url: string, hooks?: AudioPlaybackHooks): Promise<boolean> {
   try {
     stopNudgeSound();
     const audio = new Audio(url);
@@ -463,9 +505,45 @@ async function playAudioUrl(url: string): Promise<boolean> {
     const cleanup = () => {
       if (activeNudgeAudio === audio) stopNudgeSound();
     };
-    audio.addEventListener("ended", cleanup, { once: true });
-    audio.addEventListener("error", cleanup, { once: true });
-    await audio.play();
+    let durationReported = false;
+    const reportDuration = () => {
+      if (durationReported) return;
+      const seconds = audio.duration;
+      if (Number.isFinite(seconds) && seconds > 0) {
+        durationReported = true;
+        hooks?.onDuration?.(seconds * 1000);
+      }
+    };
+    let errorReported = false;
+    const reportError = () => {
+      if (errorReported) return;
+      errorReported = true;
+      hooks?.onError?.();
+    };
+    audio.addEventListener("loadedmetadata", reportDuration);
+    audio.addEventListener("durationchange", reportDuration);
+    audio.addEventListener(
+      "ended",
+      () => {
+        cleanup();
+        hooks?.onEnded?.();
+      },
+      { once: true }
+    );
+    audio.addEventListener(
+      "error",
+      () => {
+        reportError();
+        cleanup();
+      },
+      { once: true }
+    );
+    try {
+      await audio.play();
+    } catch (playError) {
+      reportError();
+      throw playError;
+    }
     return true;
   } catch (error) {
     console.warn("[Nudge] Default sound playback failed:", url, error);
@@ -567,13 +645,23 @@ export async function playCelebrateSound(options?: {
 
 export async function playCoffeeSound(options?: {
   allowPrivateDefault?: boolean;
+  onDuration?: (durationMs: number) => void;
+  onEnded?: () => void;
+  onError?: () => void;
 }): Promise<boolean> {
   if (!options?.allowPrivateDefault) return false;
+  const hooks: AudioPlaybackHooks = {
+    onDuration: options.onDuration,
+    onEnded: options.onEnded,
+    onError: options.onError,
+  };
   try {
-    if (await tryStoredSlotSound("coffee")) return true;
-    return playAudioUrl(COFFEE_DEFAULT_URL);
+    const stored = await getSlotSound("coffee");
+    if (stored) return playStoredNudgeSound(stored.blob, hooks);
+    return playAudioUrl(COFFEE_DEFAULT_URL, hooks);
   } catch (error) {
     console.warn("[Coffee Break] Sound playback failed:", error);
+    hooks.onError?.();
     return false;
   }
 }

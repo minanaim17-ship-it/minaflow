@@ -3,6 +3,7 @@
 import { useEffect, useMemo, type CSSProperties } from "react";
 import { BellIcon, XIcon } from "@/components/Icons";
 import {
+  dismissPrivatePairEffect,
   dismissSocialToast,
   startSocialNotificationsEngine,
   useSocialNotifications,
@@ -152,12 +153,14 @@ function CoffeeBreakOverlay({ effect }: { effect: PrivatePairEffect }) {
   );
 
   return (
-    <div
-      className={`absolute -inset-4 flex items-center justify-center overflow-hidden ${
-        lite ? "" : "mf-coffee-screen-shake"
-      }`}
-      role="status"
-      aria-live="polite"
+    <button
+      type="button"
+      onClick={() => dismissPrivatePairEffect(effect.id)}
+      aria-label="Dismiss coffee break"
+      title="Tap to dismiss"
+      className={`pointer-events-auto absolute -inset-4 flex w-auto cursor-pointer items-center justify-center overflow-hidden border-0 bg-transparent p-0 text-center transition-opacity duration-200 ease-out ${
+        effect.closing ? "pointer-events-none opacity-0" : "opacity-100"
+      } ${lite ? "" : "mf-coffee-screen-shake"}`}
     >
       <div
         className="absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,rgba(251,191,36,0.28),rgba(180,83,9,0.18)_38%,rgba(15,23,42,0)_72%)]"
@@ -211,7 +214,7 @@ function CoffeeBreakOverlay({ effect }: { effect: PrivatePairEffect }) {
           </p>
         )}
       </div>
-    </div>
+    </button>
   );
 }
 

@@ -36,6 +36,7 @@ export type PrivatePairEffect = {
   id: string;
   kind: PrivatePairEffectKind;
   senderName?: string;
+  closing?: boolean;
 };
 
 export type SocialNotification = {
@@ -812,38 +813,100 @@ export function markAllSocialNotificationsRead() {
 }
 
 const effectTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const effectFadeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const EFFECT_FADE_MS = 220;
+const COFFEE_FALLBACK_DURATION_MS = 4000;
+const COFFEE_DURATION_PADDING_MS = 300;
 
-export function dismissPrivatePairEffect(id: string) {
+function clearEffectDismissTimer(id: string) {
   const timer = effectTimers.get(id);
   if (timer) {
     clearTimeout(timer);
     effectTimers.delete(id);
   }
+}
+
+function removePrivatePairEffect(id: string) {
   if (!state.effects.some((effect) => effect.id === id)) return;
   updateState({ effects: state.effects.filter((effect) => effect.id !== id) });
 }
 
-function pushPrivatePairEffect(kind: PrivatePairEffectKind, senderName?: string) {
-  const id = `effect-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const effect: PrivatePairEffect = { id, kind, senderName };
-  updateState({ effects: [...state.effects.slice(-2), effect] });
+function scheduleEffectDismiss(id: string, delayMs: number) {
+  if (!state.effects.some((effect) => effect.id === id && !effect.closing)) return;
+  clearEffectDismissTimer(id);
   const timer = setTimeout(() => {
     effectTimers.delete(id);
     dismissPrivatePairEffect(id);
-  }, PRIVATE_PAIR_EFFECT_DURATION_MS);
+  }, Math.max(0, delayMs));
   effectTimers.set(id, timer);
+}
+
+export function dismissPrivatePairEffect(id: string) {
+  clearEffectDismissTimer(id);
+  const effect = state.effects.find((item) => item.id === id);
+  if (!effect) return;
+  if (effect.kind === "coffee") stopNudgeSound();
+  if (effect.closing) return;
+  updateState({
+    effects: state.effects.map((item) =>
+      item.id === id ? { ...item, closing: true } : item
+    ),
+  });
+  const existingFade = effectFadeTimers.get(id);
+  if (existingFade) clearTimeout(existingFade);
+  const fadeTimer = setTimeout(() => {
+    effectFadeTimers.delete(id);
+    removePrivatePairEffect(id);
+  }, EFFECT_FADE_MS);
+  effectFadeTimers.set(id, fadeTimer);
+}
+
+function pushPrivatePairEffect(
+  kind: PrivatePairEffectKind,
+  senderName: string | undefined,
+  durationMs: number
+): string {
+  const id = `effect-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const effect: PrivatePairEffect = { id, kind, senderName };
+  updateState({ effects: [...state.effects.slice(-2), effect] });
+  scheduleEffectDismiss(id, durationMs);
+  return id;
 }
 
 export function triggerPrivatePairEffect(
   kind: PrivatePairEffectKind,
   senderName?: string
 ) {
-  pushPrivatePairEffect(kind, senderName);
   if (kind === "coffee") {
-    void playCoffeeSound({ allowPrivateDefault: true }).catch((error) => {
-      console.warn("[Coffee Break] Sound playback failed:", error);
-    });
-  } else if (kind === "celebrate") {
+    const id = pushPrivatePairEffect("coffee", senderName, COFFEE_FALLBACK_DURATION_MS);
+    const scheduleFallback = () =>
+      scheduleEffectDismiss(id, COFFEE_FALLBACK_DURATION_MS);
+    let errorReported = false;
+    void playCoffeeSound({
+      allowPrivateDefault: true,
+      onDuration: (durationMs) => {
+        if (!Number.isFinite(durationMs) || durationMs <= 0) return;
+        scheduleEffectDismiss(id, durationMs + COFFEE_DURATION_PADDING_MS);
+      },
+      onEnded: () => dismissPrivatePairEffect(id),
+      onError: () => {
+        if (errorReported) return;
+        errorReported = true;
+        scheduleFallback();
+      },
+    })
+      .then((played) => {
+        if (!played) scheduleFallback();
+      })
+      .catch((error) => {
+        console.warn("[Coffee Break] Sound playback failed:", error);
+        scheduleFallback();
+      });
+    return;
+  }
+
+  pushPrivatePairEffect(kind, senderName, PRIVATE_PAIR_EFFECT_DURATION_MS);
+  if (kind === "celebrate") {
     void playCelebrateSound({ allowPrivateDefault: true }).catch((error) => {
       console.warn("[Celebrate] Sound playback failed:", error);
     });
