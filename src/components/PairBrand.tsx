@@ -1,7 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, type ReactNode } from "react";
-import { usePathname } from "next/navigation";
+import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import { SparklesIcon } from "@/components/Icons";
 import { isPrivatePairEmail } from "@/lib/privatePairConfig";
 import { useAuthUser } from "@/lib/useAuthUser";
@@ -53,7 +52,6 @@ const DEFAULT_ICON_FALLBACK: LinkAttrSnapshot[][] = [
 let defaultIconSnapshots: LinkAttrSnapshot[][] | null = null;
 let pairFaviconActive = false;
 let activePairFaviconHref = PAIR_FAVICON_ASSET_SRC;
-let faviconObserver: MutationObserver | null = null;
 let cachedPairFaviconHref: string | null = null;
 let pairFaviconLoadPromise: Promise<string> | null = null;
 
@@ -177,44 +175,10 @@ function applyPairFavicon(iconHref: string) {
   pairFaviconActive = true;
 }
 
-function isIconLinkNode(node: Node): node is HTMLLinkElement {
-  return (
-    node instanceof HTMLLinkElement &&
-    (node.getAttribute("rel") ?? "").toLowerCase().includes("icon")
-  );
-}
-
-function hasExternalIconInjection(mutations: MutationRecord[]): boolean {
-  for (const mutation of mutations) {
-    for (const node of Array.from(mutation.addedNodes)) {
-      if (!isIconLinkNode(node) || isPairIconLink(node)) continue;
-      return true;
-    }
-  }
-  return false;
-}
-
-function startPairFaviconObserver() {
-  if (faviconObserver || typeof MutationObserver === "undefined") return;
-  faviconObserver = new MutationObserver((mutations) => {
-    if (!pairFaviconActive) return;
-    if (!hasExternalIconInjection(mutations)) return;
-    if (pairIconsAreCurrent(activePairFaviconHref)) return;
-    applyPairFavicon(activePairFaviconHref);
-  });
-  faviconObserver.observe(document.head, { childList: true, subtree: true });
-}
-
-function stopPairFaviconObserver() {
-  faviconObserver?.disconnect();
-  faviconObserver = null;
-}
-
 function syncPairFavicon() {
   if (typeof document === "undefined") return;
   captureDefaultFavicons();
   applyPairFavicon(cachedPairFaviconHref ?? PAIR_FAVICON_ASSET_SRC);
-  startPairFaviconObserver();
   if (!cachedPairFaviconHref && !pairFaviconLoadPromise) {
     void loadPairFaviconDataUrl().then((iconHref) => {
       if (pairFaviconActive) applyPairFavicon(iconHref);
@@ -224,7 +188,6 @@ function syncPairFavicon() {
 
 function restoreDefaultFavicon() {
   if (typeof document === "undefined") return;
-  stopPairFaviconObserver();
   const currentLinks = findIconLinks();
   if (!pairFaviconActive && !currentLinks.some(isPairIconLink)) return;
 
@@ -244,8 +207,8 @@ function restoreDefaultFavicon() {
 
 export function PairBrandProvider({ children }: { children: ReactNode }) {
   const auth = useAuthUser();
-  const pathname = usePathname();
   const isPair = auth.ready && isPrivatePairEmail(auth.email);
+  const lastAppliedModeRef = useRef<"pair" | "default" | null>(null);
 
   useEffect(() => {
     captureDefaultFavicons();
@@ -253,11 +216,20 @@ export function PairBrandProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!auth.ready) return;
-    if (isPair) syncPairFavicon();
+    const mode = isPair ? "pair" : "default";
+    if (lastAppliedModeRef.current === mode) return;
+    lastAppliedModeRef.current = mode;
+    if (mode === "pair") syncPairFavicon();
     else restoreDefaultFavicon();
-  }, [auth.ready, isPair, pathname]);
+  }, [auth.ready, isPair]);
 
-  useEffect(() => () => restoreDefaultFavicon(), []);
+  useEffect(
+    () => () => {
+      lastAppliedModeRef.current = null;
+      restoreDefaultFavicon();
+    },
+    []
+  );
 
   return (
     <PairBrandContext.Provider value={isPair}>
