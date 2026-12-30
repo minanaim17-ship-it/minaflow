@@ -836,66 +836,47 @@ html[data-theme="mech_lab"] .mf-float-gear {
 }
 html[data-theme="mech_lab"] .mf-float-crankshaft { display: none; }
 
-/* Mech Blossom pink & pastel cutouts */
-html[data-theme="mech_blossom"] .mf-illus-piston {
-  width: clamp(128px, 34vw, 170px);
-  opacity: 0.3;
-}
-html[data-theme="mech_blossom"] .mf-illus-robot {
-  right: -10px;
-  top: 24px;
-  width: clamp(140px, 34vw, 190px);
-  opacity: 0.3;
-}
-html[data-theme="mech_blossom"] .mf-illus-blossom-cute {
-  right: -8px;
-  bottom: 68px;
-  width: clamp(126px, 32vw, 170px);
-  opacity: 0.34;
-  animation: mf-eng-drift 14s ease-in-out infinite;
-}
-html[data-theme="mech_blossom"] .mf-illus-blossom-book {
-  left: -12px;
-  top: 92px;
-  width: clamp(104px, 25vw, 142px);
-  opacity: 0.16;
-  transform-origin: 50% 100%;
-  animation: mf-eng-breathe 16s ease-in-out infinite;
-}
-html[data-theme="mech_blossom"] .mf-illus-blossom-gears {
-  right: -10px;
-  top: 47%;
-  width: 86px;
-  opacity: 0.2;
-  transform-origin: 50% 50%;
-  animation: mf-arm-sway 18s ease-in-out infinite;
-}
+/* Mech Blossom pink & pastel cutouts — one dedicated, non-overlapping slot per asset. */
 html[data-theme="mech_blossom"] .mf-illus-blossom-w16 {
-  left: 14px;
+  left: 12px;
   right: auto;
   top: calc(env(safe-area-inset-top, 0px) + 4.5rem);
   bottom: auto;
   z-index: 1;
-  width: clamp(124px, 32vw, 148px);
+  width: clamp(112px, 30vw, 142px);
   opacity: 0.58;
   pointer-events: none;
   will-change: transform;
   animation: mf-eng-drift 18s ease-in-out infinite;
 }
-/* Reserve a small art band so the W16 engine is never hidden behind full-width cards on phones. */
+/* Top art band on phones: keeps the W16, mascot and Queen clear of full-width cards. */
 html[data-theme="mech_blossom"] main {
   padding-top: 7.5rem;
 }
+html[data-theme="mech_blossom"] .mf-illus-blossom-cute {
+  left: clamp(120px, 42vw, 260px);
+  right: auto;
+  top: calc(env(safe-area-inset-top, 0px) + 4.625rem);
+  bottom: auto;
+  width: clamp(52px, 16vw, 70px);
+  opacity: 0.36;
+  animation: mf-eng-drift 14s ease-in-out infinite;
+}
 html[data-theme="mech_blossom"] .mf-illus-blossom-queen {
-  right: 6px;
-  top: 84px;
+  right: 10px;
+  top: calc(env(safe-area-inset-top, 0px) + 5.125rem);
   z-index: 2;
-  width: clamp(104px, 30vw, 136px);
-  opacity: 0.82;
+  width: clamp(92px, 27vw, 112px);
+  opacity: 0.84;
   pointer-events: none;
   filter: drop-shadow(0 8px 14px rgba(74, 59, 64, 0.18));
   will-change: transform;
   animation: mf-queen-float 15s ease-in-out infinite;
+}
+/* Phones: keep only the top-band trio; secondary art would crowd the narrow edges. */
+html[data-theme="mech_blossom"] .mf-illus-robot,
+html[data-theme="mech_blossom"] .mf-illus-blossom-book {
+  display: none;
 }
 
 @media (min-width: 768px) {
@@ -931,8 +912,6 @@ html[data-theme="mech_blossom"] .mf-illus-blossom-queen {
   }
   html[data-theme="mech_lab"] .mf-illus-piston { opacity: 0.45; animation-duration: 8s; }
   html[data-theme="mech_lab"] .mf-illus-robot { opacity: 0.42; animation: mf-arm-sway 11s ease-in-out infinite; }
-  html[data-theme="mech_blossom"] .mf-illus-piston { opacity: 0.55; animation-duration: 10s; }
-  html[data-theme="mech_blossom"] .mf-illus-robot { opacity: 0.55; animation-duration: 14s; }
 
   html[data-theme="mech_lab"] .mf-illus-lab-engine {
     right: 14px;
@@ -984,33 +963,23 @@ html[data-theme="mech_blossom"] .mf-illus-blossom-queen {
     animation-duration: 21s;
   }
 
-  html[data-theme="mech_blossom"] .mf-illus-piston {
-    width: clamp(185px, 18vw, 270px);
-    opacity: 0.46;
-  }
+  /* Blossom tablet: four clear slots across the reserved top art band. */
   html[data-theme="mech_blossom"] .mf-illus-robot {
-    right: 8px;
-    top: 38px;
-    width: clamp(215px, 19vw, 295px);
+    display: block;
+    left: calc(16rem + 228px);
+    right: auto;
+    top: calc(env(safe-area-inset-top, 0px) + 5.25rem);
+    width: clamp(80px, 7vw, 100px);
     opacity: 0.42;
+    animation-duration: 14s;
   }
   html[data-theme="mech_blossom"] .mf-illus-blossom-cute {
-    right: 18px;
-    bottom: 20px;
-    width: clamp(170px, 16vw, 225px);
-    opacity: 0.42;
-  }
-  html[data-theme="mech_blossom"] .mf-illus-blossom-book {
-    left: calc(16rem + 14px);
-    top: 118px;
-    width: clamp(130px, 11vw, 170px);
-    opacity: 0.34;
-  }
-  html[data-theme="mech_blossom"] .mf-illus-blossom-gears {
-    right: 6%;
-    top: 47%;
-    width: clamp(110px, 9vw, 145px);
-    opacity: 0.24;
+    left: calc(16rem + 340px);
+    right: auto;
+    top: calc(env(safe-area-inset-top, 0px) + 4.875rem);
+    bottom: auto;
+    width: clamp(54px, 5.5vw, 82px);
+    opacity: 0.4;
   }
   html[data-theme="mech_blossom"] .mf-illus-blossom-w16 {
     left: calc(16rem + 20px);
@@ -1024,15 +993,15 @@ html[data-theme="mech_blossom"] .mf-illus-blossom-queen {
     padding-top: 9.5rem;
   }
   html[data-theme="mech_blossom"] .mf-illus-blossom-queen {
-    right: 16px;
-    top: 24px;
-    width: clamp(150px, 13vw, 205px);
+    right: 12px;
+    top: calc(env(safe-area-inset-top, 0px) + 5.375rem);
+    width: clamp(88px, 8vw, 118px);
     opacity: 0.9;
   }
 }
 
 @media (min-width: 1440px) {
-  /* Open right-side bay: keep main content clear of the W16 illustration on desktop. */
+  /* Open right-side bay: W16 owns the bottom-right corner, lighter art stacks above it. */
   html[data-theme="mech_blossom"] main {
     margin-right: max(300px, calc((100vw - 72rem) / 2));
     padding-top: 2rem;
@@ -1042,8 +1011,39 @@ html[data-theme="mech_blossom"] .mf-illus-blossom-queen {
     right: 16px;
     top: auto;
     bottom: 24px;
-    width: clamp(262px, calc((100vw - 72rem) / 2 - 32px), 384px);
-    opacity: 0.55;
+    width: min(clamp(262px, calc((100vw - 72rem) / 2 - 32px), 384px), 32vh);
+    opacity: 0.56;
+  }
+  html[data-theme="mech_blossom"] .mf-illus-blossom-queen {
+    right: 16px;
+    top: 84px;
+    width: 136px;
+    opacity: 0.9;
+  }
+  html[data-theme="mech_blossom"] .mf-illus-robot {
+    left: auto;
+    right: 20px;
+    top: 198px;
+    width: 116px;
+    opacity: 0.42;
+    animation-duration: 14s;
+  }
+  html[data-theme="mech_blossom"] .mf-illus-blossom-cute {
+    left: auto;
+    right: 20px;
+    top: 340px;
+    width: 112px;
+    opacity: 0.44;
+  }
+  html[data-theme="mech_blossom"] .mf-illus-blossom-book {
+    display: block;
+    left: auto;
+    right: 180px;
+    top: 428px;
+    width: 92px;
+    opacity: 0.34;
+    transform-origin: 50% 100%;
+    animation: mf-eng-breathe 16s ease-in-out infinite;
   }
 }
 
@@ -1053,9 +1053,21 @@ html[data-theme="mech_blossom"] .mf-illus-blossom-queen {
   }
   html[data-theme="mech_blossom"] .mf-illus-blossom-w16 {
     left: calc(16rem + 16px);
-    top: calc(env(safe-area-inset-top, 0px) + 4rem);
-    width: clamp(128px, 15vw, 150px);
+    top: calc(env(safe-area-inset-top, 0px) + 4.5rem);
+    width: clamp(128px, 14vw, 144px);
     opacity: 0.54;
+  }
+  html[data-theme="mech_blossom"] .mf-illus-robot {
+    top: calc(env(safe-area-inset-top, 0px) + 4.75rem);
+    width: clamp(72px, 6vw, 90px);
+  }
+  html[data-theme="mech_blossom"] .mf-illus-blossom-cute {
+    top: calc(env(safe-area-inset-top, 0px) + 4.5rem);
+    width: clamp(50px, 4.5vw, 68px);
+  }
+  html[data-theme="mech_blossom"] .mf-illus-blossom-queen {
+    top: calc(env(safe-area-inset-top, 0px) + 5rem);
+    width: clamp(84px, 7vw, 104px);
   }
 }
 
@@ -1599,31 +1611,40 @@ html[data-theme="mech_lab"] .mf-illus-lab-turbo {
   width: clamp(100px, 24vw, 132px);
   opacity: 0.16;
 }
-html[data-theme="mech_blossom"] .mf-illus-blossom-turbo {
-  left: -8px;
-  top: 6%;
-  width: clamp(100px, 24vw, 130px);
-  opacity: 0.28;
-}
-html[data-theme="mech_blossom"] .mf-illus-blossom-car {
-  left: -10px;
-  top: 36%;
-  width: clamp(120px, 30vw, 160px);
-  opacity: 0.24;
-  animation: mf-eng-drift 17s ease-in-out infinite;
-}
-html[data-theme="mech_blossom"] .mf-illus-blossom-dohc {
-  right: -10px;
-  bottom: 40%;
-  width: clamp(112px, 27vw, 150px);
-  opacity: 0.22;
-  animation: mf-eng-breathe 18s ease-in-out infinite;
-}
+/* Blossom automotive cutouts: desktop rail only; hidden below 1440px to avoid crowding. */
+html[data-theme="mech_blossom"] .mf-illus-blossom-turbo,
+html[data-theme="mech_blossom"] .mf-illus-blossom-car,
 html[data-theme="mech_blossom"] .mf-illus-blossom-piston {
-  left: 4%;
-  bottom: 66px;
-  width: clamp(96px, 24vw, 130px);
-  opacity: 0.3;
+  display: none;
+}
+@media (min-width: 1440px) {
+  html[data-theme="mech_blossom"] .mf-illus-blossom-turbo {
+    display: block;
+    left: auto;
+    right: 184px;
+    top: 88px;
+    width: 80px;
+    opacity: 0.34;
+  }
+  html[data-theme="mech_blossom"] .mf-illus-blossom-car {
+    display: block;
+    left: auto;
+    right: 180px;
+    top: 204px;
+    width: 112px;
+    opacity: 0.36;
+    animation: mf-eng-drift 17s ease-in-out infinite;
+  }
+  html[data-theme="mech_blossom"] .mf-illus-blossom-piston {
+    display: block;
+    left: auto;
+    right: 180px;
+    top: 288px;
+    bottom: auto;
+    width: 84px;
+    opacity: 0.42;
+    animation: mf-eng-recip 10s ease-in-out infinite;
+  }
 }
 @media (min-width: 768px) {
   .mf-illus-classic-engine {
@@ -1644,29 +1665,19 @@ html[data-theme="mech_blossom"] .mf-illus-blossom-piston {
     width: clamp(132px, 11vw, 170px);
     opacity: 0.2;
   }
-  html[data-theme="mech_blossom"] .mf-illus-blossom-turbo {
-    left: calc(16rem + 8px);
-    top: 5%;
-    width: clamp(140px, 11vw, 180px);
-    opacity: 0.34;
+}
+@media (min-width: 1440px) and (max-height: 740px) {
+  html[data-theme="mech_blossom"] .mf-illus-blossom-cute,
+  html[data-theme="mech_blossom"] .mf-illus-blossom-turbo,
+  html[data-theme="mech_blossom"] .mf-illus-blossom-car,
+  html[data-theme="mech_blossom"] .mf-illus-blossom-piston,
+  html[data-theme="mech_blossom"] .mf-illus-blossom-book {
+    display: none;
   }
-  html[data-theme="mech_blossom"] .mf-illus-blossom-car {
-    left: calc(16rem + 12px);
-    top: 45%;
-    width: clamp(160px, 13vw, 210px);
-    opacity: 0.34;
-  }
-  html[data-theme="mech_blossom"] .mf-illus-blossom-dohc {
-    right: 20px;
-    bottom: 26%;
-    width: clamp(165px, 14vw, 215px);
-    opacity: 0.28;
-  }
-  html[data-theme="mech_blossom"] .mf-illus-blossom-piston {
-    left: calc(16rem + 8px);
-    bottom: -10px;
-    width: clamp(165px, 16vw, 235px);
-    opacity: 0.4;
+}
+@media (min-width: 1440px) and (max-height: 500px) {
+  html[data-theme="mech_blossom"] .mf-illus-robot {
+    display: none;
   }
 }
 
@@ -2092,11 +2103,9 @@ body {
   .mf-illus-lab-engine,
   .mf-illus-blossom-cute,
   .mf-illus-blossom-book,
-  .mf-illus-blossom-gears,
   .mf-illus-turbo,
   .mf-illus-classic-engine,
   .mf-illus-blossom-car,
-  .mf-illus-blossom-dohc,
   .mf-illus-blossom-queen,
   .mf-intro-queen-plate,
   .mf-eng-mascot img,

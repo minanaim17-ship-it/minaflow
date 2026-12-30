@@ -399,7 +399,6 @@ function EngineeringBackdropImpl({ theme, isClara }: { theme: EngineeringTheme; 
           <BackdropIllustration src="/themes/blossom/turbo.png" className="mf-illus-turbo mf-illus-blossom-turbo" />
           <BackdropIllustration src="/themes/blossom/piston.png" className="mf-illus-piston mf-illus-blossom-piston" />
           <BackdropIllustration src="/themes/blossom/car.png" className="mf-illus-blossom-car" />
-          <BackdropIllustration src="/themes/blossom/dohc-engine.png" className="mf-illus-blossom-dohc" />
           {isClara && (
             <BackdropIllustration src="/assets/clara-engineering-queen.png" className="mf-illus-blossom-queen" />
           )}
@@ -407,7 +406,6 @@ function EngineeringBackdropImpl({ theme, isClara }: { theme: EngineeringTheme; 
           <BackdropIllustration src="/themes/blossom/robot-arm.png" className="mf-illus-robot" />
           <BackdropIllustration src="/themes/blossom/cute-robot.png" className="mf-illus-blossom-cute" />
           <BackdropIllustration src="/themes/blossom/engineer-book.png" className="mf-illus-blossom-book" />
-          <BackdropIllustration src="/themes/blossom/gears.png" className="mf-illus-blossom-gears" />
         </>
       )}
       {theme === "mech_blossom" &&
