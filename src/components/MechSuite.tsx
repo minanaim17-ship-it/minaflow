@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { prefersReducedMotion } from "@/lib/automotiveFx";
+import { useInViewMotion, useLiteMotion, usePageVisible } from "@/lib/motionPerf";
 
 // ─── Gear Mesh Loader ────────────────────────────────────────────────────────
 
@@ -33,7 +34,7 @@ function GearShape({
   );
 }
 
-export function GearLoader({
+function GearLoaderImpl({
   size = 36,
   label,
   className = "",
@@ -70,7 +71,7 @@ export function GearLoader({
 
 const BATTERY_SEGMENTS = 12;
 
-export function BatteryLedBar({
+function BatteryLedBarImpl({
   done,
   total,
   percent,
@@ -83,6 +84,7 @@ export function BatteryLedBar({
   const lit = safePercent <= 0 ? 0 : Math.max(1, Math.round((safePercent / 100) * BATTERY_SEGMENTS));
   const previousLit = useRef(lit);
   const [pulse, setPulse] = useState<number | null>(null);
+  const { ref: rootRef, inView } = useInViewMotion<HTMLDivElement>();
 
   useEffect(() => {
     if (lit > previousLit.current) {
@@ -97,7 +99,8 @@ export function BatteryLedBar({
 
   return (
     <div
-      className="mf-battery"
+      ref={rootRef}
+      className={`mf-battery ${inView ? "" : "mf-offscreen"}`}
       role="img"
       aria-label={`Daily progress battery: ${Math.round(safePercent)} percent, ${done} of ${total} tasks complete`}
     >
@@ -129,7 +132,7 @@ export function BatteryLedBar({
 
 // ─── Turbo Spool-Down Indicator ──────────────────────────────────────────────
 
-export function TurboSpool({
+function TurboSpoolImpl({
   running,
   mode,
 }: {
@@ -142,6 +145,9 @@ export function TurboSpool({
   const psiRef = useRef<HTMLSpanElement>(null);
   const levelRef = useRef(0);
   const angleRef = useRef(0);
+  const { ref: rootRef, inView } = useInViewMotion<HTMLDivElement>();
+  const pageVisible = usePageVisible();
+  const liteMotion = useLiteMotion();
 
   const target = running ? (mode === "focus" ? 1 : 0.58) : 0;
 
@@ -162,12 +168,14 @@ export function TurboSpool({
       }
     };
 
-    if (prefersReducedMotion()) {
+    if (prefersReducedMotion() || liteMotion) {
       levelRef.current = target;
       angleRef.current = 0;
       paint();
       return;
     }
+
+    if (!inView || !pageVisible) return;
 
     let frame = 0;
     let last = performance.now();
@@ -187,13 +195,14 @@ export function TurboSpool({
 
     frame = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frame);
-  }, [target]);
+  }, [target, inView, pageVisible, liteMotion]);
 
   return (
     <div
+      ref={rootRef}
       className={`mf-turbo-spool ${running ? "is-running" : ""} ${
         running && mode === "focus" ? "is-boost" : ""
-      }`}
+      } ${inView ? "" : "mf-offscreen"}`}
       aria-hidden="true"
     >
       <span className="mf-turbo-icon">
@@ -235,7 +244,7 @@ export function TurboSpool({
 
 // ─── Safety Flip Cover ───────────────────────────────────────────────────────
 
-export function SafetyFlipButton({
+function SafetyFlipButtonImpl({
   children,
   onConfirm,
   ariaLabel,
@@ -341,7 +350,7 @@ export function SafetyFlipButton({
 
 // ─── Engine Temp Gauge + Steam ───────────────────────────────────────────────
 
-export function EngineTempGauge({
+function EngineTempGaugeImpl({
   overdue = false,
   ratio = 1.05,
   className = "",
@@ -350,6 +359,7 @@ export function EngineTempGauge({
   ratio?: number;
   className?: string;
 }) {
+  const { ref: rootRef, inView } = useInViewMotion<HTMLSpanElement>();
   const temp = overdue ? 120 : Math.min(120, Math.round(84 + Math.max(0, ratio - 1) * 52));
   const needle = overdue ? 48 : Math.min(48, -28 + Math.max(0, ratio - 1) * 88);
   const label = overdue
@@ -358,7 +368,8 @@ export function EngineTempGauge({
 
   return (
     <span
-      className={`mf-temp-gauge ${overdue ? "is-overdue" : ""} ${className}`}
+      ref={rootRef}
+      className={`mf-temp-gauge ${overdue ? "is-overdue" : ""} ${inView ? "" : "mf-offscreen"} ${className}`}
       role="img"
       aria-label={label}
       title={overdue ? "Overdue — engine hot" : "Overtime — engine hot"}
@@ -383,15 +394,20 @@ export function EngineTempGauge({
 
 // ─── Conveyor Belt + Laser Sensor ────────────────────────────────────────────
 
-export function ConveyorStrip({
+function ConveyorStripImpl({
   done = false,
   className = "",
 }: {
   done?: boolean;
   className?: string;
 }) {
+  const { ref: rootRef, inView } = useInViewMotion<HTMLSpanElement>();
   return (
-    <span className={`mf-conveyor ${done ? "is-done" : ""} ${className}`} aria-hidden="true">
+    <span
+      ref={rootRef}
+      className={`mf-conveyor ${done ? "is-done" : ""} ${inView ? "" : "mf-offscreen"} ${className}`}
+      aria-hidden="true"
+    >
       <span className="mf-conveyor-track">
         <span className="mf-conveyor-belt" />
       </span>
@@ -407,7 +423,7 @@ export function ConveyorStrip({
 const INTRO_STORAGE_KEY = "minaflow.engine-intro-seen.v1";
 const INTRO_PHASES = ["Intake", "Compression", "Spark", "Exhaust"];
 
-export function EngineIntro() {
+function EngineIntroImpl() {
   const [visible, setVisible] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [phase, setPhase] = useState(0);
@@ -552,3 +568,12 @@ export function EngineIntro() {
     </div>
   );
 }
+
+
+export const GearLoader = memo(GearLoaderImpl);
+export const BatteryLedBar = memo(BatteryLedBarImpl);
+export const TurboSpool = memo(TurboSpoolImpl);
+export const SafetyFlipButton = memo(SafetyFlipButtonImpl);
+export const EngineTempGauge = memo(EngineTempGaugeImpl);
+export const ConveyorStrip = memo(ConveyorStripImpl);
+export const EngineIntro = memo(EngineIntroImpl);

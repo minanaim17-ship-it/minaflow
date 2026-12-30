@@ -13,11 +13,12 @@
    on this file.
    ───────────────────────────────────────────────────────────────────────── */
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { EngineeringReactionOverlay } from "@/components/EngineeringThemeUI";
 import { AutomotiveFXLayer } from "@/components/AutomotiveFX";
 import { MechFXLayer } from "@/components/MechFX";
+import { initLiteMotion, setLiteMotion as setLiteMotionPref, useLiteMotion } from "@/lib/motionPerf";
 import "@/styles/engineering-themes.css";
 
 export type EngineeringTheme = "classic" | "mech_lab" | "mech_blossom";
@@ -39,12 +40,16 @@ type ThemeContextValue = {
   theme: EngineeringTheme;
   allowed: boolean;
   setTheme: (theme: EngineeringTheme) => void;
+  liteMotion: boolean;
+  setLiteMotion: (value: boolean) => void;
 };
 
 const ThemeContext = createContext<ThemeContextValue>({
   theme: "classic",
   allowed: false,
   setTheme: () => {},
+  liteMotion: false,
+  setLiteMotion: () => {},
 });
 
 export function useEngineeringTheme(): ThemeContextValue {
@@ -76,7 +81,7 @@ function applyThemeAttribute(theme: EngineeringTheme) {
   else root.setAttribute("data-theme", theme);
 }
 
-function Gear({
+function GearImpl({
   teeth,
   outerR,
   innerR,
@@ -109,7 +114,7 @@ function Gear({
   );
 }
 
-function MechLabBackdrop() {
+function MechLabBackdropImpl() {
   return (
     <svg className="mf-backdrop-svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       {/* PCB circuit traces */}
@@ -187,7 +192,7 @@ function MechLabBackdrop() {
   );
 }
 
-function ClassicBackdrop() {
+function ClassicBackdropImpl() {
   return (
     <svg className="mf-backdrop-svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       {/* Drafting arcs and dimension framing */}
@@ -281,7 +286,7 @@ function ClassicBackdrop() {
   );
 }
 
-function BlossomBackdrop() {
+function BlossomBackdropImpl() {
   return (
     <svg className="mf-backdrop-svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       {/* Compass drafting arcs */}
@@ -343,12 +348,12 @@ function BlossomBackdrop() {
   );
 }
 
-function BackdropIllustration({ src, className }: { src: string; className: string }) {
+function BackdropIllustrationImpl({ src, className }: { src: string; className: string }) {
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={src} alt="" aria-hidden="true" draggable={false} decoding="async" className={`mf-illustration ${className}`} />;
 }
 
-function EngineeringBackdrop({ theme }: { theme: EngineeringTheme }) {
+function EngineeringBackdropImpl({ theme }: { theme: EngineeringTheme }) {
   const backdropClass =
     theme === "mech_lab"
       ? "mf-backdrop-lab"
@@ -399,9 +404,17 @@ function EngineeringBackdrop({ theme }: { theme: EngineeringTheme }) {
   );
 }
 
+const Gear = memo(GearImpl);
+const MechLabBackdrop = memo(MechLabBackdropImpl);
+const ClassicBackdrop = memo(ClassicBackdropImpl);
+const BlossomBackdrop = memo(BlossomBackdropImpl);
+const BackdropIllustration = memo(BackdropIllustrationImpl);
+const EngineeringBackdrop = memo(EngineeringBackdropImpl);
+
 export function EngineeringThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<EngineeringTheme>("classic");
   const [allowed, setAllowed] = useState(false);
+  const liteMotion = useLiteMotion();
 
   const setTheme = useCallback(
     (next: EngineeringTheme) => {
@@ -449,9 +462,22 @@ export function EngineeringThemeProvider({ children }: { children: React.ReactNo
     };
   }, []);
 
+  useEffect(() => {
+    initLiteMotion();
+    const syncVisibility = () => {
+      document.documentElement.classList.toggle("mf-motion-paused", document.hidden);
+    };
+    syncVisibility();
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", syncVisibility);
+      document.documentElement.classList.remove("mf-motion-paused");
+    };
+  }, []);
+
   const value = useMemo(
-    () => ({ theme, allowed, setTheme }),
-    [theme, allowed, setTheme]
+    () => ({ theme, allowed, setTheme, liteMotion, setLiteMotion: setLiteMotionPref }),
+    [theme, allowed, setTheme, liteMotion]
   );
 
   return (
@@ -470,35 +496,65 @@ export function EngineeringThemeProvider({ children }: { children: React.ReactNo
 }
 
 export function EngineeringThemeSwitcher() {
-  const { theme, allowed, setTheme } = useContext(ThemeContext);
-  if (!allowed) return null;
+  const { theme, allowed, setTheme, liteMotion, setLiteMotion } = useContext(ThemeContext);
 
   return (
-    <div className="mb-5 rounded-xl border border-white/10 bg-surface/50 p-3.5">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="text-xs font-semibold text-slate-100">Theme</div>
-        <span className="text-[10px] text-mute">Allowed account</span>
+    <>
+      {allowed && (
+        <div className="mb-5 rounded-xl border border-white/10 bg-surface/50 p-3.5">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="text-xs font-semibold text-slate-100">Theme</div>
+            <span className="text-[10px] text-mute">Allowed account</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-card/70 p-1">
+            {THEME_OPTIONS.map((option) => {
+              const active = theme === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  title={option.title}
+                  onClick={() => setTheme(option.id)}
+                  className={`rounded-lg px-2 py-1.5 text-[11px] font-semibold leading-tight transition ${
+                    active
+                      ? "bg-accent text-white shadow-glow"
+                      : "text-mute hover:bg-white/5 hover:text-slate-200"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="mb-5 rounded-xl border border-white/10 bg-surface/50 p-3.5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-slate-100">
+              Reduced animations (smoother on phones)
+            </div>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-mute">
+              Pauses decorative background loops and heavy effects for maximum speed and battery life.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={liteMotion}
+            aria-label="Reduced animations (smoother on phones)"
+            title="Reduced animations (smoother on phones)"
+            onClick={() => setLiteMotion(!liteMotion)}
+            className="mf-flip-switch shrink-0"
+          >
+            <span className="mf-flip-switch-track" aria-hidden="true">
+              <span className="mf-flip-switch-knob" />
+            </span>
+            <span className="mf-flip-switch-led" aria-hidden="true" />
+          </button>
+        </div>
       </div>
-      <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-card/70 p-1">
-        {THEME_OPTIONS.map((option) => {
-          const active = theme === option.id;
-          return (
-            <button
-              key={option.id}
-              type="button"
-              title={option.title}
-              onClick={() => setTheme(option.id)}
-              className={`rounded-lg px-2 py-1.5 text-[11px] font-semibold leading-tight transition ${
-                active
-                  ? "bg-accent text-white shadow-glow"
-                  : "text-mute hover:bg-white/5 hover:text-slate-200"
-              }`}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    </>
   );
 }

@@ -31,9 +31,9 @@ export default function AppTopBar() {
       if (!el || prefersReducedMotion()) return;
       el.animate(
         [
-          { transform: "scale(1)", filter: "brightness(1)" },
-          { transform: "scale(1.17)", filter: "brightness(1.25)", offset: 0.45 },
-          { transform: "scale(1)", filter: "brightness(1)" },
+          { transform: "scale(1)", opacity: 1 },
+          { transform: "scale(1.17)", opacity: 0.82, offset: 0.45 },
+          { transform: "scale(1)", opacity: 1 },
         ],
         { duration: 440, easing: "cubic-bezier(0.3, 1.35, 0.5, 1)" }
       );

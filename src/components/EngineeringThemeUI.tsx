@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 import { COMPANION_REACT_EVENT } from "@/lib/companion";
 import { useAutomotiveState } from "@/components/AutomotiveFX";
 import { BatteryLedBar } from "@/components/MechSuite";
+import { useInViewMotion } from "@/lib/motionPerf";
 
 function clampPercent(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -21,7 +22,7 @@ function arcPath(cx: number, cy: number, radius: number, startAngle: number, end
   return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${radius} ${radius} 0 1 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
 }
 
-export function EngineeringGauge({
+function EngineeringGaugeImpl({
   value,
   caption = "DAILY LOAD",
   compact = false,
@@ -104,7 +105,7 @@ export function EngineeringGauge({
   );
 }
 
-export function EngineeringMiniGauge({
+function EngineeringMiniGaugeImpl({
   value,
   label,
   className = "",
@@ -155,7 +156,7 @@ export function EngineeringMiniGauge({
   );
 }
 
-export function EngineeringDailyMeter({
+function EngineeringDailyMeterImpl({
   done,
   total,
   remaining,
@@ -173,6 +174,7 @@ export function EngineeringDailyMeter({
   const previousDone = useRef(done);
   const [reacting, setReacting] = useState(false);
   const reactionTimer = useRef<number | null>(null);
+  const { ref: meterRef, inView } = useInViewMotion<HTMLElement>();
 
   useEffect(() => {
     if (done > previousDone.current) {
@@ -226,9 +228,10 @@ export function EngineeringDailyMeter({
 
   return (
     <section
+      ref={meterRef}
       className={`card mf-eng-meter space-y-1 ${automotive.turbo ? "is-turbo" : ""} ${
         automotive.redline ? "is-redline" : ""
-      }`}
+      } ${inView ? "" : "mf-offscreen"}`}
     >
       <div className="mf-eng-meter-head">
         <div>
@@ -285,7 +288,7 @@ export function EngineeringDailyMeter({
   );
 }
 
-export function EngineeringCarTrack({
+function EngineeringCarTrackImpl({
   progress,
   active,
   modeLabel,
@@ -299,6 +302,7 @@ export function EngineeringCarTrack({
   const clamped = clampPercent(progress);
   const [passing, setPassing] = useState(false);
   const previousKey = useRef(passKey);
+  const { ref: trackRef, inView } = useInViewMotion<HTMLDivElement>();
 
   useEffect(() => {
     if (previousKey.current === passKey) return;
@@ -317,7 +321,10 @@ export function EngineeringCarTrack({
 
   return (
     <div
-      className={`mf-eng-cartrack ${active ? "is-active" : ""} ${passing ? "is-passing" : ""}`}
+      ref={trackRef}
+      className={`mf-eng-cartrack ${active ? "is-active" : ""} ${passing ? "is-passing" : ""} ${
+        inView ? "" : "mf-offscreen"
+      }`}
       role="img"
       aria-label={`${modeLabel} progress: ${Math.round(clamped)} percent`}
     >
@@ -329,12 +336,12 @@ export function EngineeringCarTrack({
         <span className="mf-eng-cartrack-rail" aria-hidden="true" />
         <span
           className="mf-eng-cartrack-fill"
-          style={{ width: `${clamped}%` }}
+          style={{ transform: `scaleX(${(clamped / 100).toFixed(3)})` }}
           aria-hidden="true"
         />
         <span
           className="mf-eng-cartrack-sprite"
-          style={{ left: `${clamped}%` }}
+          style={{ transform: `translateX(calc(${clamped.toFixed(2)}cqw - 50%))` }}
           aria-hidden="true"
         >
           <span className="mf-eng-cartrack-trail" />
@@ -372,7 +379,7 @@ const PWM_WAVE = (() => {
   return d;
 })();
 
-export function PitTelemetry({
+function PitTelemetryImpl({
   active,
   progress,
   mode = "focus",
@@ -386,11 +393,15 @@ export function PitTelemetry({
   const warm = !isBreak && clamped >= 65;
   const redline = !isBreak && clamped >= 85;
   const wave = isBreak ? SINE_WAVE : PWM_WAVE;
+  const { ref: telemetryRef, inView } = useInViewMotion<HTMLDivElement>();
   return (
     <div
+      ref={telemetryRef}
       className={`mf-pit-telemetry !mt-0 ${isBreak ? "is-sine" : "is-pwm"} ${
         active ? "is-active" : ""
-      } ${warm ? "is-warm" : ""} ${redline ? "is-redline" : ""}`}
+      } ${warm ? "is-warm" : ""} ${redline ? "is-redline" : ""} ${
+        inView ? "" : "mf-offscreen"
+      }`}
       aria-hidden="true"
     >
       <svg viewBox="0 0 600 20" preserveAspectRatio="none">
@@ -403,7 +414,7 @@ export function PitTelemetry({
   );
 }
 
-export function EngineeringReactionOverlay({
+function EngineeringReactionOverlayImpl({
   mascotSrc = "/themes/robotics/robot-m.png",
 }: {
   mascotSrc?: string;
@@ -453,3 +464,11 @@ export function EngineeringReactionOverlay({
     </div>
   );
 }
+
+
+export const EngineeringGauge = memo(EngineeringGaugeImpl);
+export const EngineeringMiniGauge = memo(EngineeringMiniGaugeImpl);
+export const EngineeringDailyMeter = memo(EngineeringDailyMeterImpl);
+export const EngineeringCarTrack = memo(EngineeringCarTrackImpl);
+export const PitTelemetry = memo(PitTelemetryImpl);
+export const EngineeringReactionOverlay = memo(EngineeringReactionOverlayImpl);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   BONUS_ROLL_EVENT,
   POMODORO_REWARD_EVENT,
@@ -311,7 +311,7 @@ function BonusSlotRoll({ amount, onDone }: { amount: number; onDone: () => void 
   );
 }
 
-export function AutomotiveFXLayer() {
+function AutomotiveFXLayerImpl() {
   const layerRef = useRef<HTMLDivElement | null>(null);
   const [bonusRoll, setBonusRoll] = useState<{ id: number; amount: number } | null>(null);
 
@@ -499,3 +499,6 @@ export function AutomotiveFXLayer() {
     </>
   );
 }
+
+
+export const AutomotiveFXLayer = memo(AutomotiveFXLayerImpl);
