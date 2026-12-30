@@ -2,6 +2,7 @@
 
 import {
   CELEBRATE_DEFAULT_URLS,
+  COFFEE_DEFAULT_URL,
   PRIVATE_NUDGE_DEFAULT_URL,
   SCREAM_DEFAULT_URL,
 } from "@/lib/privatePairConfig";
@@ -17,7 +18,7 @@ export const NUDGE_MESSAGES = [
 ] as const;
 
 export type NudgeMessage = (typeof NUDGE_MESSAGES)[number];
-export type FriendSoundSlot = "nudge" | "scream" | "celebrate";
+export type FriendSoundSlot = "nudge" | "scream" | "coffee" | "celebrate";
 
 const NUDGE_MARKER = "[nudge]";
 const NUDGE_SETTINGS_KEY = "minaflow.nudge.settings.v1";
@@ -30,12 +31,14 @@ const NUDGE_SOUND_KEY = "nudge";
 const SLOT_KEYS: Record<FriendSoundSlot, string> = {
   nudge: NUDGE_SOUND_KEY,
   scream: "scream",
+  coffee: "coffee",
   celebrate: "celebrate",
 };
 
 const SLOT_DEFAULT_NAMES: Record<FriendSoundSlot, string> = {
   nudge: "Custom nudge sound",
   scream: "Custom scream sound",
+  coffee: "Custom coffee break sound",
   celebrate: "Custom celebration sound",
 };
 
@@ -562,6 +565,19 @@ export async function playCelebrateSound(options?: {
   }
 }
 
+export async function playCoffeeSound(options?: {
+  allowPrivateDefault?: boolean;
+}): Promise<boolean> {
+  if (!options?.allowPrivateDefault) return false;
+  try {
+    if (await tryStoredSlotSound("coffee")) return true;
+    return playAudioUrl(COFFEE_DEFAULT_URL);
+  } catch (error) {
+    console.warn("[Coffee Break] Sound playback failed:", error);
+    return false;
+  }
+}
+
 export async function previewSlotSound(
   slot: FriendSoundSlot,
   options?: { allowPrivateDefault?: boolean }
@@ -579,6 +595,10 @@ export async function previewSlotSound(
     if (slot === "scream") {
       if (await tryStoredSlotSound("scream")) return true;
       return playScreamDefault();
+    }
+    if (slot === "coffee") {
+      if (await tryStoredSlotSound("coffee")) return true;
+      return playAudioUrl(COFFEE_DEFAULT_URL);
     }
     if (await tryStoredSlotSound("celebrate")) return true;
     return playCelebrateDefault();

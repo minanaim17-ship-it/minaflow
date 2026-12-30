@@ -558,38 +558,25 @@ export default function LeaderboardPage() {
                             />
                           )}
                           {podium && (
-                            <span className={`hidden rounded-full border px-1.5 py-0.5 text-[10px] font-medium sm:inline ${podium.badge}`}>
+                            <span className={`rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${podium.badge}`}>
                               {podium.label}
                             </span>
                           )}
                         </div>
-                        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface">
-                          <div
-                            className={`h-full rounded-full bg-gradient-to-r ${
-                              podium ? podium.bar : "from-accent to-purple-400"
-                            } transition-[width] duration-500`}
-                            style={{ width: `${barPct}%` }}
-                          />
-                        </div>
                       </div>
 
-                      <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 sm:shrink-0">
-                        <div className="flex shrink-0 flex-col justify-center text-right">
-                          <div className="text-sm font-bold text-white">{view.primary}</div>
-                        </div>
-                        {!entry.isMe && (
-                          <>
-                            <NudgeButton
-                              targetUserId={entry.profile.user_id}
-                              targetName={entry.profile.display_name}
-                            />
-                            <PrivatePairActions
-                              targetUserId={entry.profile.user_id}
-                              targetName={entry.profile.display_name}
-                            />
-                          </>
-                        )}
+                      <div className="shrink-0 text-right text-sm font-bold tabular-nums text-white">
+                        {view.primary}
                       </div>
+                    </div>
+
+                    <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-surface">
+                      <div
+                        className={`h-full rounded-full bg-gradient-to-r ${
+                          podium ? podium.bar : "from-accent to-purple-400"
+                        } transition-[width] duration-500`}
+                        style={{ width: `${barPct}%` }}
+                      />
                     </div>
 
                     {!entry.isMe && (
@@ -601,6 +588,18 @@ export default function LeaderboardPage() {
                           currentUserId={overview.me.user_id}
                           interactions={overview.interactions}
                           onChanged={() => void load(true)}
+                          actionDock={
+                            <>
+                              <NudgeButton
+                                targetUserId={entry.profile.user_id}
+                                targetName={entry.profile.display_name}
+                              />
+                              <PrivatePairActions
+                                targetUserId={entry.profile.user_id}
+                                targetName={entry.profile.display_name}
+                              />
+                            </>
+                          }
                         />
                       </div>
                     )}

@@ -226,7 +226,7 @@ export default function NudgeButton({
             ? `You can nudge ${targetName} again in ${seconds}s`
             : `Send a study nudge to ${targetName}`
         }
-        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition active:scale-95 disabled:cursor-not-allowed ${
+        className={`inline-flex min-h-8 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold transition active:scale-95 disabled:cursor-not-allowed sm:min-h-7 ${
           coolingDown
             ? "border-white/10 bg-surface/60 text-mute"
             : open

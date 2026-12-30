@@ -185,7 +185,7 @@ export default function PrivatePairSoundSettings() {
         <div>
           <div className="text-xs font-semibold text-slate-100">Private Pair Sounds</div>
           <p className="mt-0.5 text-[11px] leading-relaxed text-mute">
-            Custom sounds for Scream and Celebrate actions between the approved pair. Stored in this browser with IndexedDB.
+            Custom sounds for Nudge, Scream, Coffee Break, and Celebrate actions between the approved pair. Stored in this browser with IndexedDB.
           </p>
         </div>
       </div>
@@ -198,6 +198,14 @@ export default function PrivatePairSoundSettings() {
           defaultLabel="Private default sound"
           defaultHint="Private pair default audio"
           resetNotice="Private default scream sound restored."
+        />
+        <SoundSlotCard
+          slot="coffee"
+          title="Coffee Break Sound"
+          description="MP3, WAV, OGG, or M4A up to 3 MB. Overrides the default coffee break sound."
+          defaultLabel="Private default sound"
+          defaultHint="Private pair default coffee audio"
+          resetNotice="Private default coffee break sound restored."
         />
         <SoundSlotCard
           slot="celebrate"

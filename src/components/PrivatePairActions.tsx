@@ -15,7 +15,7 @@ import { triggerPrivatePairEffect } from "@/lib/socialNotifications";
 type ActionKind = "scream" | "coffee" | "celebrate";
 
 const BUTTON_BASE =
-  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-70";
+  "inline-flex min-h-8 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-70 sm:min-h-7";
 
 export default function PrivatePairActions({
   targetUserId,
@@ -95,7 +95,7 @@ export default function PrivatePairActions({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Actions for ${targetName}`}>
+    <div className="contents" role="group" aria-label={`Actions for ${targetName}`}>
       <button
         type="button"
         onClick={() => void send("scream")}
@@ -117,9 +117,12 @@ export default function PrivatePairActions({
         }`}
       >
         <span aria-hidden="true">😱</span>
-        <span className="tabular-nums">
-          {busy === "scream" ? "Sending…" : coolingDown ? `Scream ${minutesLeft}m` : "Scream"}
-        </span>
+        <span>{busy === "scream" ? "Sending…" : "Scream"}</span>
+        {coolingDown && (
+          <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[9px] font-bold leading-none tabular-nums">
+            {minutesLeft}m
+          </span>
+        )}
       </button>
 
       <button
@@ -131,7 +134,7 @@ export default function PrivatePairActions({
         className={`${BUTTON_BASE} border-amber-400/30 bg-amber-400/10 text-amber-200 hover:border-amber-400/50 hover:bg-amber-400/20`}
       >
         <span aria-hidden="true">☕</span>
-        <span>{busy === "coffee" ? "Sending…" : "Coffee Break"}</span>
+        <span>{busy === "coffee" ? "Sending…" : "Coffee"}</span>
       </button>
 
       <button

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Avatar from "@/components/Avatar";
 import { isNudgeComment } from "@/lib/nudge";
 import {
@@ -77,6 +77,7 @@ export default function SupportPanel({
   people = {},
   onChanged,
   compact = false,
+  actionDock,
 }: {
   targetUserId: string;
   targetName: string;
@@ -85,6 +86,7 @@ export default function SupportPanel({
   people?: Record<string, PersonSummary>;
   onChanged?: () => void;
   compact?: boolean;
+  actionDock?: ReactNode;
 }) {
   const isSelf = Boolean(currentUserId && currentUserId === targetUserId);
   const [busy, setBusy] = useState<string | null>(null);
@@ -182,54 +184,74 @@ export default function SupportPanel({
     onChanged?.();
   }
 
-  return (
-    <div className={compact ? "mt-2.5 space-y-2" : "space-y-3"}>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] font-medium text-mute">
-          {isSelf ? "Reactions" : "React"}
-        </span>
-        {SUPPORT_REACTIONS.map((emoji) => {
-          const count = reactionCounts[emoji] ?? 0;
-          return (
-            <button
-              key={emoji}
-              type="button"
-              disabled={isSelf || Boolean(busy)}
-              onClick={() => void react(emoji)}
-              aria-label={`Send ${emoji} to ${targetName}`}
-              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition active:scale-95 disabled:cursor-default disabled:opacity-70 ${
-                busy === `reaction:${emoji}`
-                  ? "border-accent/50 bg-accent/20 text-white"
-                  : "border-white/10 bg-surface text-slate-200 hover:border-accent/40 hover:bg-surfaceHover"
-              }`}
-            >
-              <span className="text-sm leading-none">{emoji}</span>
-              {count > 0 && (
-                <span className="text-[10px] font-semibold tabular-nums text-mute">
-                  {count}
-                </span>
-              )}
-            </button>
-          );
-        })}
-        {totalReactions > 0 && (
-          <span className="text-[10px] text-mute">
-            {totalReactions} reaction{totalReactions === 1 ? "" : "s"}
-          </span>
-        )}
-        {!isSelf && (
+  const reactionGroup = (
+    <>
+      <span className="text-[11px] font-medium text-mute">
+        {isSelf ? "Reactions" : "React"}
+      </span>
+      {SUPPORT_REACTIONS.map((emoji) => {
+        const count = reactionCounts[emoji] ?? 0;
+        return (
           <button
+            key={emoji}
             type="button"
-            onClick={() => setShowComments((v) => !v)}
-            className="ml-auto inline-flex items-center gap-1 rounded-full border border-white/10 bg-surface px-2.5 py-0.5 text-[11px] font-medium text-slate-300 transition hover:border-accent/40 hover:text-white"
+            disabled={isSelf || Boolean(busy)}
+            onClick={() => void react(emoji)}
+            aria-label={`Send ${emoji} to ${targetName}`}
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition active:scale-95 disabled:cursor-default disabled:opacity-70 ${
+              busy === `reaction:${emoji}`
+                ? "border-accent/50 bg-accent/20 text-white"
+                : "border-white/10 bg-surface text-slate-200 hover:border-accent/40 hover:bg-surfaceHover"
+            }`}
           >
-            💬 {showComments ? "Hide" : compact ? "Cheer" : "Cheers"}
-            {comments.length > 0 && (
-              <span className="text-[10px] tabular-nums text-mute">{comments.length}</span>
+            <span className="text-sm leading-none">{emoji}</span>
+            {count > 0 && (
+              <span className="text-[10px] font-semibold tabular-nums text-mute">
+                {count}
+              </span>
             )}
           </button>
-        )}
-      </div>
+        );
+      })}
+      {totalReactions > 0 && (
+        <span className="text-[10px] text-mute">
+          {totalReactions} reaction{totalReactions === 1 ? "" : "s"}
+        </span>
+      )}
+    </>
+  );
+
+  const cheerButton = !isSelf ? (
+    <button
+      type="button"
+      onClick={() => setShowComments((v) => !v)}
+      className={`${
+        actionDock ? "" : "ml-auto"
+      } inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-full border border-white/10 bg-surface px-2.5 py-0.5 text-[11px] font-medium text-slate-300 transition hover:border-accent/40 hover:text-white sm:min-h-7`}
+    >
+      💬 {showComments ? "Hide" : compact ? "Cheer" : "Cheers"}
+      {comments.length > 0 && (
+        <span className="text-[10px] tabular-nums text-mute">{comments.length}</span>
+      )}
+    </button>
+  ) : null;
+
+  return (
+    <div className={compact ? "mt-2.5 space-y-2" : "space-y-3"}>
+      {actionDock ? (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-1.5">{reactionGroup}</div>
+          <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-white/10 bg-surface/70 p-1 sm:shrink-0 sm:justify-end">
+            {cheerButton}
+            {actionDock}
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {reactionGroup}
+          {cheerButton}
+        </div>
+      )}
 
       {(showComments || !compact) && (
         <div className={compact ? "space-y-2 rounded-xl border border-white/5 bg-surface/50 p-2.5" : "space-y-2.5"}>

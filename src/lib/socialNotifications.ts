@@ -5,6 +5,7 @@ import {
   installNudgeAudioUnlock,
   parseNudgeComment,
   playCelebrateSound,
+  playCoffeeSound,
   playNudgeSound,
   playScreamSound,
   readNudgeEnabled,
@@ -838,7 +839,11 @@ export function triggerPrivatePairEffect(
   senderName?: string
 ) {
   pushPrivatePairEffect(kind, senderName);
-  if (kind === "celebrate") {
+  if (kind === "coffee") {
+    void playCoffeeSound({ allowPrivateDefault: true }).catch((error) => {
+      console.warn("[Coffee Break] Sound playback failed:", error);
+    });
+  } else if (kind === "celebrate") {
     void playCelebrateSound({ allowPrivateDefault: true }).catch((error) => {
       console.warn("[Celebrate] Sound playback failed:", error);
     });
@@ -876,11 +881,8 @@ function addNotification(notification: SocialNotification, live: boolean) {
           fireBrowserNotification(notification);
           if (kind === "scream") {
             void playScreamSound({ allowPrivateDefault: true });
-          } else if (kind === "coffee") {
-            pushPrivatePairEffect("coffee", notification.senderName);
           } else {
-            pushPrivatePairEffect("celebrate", notification.senderName);
-            void playCelebrateSound({ allowPrivateDefault: true });
+            triggerPrivatePairEffect(kind, notification.senderName);
           }
         })
         .catch((error) => {

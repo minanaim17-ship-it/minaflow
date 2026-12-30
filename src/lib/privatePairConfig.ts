@@ -19,7 +19,9 @@ export const CELEBRATE_DEFAULT_URLS = [
   soundUrl("احتفال1.m4a"),
   soundUrl("احتفال2.m4a"),
 ] as const;
+export const COFFEE_DEFAULT_URL = soundUrl("حبيبتي.m4a");
 export const SCREAM_DEFAULT_FILENAME = "صياح.mp3";
+export const COFFEE_DEFAULT_FILENAME = "حبيبتي.m4a";
 export const COFFEE_BREAK_ASSET_URL = "/assets/coffee-break.png";
 
 export function normalizePairEmail(email: string | null | undefined): string {
