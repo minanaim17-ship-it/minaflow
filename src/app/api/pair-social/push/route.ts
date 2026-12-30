@@ -182,6 +182,11 @@ export async function POST(request: Request) {
         rowString(row, "receiver_id") !== targetUserId ||
         rowString(row, "status") !== "pending"
       ) {
+        console.warn("[PairSocialPush] Coin request verification failed:", {
+          error: error?.message,
+          hasRow: Boolean(row),
+          status: rowString(row, "status"),
+        });
         return NextResponse.json({ error: "Coin request could not be verified." }, { status: 403 });
       }
       const amount = rowNumber(row, "amount");
@@ -209,6 +214,11 @@ export async function POST(request: Request) {
         rowString(row, "sender_id") !== targetUserId ||
         (status !== "sent" && status !== "declined")
       ) {
+        console.warn("[PairSocialPush] Coin response verification failed:", {
+          error: error?.message,
+          hasRow: Boolean(row),
+          status,
+        });
         return NextResponse.json({ error: "Coin response could not be verified." }, { status: 403 });
       }
       const amount = rowNumber(row, "amount");
@@ -242,6 +252,11 @@ export async function POST(request: Request) {
         rowString(row, "opponent_id") !== targetUserId ||
         rowString(row, "status") !== "pending"
       ) {
+        console.warn("[PairSocialPush] Challenge invite verification failed:", {
+          error: error?.message,
+          hasRow: Boolean(row),
+          status: rowString(row, "status"),
+        });
         return NextResponse.json({ error: "Challenge invite could not be verified." }, { status: 403 });
       }
       const mode = rowString(row, "mode");

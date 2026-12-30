@@ -87,6 +87,8 @@ create index if not exists coin_requests_receiver_idx
 create index if not exists coin_requests_sender_idx
   on public.coin_requests (sender_id, created_at desc);
 
+alter table public.coin_requests replica identity full;
+
 alter table public.coin_requests enable row level security;
 
 drop policy if exists "coin_requests_select_participants" on public.coin_requests;
@@ -305,6 +307,8 @@ create index if not exists shared_challenges_opponent_idx
   on public.shared_challenges (opponent_id, created_at desc);
 create index if not exists shared_challenges_status_idx
   on public.shared_challenges (status, updated_at desc);
+
+alter table public.shared_challenges replica identity full;
 
 alter table public.shared_challenges enable row level security;
 

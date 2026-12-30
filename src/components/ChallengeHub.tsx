@@ -9,7 +9,8 @@ import {
 import { getFocusRewardForMinutes } from "@/lib/rewardsPolicy";
 import { setActiveSharedChallenge } from "@/lib/activeSharedChallenge";
 import { MiniTimerButton } from "@/components/MiniTimer";
-import { usePrivatePairMember } from "@/lib/privatePairClient";
+import { isPrivatePairEmail } from "@/lib/privatePairConfig";
+import { useAuthUser } from "@/lib/useAuthUser";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import {
   cancelSharedChallenge,
@@ -140,12 +141,14 @@ function modeLabel(mode: ChallengeMode): string {
 
 export default function ChallengeHub() {
   const hubState = useChallengeHubState();
-  const pairMember = usePrivatePairMember();
+  const auth = useAuthUser();
+  const uid = auth.uid;
+  const pairMember = auth.ready && isPrivatePairEmail(auth.email);
   const game = useGamification();
-  const [uid, setUid] = useState<string | null>(null);
   const [rows, setRows] = useState<SharedChallengeRecord[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [dismissedInviteIds, setDismissedInviteIds] = useState<Set<string>>(new Set());
@@ -167,6 +170,7 @@ export default function ChallengeHub() {
   const pointsSyncRef = useRef<Set<string>>(new Set());
   const completeAttemptRef = useRef<Map<string, number>>(new Map());
   const rollTimerRef = useRef<number | null>(null);
+  const lastLoadErrorRef = useRef<string | null>(null);
 
   const upsertRow = useCallback((row: SharedChallengeRecord) => {
     setRows((prev) => {
@@ -180,35 +184,73 @@ export default function ChallengeHub() {
     });
   }, []);
 
-  const refreshChallenges = useCallback(async (silent = false) => {
-    const res = await fetchSharedChallenges();
+  const refreshChallenges = useCallback(async (userId: string, silent = false) => {
+    const res = await fetchSharedChallenges(userId);
     if (res.error) {
-      if (!silent) setError(res.error);
+      if (lastLoadErrorRef.current !== res.error) {
+        lastLoadErrorRef.current = res.error;
+        console.error("[ChallengeHub] Failed to load shared challenges:", res.error);
+        if (!silent) {
+          showNoticeToast(res.error, "Shared challenges unavailable");
+        }
+      }
+      setSyncError(res.error);
       return;
     }
-    setError(null);
+    lastLoadErrorRef.current = null;
+    setSyncError(null);
     setRows(res.data ?? []);
   }, []);
 
-  // Load + realtime + polling for shared challenges.
+  // Load + realtime + polling for shared challenges (approved pair only).
   useEffect(() => {
+    if (!uid || !pairMember) return;
     let stopped = false;
     let channel: ReturnType<ReturnType<typeof supabaseBrowser>["channel"]> | null = null;
     let pollTimer: number | null = null;
+    let reconnectTimer: number | null = null;
     let removeListeners: (() => void) | null = null;
+    let refreshing = false;
+    let realtimeGeneration = 0;
+    let reconnectAttempts = 0;
 
-    const start = async () => {
+    const doRefresh = async (silent: boolean) => {
+      if (stopped || refreshing) return;
+      refreshing = true;
+      try {
+        await refreshChallenges(uid, silent);
+      } finally {
+        refreshing = false;
+      }
+    };
+
+    void doRefresh(false);
+
+    const teardownChannel = () => {
+      if (!channel) return;
+      const current = channel;
+      channel = null;
+      try {
+        void supabaseBrowser().removeChannel(current);
+      } catch {
+        // Channel may already be closed.
+      }
+    };
+
+    const connectRealtime = async (generation: number) => {
+      if (stopped || generation !== realtimeGeneration) return;
       try {
         const sb = supabaseBrowser();
-        const { data, error: authError } = await sb.auth.getUser();
-        if (stopped || authError || !data.user) return;
-        const uidLocal = data.user.id;
-        setUid(uidLocal);
-        await refreshChallenges(false);
-        if (stopped) return;
+        try {
+          await sb.realtime.setAuth();
+        } catch (authError) {
+          console.warn("[ChallengeHub] Realtime auth sync failed:", authError);
+        }
+        if (stopped || generation !== realtimeGeneration) return;
+        teardownChannel();
 
-        channel = sb
-          .channel(`shared-challenges:${uidLocal}`)
+        const nextChannel = sb
+          .channel(`shared-challenges:${uid}:${generation}`)
           .on(
             "postgres_changes",
             { event: "*", schema: "public", table: "shared_challenges" },
@@ -234,49 +276,101 @@ export default function ChallengeHub() {
               const row = parseSharedChallengeRow(raw.new);
               if (
                 row &&
-                (row.creator_id === uidLocal || row.opponent_id === uidLocal)
+                (row.creator_id === uid || row.opponent_id === uid)
               ) {
                 upsertRow(row);
               }
             }
           )
-          .subscribe();
-
-        const poll = () => {
-          if (document.visibilityState === "visible") void refreshChallenges(true);
-        };
-        pollTimer = window.setInterval(poll, 10000);
-        const onVisibility = () => poll();
-        const onFocus = () => void refreshChallenges(true);
-        document.addEventListener("visibilitychange", onVisibility);
-        window.addEventListener("focus", onFocus);
-        removeListeners = () => {
-          document.removeEventListener("visibilitychange", onVisibility);
-          window.removeEventListener("focus", onFocus);
-        };
-        if (stopped) removeListeners();
+          .subscribe((status) => {
+            if (
+              stopped ||
+              generation !== realtimeGeneration ||
+              channel !== nextChannel
+            ) {
+              return;
+            }
+            if (status === "SUBSCRIBED") {
+              reconnectAttempts = 0;
+              void doRefresh(true);
+              return;
+            }
+            if (
+              status === "CHANNEL_ERROR" ||
+              status === "TIMED_OUT" ||
+              status === "CLOSED"
+            ) {
+              console.warn(
+                `[ChallengeHub] Realtime channel ${status}; polling fallback active.`
+              );
+              teardownChannel();
+              if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+              const delay = Math.min(15000, 2000 * 2 ** Math.min(reconnectAttempts, 3));
+              reconnectAttempts += 1;
+              reconnectTimer = window.setTimeout(() => {
+                reconnectTimer = null;
+                if (stopped) return;
+                realtimeGeneration += 1;
+                void connectRealtime(realtimeGeneration);
+              }, delay);
+            }
+          });
+        channel = nextChannel;
       } catch (e) {
-        if (!stopped) {
-          console.warn("[ChallengeHub] Failed to start:", e);
-        }
+        console.warn("[ChallengeHub] Realtime setup failed; polling fallback active:", e);
       }
     };
 
-    void start();
+    const restartRealtime = () => {
+      if (stopped) return;
+      realtimeGeneration += 1;
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      teardownChannel();
+      void connectRealtime(realtimeGeneration);
+    };
+
+    restartRealtime();
+
+    const pollMs = 4500;
+    const schedulePoll = () => {
+      pollTimer = window.setTimeout(() => {
+        pollTimer = null;
+        if (stopped) return;
+        if (document.visibilityState === "visible") void doRefresh(true);
+        schedulePoll();
+      }, pollMs);
+    };
+    schedulePoll();
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void doRefresh(true);
+    };
+    const onFocus = () => void doRefresh(true);
+    const onOnline = () => {
+      void doRefresh(true);
+      restartRealtime();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("online", onOnline);
+    removeListeners = () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", onOnline);
+    };
 
     return () => {
       stopped = true;
+      realtimeGeneration += 1;
       removeListeners?.();
-      if (pollTimer !== null) window.clearInterval(pollTimer);
-      if (channel) {
-        try {
-          void supabaseBrowser().removeChannel(channel);
-        } catch {
-          // Channel may already be closed.
-        }
-      }
+      if (pollTimer !== null) window.clearTimeout(pollTimer);
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      teardownChannel();
     };
-  }, [refreshChallenges, upsertRow]);
+  }, [uid, pairMember, refreshChallenges, upsertRow]);
 
   // Timer tick for live countdown and recent-result expiry.
   useEffect(() => {
@@ -535,6 +629,7 @@ export default function ChallengeHub() {
     });
     setBusy(null);
     if (!res.ok || !res.challenge) {
+      console.error("[ChallengeHub] create_shared_challenge failed:", res.error);
       setError(res.error ?? "Could not send that challenge invite.");
       return;
     }
@@ -755,6 +850,12 @@ export default function ChallengeHub() {
             {error && (
               <div className="mt-3 break-words rounded-xl border border-bad/30 bg-bad/10 px-3 py-2 text-[11px] leading-relaxed text-bad">
                 {error}
+              </div>
+            )}
+
+            {syncError && syncError !== error && (
+              <div className="mt-3 break-words rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[11px] leading-relaxed text-amber-100">
+                Shared challenge sync error: {syncError}
               </div>
             )}
 

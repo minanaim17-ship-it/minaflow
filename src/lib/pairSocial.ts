@@ -420,11 +420,36 @@ function triggerPairSocialPush(body: {
       credentials: "same-origin",
       keepalive: true,
       body: JSON.stringify(body),
-    }).catch((pushError) => {
-      console.warn("[PairSocial] Push request failed:", pushError);
-    });
+    })
+      .then(async (response) => {
+        const payload = (await response.json().catch(() => null)) as
+          | { error?: unknown; skipped?: unknown; failed?: unknown }
+          | null;
+        if (!response.ok) {
+          console.error(
+            `[PairSocial] Push request failed (${response.status}) for ${body.kind}:`,
+            payload?.error ?? "no details"
+          );
+          return;
+        }
+        if (payload?.skipped) {
+          console.warn(
+            `[PairSocial] Push skipped for ${body.kind}:`,
+            payload.skipped
+          );
+          return;
+        }
+        if (typeof payload?.failed === "number" && payload.failed > 0) {
+          console.warn(
+            `[PairSocial] Push partially failed for ${body.kind}: ${payload.failed} failed.`
+          );
+        }
+      })
+      .catch((pushError) => {
+        console.error("[PairSocial] Push request failed:", pushError);
+      });
   } catch (pushError) {
-    console.warn("[PairSocial] Push request failed:", pushError);
+    console.error("[PairSocial] Push request failed:", pushError);
   }
 }
 
@@ -477,10 +502,15 @@ export async function sendCoinRequest(
       p_note: cleanNote || null,
     });
     if (error) {
+      console.error("[PairSocial] create_coin_request failed:", {
+        code: error.code,
+        message: error.message,
+      });
       return { ok: false, error: friendlyPairSocialError(error.message, error.code) };
     }
     const row = rpcPayload(data);
     if (!row || row.ok !== true || typeof row.id !== "string") {
+      console.error("[PairSocial] create_coin_request returned unexpected payload:", data);
       return { ok: false, error: "Could not send that coin request." };
     }
     triggerPairSocialPush({ kind: "coin_request", targetUserId: target, requestId: row.id });
@@ -595,6 +625,12 @@ export async function fetchPendingCoinRequests(
       .order("created_at", { ascending: false })
       .limit(20);
     if (error) {
+      console.error("[PairSocial] coin_requests select failed:", {
+        code: error.code,
+        message: error.message,
+        details: error.details,
+        hint: error.hint,
+      });
       return { data: null, error: friendlyPairSocialError(error.message, error.code) };
     }
     const rows = Array.isArray(data)
@@ -650,11 +686,21 @@ export async function createSharedChallenge(
       p_source_key: sourceKey || null,
     });
     if (error) {
+      console.error("[PairSocial] create_shared_challenge failed:", {
+        code: error.code,
+        message: error.message,
+        details: error.details,
+        hint: error.hint,
+      });
       return { ok: false, error: friendlyPairSocialError(error.message, error.code) };
     }
     const row = rpcPayload(data);
     const challenge = parseSharedChallengeRow(row?.challenge) ?? undefined;
     if (!row || row.ok !== true || !challenge) {
+      console.error(
+        "[PairSocial] create_shared_challenge returned unexpected payload:",
+        data
+      );
       return { ok: false, error: "Could not send that challenge invite." };
     }
     triggerPairSocialPush({
@@ -808,15 +854,18 @@ export async function forfeitSharedChallenge(
   }
 }
 
-export async function fetchSharedChallenges(): Promise<{
+export async function fetchSharedChallenges(userId?: string): Promise<{
   data: SharedChallengeRecord[] | null;
   error: string | null;
 }> {
   try {
     const sb = supabaseBrowser();
-    const { data: authData, error: authError } = await sb.auth.getUser();
-    const uid = authData.user?.id ?? "";
-    if (authError || !uid) return { data: null, error: "Not signed in." };
+    let uid = userId?.trim() ?? "";
+    if (!uid) {
+      const { data: authData, error: authError } = await sb.auth.getUser();
+      uid = authData.user?.id ?? "";
+      if (authError || !uid) return { data: null, error: "Not signed in." };
+    }
     const { data, error } = await sb
       .from("shared_challenges")
       .select("*")
@@ -824,6 +873,12 @@ export async function fetchSharedChallenges(): Promise<{
       .order("created_at", { ascending: false })
       .limit(30);
     if (error) {
+      console.error("[PairSocial] shared_challenges select failed:", {
+        code: error.code,
+        message: error.message,
+        details: error.details,
+        hint: error.hint,
+      });
       return { data: null, error: friendlyPairSocialError(error.message, error.code) };
     }
     const rows = Array.isArray(data)

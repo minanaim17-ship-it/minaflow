@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { useAuthUser } from "@/lib/useAuthUser";
 import {
   SCREAM_COOLDOWN_MS,
   isPrivatePairEmail,
@@ -26,17 +27,8 @@ export async function isCurrentUserPrivatePairMember(): Promise<boolean> {
 }
 
 export function usePrivatePairMember(): boolean {
-  const [member, setMember] = useState(false);
-  useEffect(() => {
-    let active = true;
-    void isCurrentUserPrivatePairMember().then((result) => {
-      if (active) setMember(result);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-  return member;
+  const { email, ready } = useAuthUser();
+  return ready && isPrivatePairEmail(email);
 }
 
 export async function isPrivatePairWith(targetUserId: string): Promise<boolean> {
@@ -52,15 +44,22 @@ export async function isPrivatePairWith(targetUserId: string): Promise<boolean> 
     if (cached !== undefined) return cached;
 
     const { data, error } = await sb.rpc("is_private_pair", { p_other: target });
-    let allowed = !error && data === true;
+    let allowed: boolean | null = error ? null : data === true;
     if (error) {
-      const { data: profile } = await sb
+      const { data: profile, error: profileError } = await sb
         .from("profiles")
         .select("email")
         .eq("user_id", target)
         .maybeSingle();
-      allowed = isPrivatePairPair(user.email, (profile as { email?: string | null } | null)?.email);
+      if (!profileError) {
+        allowed = isPrivatePairPair(
+          user.email,
+          (profile as { email?: string | null } | null)?.email
+        );
+      }
     }
+    // Don't cache transient lookup failures as a permanent "no".
+    if (allowed === null) return false;
     pairCache.set(cacheKey, allowed);
     return allowed;
   } catch {

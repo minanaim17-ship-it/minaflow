@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { showNoticeToast } from "@/lib/gamification";
 import { installNudgeAudioUnlock, playCoinsSound } from "@/lib/nudge";
 import { isPrivatePairWith } from "@/lib/privatePairClient";
+import { isPrivatePairEmail } from "@/lib/privatePairConfig";
 import { getSocialNotificationsState } from "@/lib/socialNotifications";
+import { useAuthUser } from "@/lib/useAuthUser";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import {
   fetchPendingCoinRequests,
@@ -46,6 +48,9 @@ async function resolveSenderNames(ids: string[]): Promise<Record<string, string>
 }
 
 export default function CoinRequestInbox() {
+  const auth = useAuthUser();
+  const uid = auth.uid;
+  const pairMember = auth.ready && isPrivatePairEmail(auth.email);
   const [cards, setCards] = useState<InboxCard[]>([]);
   const seenRef = useRef<Set<string>>(new Set());
   const senderNotifiedRef = useRef<Set<string>>(new Set());
@@ -55,24 +60,38 @@ export default function CoinRequestInbox() {
   }, []);
 
   useEffect(() => {
+    seenRef.current = new Set();
+    senderNotifiedRef.current = new Set();
+    setCards([]);
+  }, [uid]);
+
+  useEffect(() => {
+    if (!uid || !pairMember) return;
     let stopped = false;
-    let uid = "";
     let channel: ReturnType<ReturnType<typeof supabaseBrowser>["channel"]> | null = null;
     let pollTimer: number | null = null;
+    let reconnectTimer: number | null = null;
     let removeListeners: (() => void) | null = null;
-    let warningLogged = false;
+    let refreshing = false;
+    let realtimeGeneration = 0;
+    let reconnectAttempts = 0;
+    let lastWarning = "";
 
     const removeCard = (id: string) => {
       setCards((prev) => prev.filter((card) => card.id !== id));
     };
 
     const addIncoming = async (request: CoinRequestRecord, live: boolean) => {
-      if (stopped || !uid || request.receiver_id !== uid || request.status !== "pending") return;
+      if (stopped || request.receiver_id !== uid || request.status !== "pending") return;
       if (seenRef.current.has(request.id)) return;
       seenRef.current.add(request.id);
 
       const allowed = await isPrivatePairWith(request.sender_id);
-      if (stopped || !allowed) return;
+      if (stopped || !allowed) {
+        // Let the next poll retry instead of suppressing the request forever.
+        seenRef.current.delete(request.id);
+        return;
+      }
 
       const names = await resolveSenderNames([request.sender_id]);
       if (stopped) return;
@@ -113,45 +132,55 @@ export default function CoinRequestInbox() {
     };
 
     const loadPending = async (initial: boolean) => {
-      if (stopped || !uid) return;
-      const res = await fetchPendingCoinRequests(uid);
-      if (res.error) {
-        if (!warningLogged) {
-          warningLogged = true;
-          console.warn("[CoinRequest] Pending requests unavailable:", res.error);
+      if (stopped || refreshing) return;
+      refreshing = true;
+      try {
+        const res = await fetchPendingCoinRequests(uid);
+        if (res.error) {
+          if (lastWarning !== res.error) {
+            lastWarning = res.error;
+            console.warn("[CoinRequest] Pending requests unavailable:", res.error);
+            if (initial) {
+              showNoticeToast(res.error, "Coin requests unavailable");
+            }
+          }
+          return;
         }
-        return;
-      }
-      for (const request of res.data ?? []) {
-        if (stopped) return;
-        await addIncoming(request, !initial);
+        lastWarning = "";
+        for (const request of res.data ?? []) {
+          if (stopped) return;
+          await addIncoming(request, !initial);
+        }
+      } finally {
+        refreshing = false;
       }
     };
 
-    const start = async () => {
+    const teardownChannel = () => {
+      if (!channel) return;
+      const current = channel;
+      channel = null;
+      try {
+        void supabaseBrowser().removeChannel(current);
+      } catch {
+        // Channel may already be closed.
+      }
+    };
+
+    const connectRealtime = async (generation: number) => {
+      if (stopped || generation !== realtimeGeneration) return;
       try {
         const sb = supabaseBrowser();
-        const { data, error } = await sb.auth.getUser();
-        if (stopped || error || !data.user) return;
-        uid = data.user.id;
+        try {
+          await sb.realtime.setAuth();
+        } catch (authError) {
+          console.warn("[CoinRequest] Realtime auth sync failed:", authError);
+        }
+        if (stopped || generation !== realtimeGeneration) return;
+        teardownChannel();
 
-        await loadPending(true);
-
-        const pollMs = 20000;
-        const runPoll = () => {
-          if (document.visibilityState === "visible") void loadPending(false);
-        };
-        pollTimer = window.setInterval(runPoll, pollMs);
-
-        const onVisibility = () => {
-          if (document.visibilityState === "visible") void loadPending(false);
-        };
-        const onFocus = () => void loadPending(false);
-        document.addEventListener("visibilitychange", onVisibility);
-        window.addEventListener("focus", onFocus);
-
-        channel = sb
-          .channel(`coin-requests:${uid}`)
+        const nextChannel = sb
+          .channel(`coin-requests:${uid}:${generation}`)
           .on(
             "postgres_changes",
             { event: "*", schema: "public", table: "coin_requests" },
@@ -185,36 +214,97 @@ export default function CoinRequestInbox() {
               }
             }
           )
-          .subscribe();
-
-        removeListeners = () => {
-          document.removeEventListener("visibilitychange", onVisibility);
-          window.removeEventListener("focus", onFocus);
-        };
-        if (stopped) removeListeners();
+          .subscribe((status) => {
+            if (
+              stopped ||
+              generation !== realtimeGeneration ||
+              channel !== nextChannel
+            ) {
+              return;
+            }
+            if (status === "SUBSCRIBED") {
+              reconnectAttempts = 0;
+              void loadPending(false);
+              return;
+            }
+            if (
+              status === "CHANNEL_ERROR" ||
+              status === "TIMED_OUT" ||
+              status === "CLOSED"
+            ) {
+              console.warn(
+                `[CoinRequest] Realtime channel ${status}; polling fallback active.`
+              );
+              teardownChannel();
+              if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+              const delay = Math.min(15000, 2000 * 2 ** Math.min(reconnectAttempts, 3));
+              reconnectAttempts += 1;
+              reconnectTimer = window.setTimeout(() => {
+                reconnectTimer = null;
+                if (stopped) return;
+                realtimeGeneration += 1;
+                void connectRealtime(realtimeGeneration);
+              }, delay);
+            }
+          });
+        channel = nextChannel;
       } catch (error) {
-        if (!warningLogged) {
-          warningLogged = true;
-          console.warn("[CoinRequest] Inbox failed to start:", error);
-        }
+        console.warn("[CoinRequest] Realtime setup failed; polling fallback active:", error);
       }
     };
 
-    void start();
+    const restartRealtime = () => {
+      if (stopped) return;
+      realtimeGeneration += 1;
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      teardownChannel();
+      void connectRealtime(realtimeGeneration);
+    };
+
+    void loadPending(true);
+    restartRealtime();
+
+    const pollMs = 4500;
+    const schedulePoll = () => {
+      pollTimer = window.setTimeout(() => {
+        pollTimer = null;
+        if (stopped) return;
+        if (document.visibilityState === "visible") void loadPending(false);
+        schedulePoll();
+      }, pollMs);
+    };
+    schedulePoll();
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void loadPending(false);
+    };
+    const onFocus = () => void loadPending(false);
+    const onOnline = () => {
+      void loadPending(false);
+      restartRealtime();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("online", onOnline);
+
+    removeListeners = () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", onOnline);
+    };
 
     return () => {
       stopped = true;
+      realtimeGeneration += 1;
       removeListeners?.();
-      if (pollTimer !== null) window.clearInterval(pollTimer);
-      if (channel) {
-        try {
-          void supabaseBrowser().removeChannel(channel);
-        } catch {
-          // Channel may already be closed.
-        }
-      }
+      if (pollTimer !== null) window.clearTimeout(pollTimer);
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      teardownChannel();
     };
-  }, []);
+  }, [uid, pairMember]);
 
   async function handleRespond(card: InboxCard, accept: boolean) {
     if (card.busy || card.resolved) return;
