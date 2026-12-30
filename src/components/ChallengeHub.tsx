@@ -37,6 +37,7 @@ import {
 const DURATION_PRESETS = [15, 25, 45, 60] as const;
 const STAKE_PRESETS = [25, 50, 100] as const;
 const DISMISSED_RESULTS_KEY = "minaflow.challenge.dismissedResults.v1";
+const MINIMIZED_ACTIVE_KEY = "minaflow.challenge.minimizedActive.v1";
 const TERMINAL_STATUSES: SharedChallengeStatus[] = [
   "completed",
   "forfeited",
@@ -64,6 +65,25 @@ function writeDismissedResultIds(ids: Set<string>) {
       DISMISSED_RESULTS_KEY,
       JSON.stringify(Array.from(ids).slice(-30))
     );
+  } catch {
+    // Non-critical local UI state.
+  }
+}
+
+function readMinimizedActiveId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.sessionStorage.getItem(MINIMIZED_ACTIVE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeMinimizedActiveId(id: string | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (id) window.sessionStorage.setItem(MINIMIZED_ACTIVE_KEY, id);
+    else window.sessionStorage.removeItem(MINIMIZED_ACTIVE_KEY);
   } catch {
     // Non-critical local UI state.
   }
@@ -163,7 +183,9 @@ export default function ChallengeHub() {
   const [dismissedResults, setDismissedResults] = useState<Set<string>>(() =>
     readDismissedResultIds()
   );
-  const [minimizedActiveId, setMinimizedActiveId] = useState<string | null>(null);
+  const [minimizedActiveId, setMinimizedActiveId] = useState<string | null>(() =>
+    readMinimizedActiveId()
+  );
   const [forfeitConfirmId, setForfeitConfirmId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"friendly" | "wager" | "random">("friendly");
   const [friendlyDuration, setFriendlyDuration] = useState("25");
@@ -394,7 +416,9 @@ export default function ChallengeHub() {
   }, []);
 
   useEffect(() => {
-    if (hubState.open) setMinimizedActiveId(null);
+    if (!hubState.open) return;
+    setMinimizedActiveId(null);
+    writeMinimizedActiveId(null);
   }, [hubState.open]);
 
   // Resolve display names for the other participant.
@@ -425,6 +449,12 @@ export default function ChallengeHub() {
     () => sortedRows.find((row) => row.status === "active"),
     [sortedRows]
   );
+
+  useEffect(() => {
+    if (!active || !minimizedActiveId || minimizedActiveId === active.id) return;
+    setMinimizedActiveId(null);
+    writeMinimizedActiveId(null);
+  }, [active, minimizedActiveId]);
 
   const incomingAny = useMemo(
     () =>
@@ -553,24 +583,24 @@ export default function ChallengeHub() {
     }
   }, [rows, uid, now]);
 
-  function dismissResult(id: string) {
+  const dismissResult = useCallback((id: string) => {
     setDismissedResults((prev) => {
       const next = new Set(prev);
       next.add(id);
       writeDismissedResultIds(next);
       return next;
     });
-  }
+  }, []);
 
-  function dismissInvite(id: string) {
+  const dismissInvite = useCallback((id: string) => {
     setDismissedInviteIds((prev) => {
       const next = new Set(prev);
       next.add(id);
       return next;
     });
-  }
+  }, []);
 
-  function handleCloseModal() {
+  const handleCloseModal = useCallback(() => {
     if (!displayRow) {
       closeChallengeHub();
       return;
@@ -582,6 +612,7 @@ export default function ChallengeHub() {
     }
     if (displayRow.status === "active") {
       setMinimizedActiveId(displayRow.id);
+      writeMinimizedActiveId(displayRow.id);
       closeChallengeHub();
       return;
     }
@@ -591,11 +622,30 @@ export default function ChallengeHub() {
       return;
     }
     closeChallengeHub();
-  }
+  }, [displayRow, uid, dismissInvite, dismissResult]);
 
-  function handleDoneResult(row: SharedChallengeRecord) {
+  useEffect(() => {
+    if (!showModal) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      if (busy) return;
+      handleCloseModal();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showModal, busy, handleCloseModal]);
+
+  const handleDoneResult = (row: SharedChallengeRecord) => {
     dismissResult(row.id);
     closeChallengeHub();
+  };
+
+  function handleReopenActiveSession() {
+    if (!active) return;
+    setMinimizedActiveId(null);
+    writeMinimizedActiveId(null);
+    openChallengeHub(activeOtherId ?? hubState.targetUserId ?? "", activeOtherName);
   }
 
   async function handleCreate(
@@ -789,15 +839,18 @@ export default function ChallengeHub() {
       {!showModal && active && (
         <button
           type="button"
-          onClick={() =>
-            openChallengeHub(activeOtherId ?? hubState.targetUserId ?? "", activeOtherName)
-          }
-          className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-3 z-[60] inline-flex items-center gap-2 rounded-full border border-indigo-400/40 bg-[#111827]/95 px-3 py-2 text-[11px] font-semibold text-indigo-100 shadow-glow backdrop-blur-md transition active:scale-95 hover:border-indigo-400/70 sm:left-6 md:bottom-6"
-          aria-label="Reopen shared focus session"
+          onClick={handleReopenActiveSession}
+          className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-3 z-[60] inline-flex max-w-[calc(100vw-1.5rem)] items-center gap-2 rounded-full border border-indigo-400/40 bg-[#111827]/95 px-3 py-2 text-[11px] font-semibold text-indigo-100 shadow-glow backdrop-blur-md transition active:scale-95 hover:border-indigo-400/70 sm:right-6 md:bottom-6"
+          aria-label={`Reopen shared focus session with ${activeOtherName}, ${formatClock(activeClock.remaining)} remaining`}
+          title="Reopen Shared Focus Session"
         >
-          <span className="mf-challenge-pulse-dot h-2 w-2 rounded-full bg-indigo-300" aria-hidden="true" />
-          <span>Shared Focus</span>
-          <span className="tabular-nums text-white">{formatClock(activeClock.remaining)}</span>
+          <span className="mf-challenge-pulse-dot h-2 w-2 shrink-0 rounded-full bg-indigo-300" aria-hidden="true" />
+          <span className="min-w-0 truncate text-[11px] font-semibold text-indigo-100">
+            Shared Focus · {activeOtherName}
+          </span>
+          <span className="shrink-0 tabular-nums text-xs font-bold text-white">
+            {formatClock(activeClock.remaining)}
+          </span>
         </button>
       )}
 
