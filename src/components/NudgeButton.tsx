@@ -75,9 +75,9 @@ function menuColors(theme: MenuTheme): {
 } {
   if (theme === "mech_blossom") {
     return {
-      background: "#FFFCFC",
-      border: "#DFCBD3",
-      divider: "#EADCE2",
+      background: "#FFFAFC",
+      border: "rgba(130, 60, 95, 0.25)",
+      divider: "rgba(130, 60, 95, 0.14)",
     };
   }
   if (theme === "mech_lab") {

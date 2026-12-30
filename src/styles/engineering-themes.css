@@ -97,51 +97,52 @@ html[data-theme="mech_blossom"] {
   color-scheme: light;
   --mf-bg: #F7F1F2;
   --mf-bg-rgb: 247 241 242;
-  --mf-surface: #F1E8EA;
-  --mf-surface-rgb: 241 232 234;
-  --mf-surface-hover: #EADFE2;
-  --mf-card: rgba(255, 252, 252, 0.88);
-  --mf-card-rgb: 255 252 252;
-  --mf-card-hover: rgba(255, 253, 253, 0.94);
-  --mf-text-strong: #3F3036;
-  --mf-text: #4A3B40;
-  --mf-text-soft: #5E4C53;
-  --mf-muted: #7C676F;
-  --mf-muted-rgb: 124 103 111;
-  --mf-accent: #C99AA6;
-  --mf-accent-rgb: 201 154 166;
-  --mf-accent-hover: #B98795;
-  --mf-accent-light: #A56F7E;
-  --mf-accent-light-rgb: 165 111 126;
-  --mf-grad-mid: #C8B29B;
-  --mf-grad-mid-rgb: 200 178 155;
-  --mf-grad-end: #D8C7B3;
-  --mf-grad-end-rgb: 216 199 179;
-  --mf-warn: #A98562;
-  --mf-warn-rgb: 169 133 98;
-  --mf-ok: #5F8F7E;
-  --mf-ok-rgb: 95 143 126;
-  --mf-bad: #A65B68;
-  --mf-bad-rgb: 166 91 104;
-  --mf-border-soft: #EADCE2;
-  --mf-border: #DFCBD3;
-  --mf-border-strong: #CDB6C0;
-  --mf-corner: rgba(201, 154, 166, 0.55);
+  --mf-surface: #F4E7EC;
+  --mf-surface-rgb: 244 231 236;
+  --mf-surface-hover: #EFD9E2;
+  --mf-card: rgba(255, 250, 252, 0.94);
+  --mf-card-rgb: 255 250 252;
+  --mf-card-hover: rgba(255, 252, 253, 0.98);
+  --mf-text-strong: #2b1f27;
+  --mf-text: #2b1f27;
+  --mf-text-soft: #49323f;
+  --mf-muted: #5e4352;
+  --mf-muted-rgb: 94 67 82;
+  --mf-accent: #be2d6e;
+  --mf-accent-rgb: 190 45 110;
+  --mf-accent-hover: #9d1f58;
+  --mf-accent-light: #9d1f58;
+  --mf-accent-light-rgb: 157 31 88;
+  --mf-grad-mid: #9d1f58;
+  --mf-grad-mid-rgb: 157 31 88;
+  --mf-grad-end: #6f2458;
+  --mf-grad-end-rgb: 111 36 88;
+  --mf-warn: #8a4b0f;
+  --mf-warn-rgb: 138 75 15;
+  --mf-ok: #1f6b55;
+  --mf-ok-rgb: 31 107 85;
+  --mf-bad: #a61b3d;
+  --mf-bad-rgb: 166 27 61;
+  --mf-border-soft: rgba(130, 60, 95, 0.14);
+  --mf-border: rgba(130, 60, 95, 0.25);
+  --mf-border-strong: rgba(130, 60, 95, 0.42);
+  --mf-corner: rgba(190, 45, 110, 0.5);
   --mf-overlay-rgb: 55 38 44;
-  --mf-btn-text: #FFF9FB;
-  --mf-input-bg: #FCF9FA;
-  --mf-crosshair: rgba(201, 154, 166, 0.3);
-  --mf-scrollbar: rgba(201, 154, 166, 0.26);
-  --mf-shadow-card: 0 2px 10px -6px rgba(74, 59, 64, 0.14), 0 0 0 1px rgba(223, 203, 211, 0.55);
-  --mf-shadow-card-hover: 0 8px 18px -8px rgba(74, 59, 64, 0.18), 0 0 0 1px rgba(201, 154, 166, 0.35);
-  --mf-shadow-glow: 0 0 18px -8px rgba(201, 154, 166, 0.3);
+  --mf-btn-text: #ffffff;
+  --mf-input-bg: #FFFAFC;
+  --mf-crosshair: rgba(190, 45, 110, 0.28);
+  --mf-scrollbar: rgba(190, 45, 110, 0.3);
+  --mf-shadow-card: 0 2px 10px -6px rgba(43, 31, 39, 0.2), 0 0 0 1px rgba(130, 60, 95, 0.16);
+  --mf-shadow-card-hover: 0 8px 18px -8px rgba(43, 31, 39, 0.24), 0 0 0 1px rgba(190, 45, 110, 0.32);
+  --mf-shadow-glow: 0 0 18px -8px rgba(190, 45, 110, 0.28);
+  --mf-ring-track: rgba(130, 60, 95, 0.18);
   --mf-grid-image:
-    linear-gradient(rgba(201, 154, 166, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(201, 154, 166, 0.05) 1px, transparent 1px),
-    linear-gradient(rgba(200, 178, 155, 0.028) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(200, 178, 155, 0.028) 1px, transparent 1px),
-    radial-gradient(at 100% 0%, rgba(201, 154, 166, 0.06) 0px, transparent 46%),
-    radial-gradient(at 0% 100%, rgba(200, 178, 155, 0.065) 0px, transparent 42%);
+    linear-gradient(rgba(190, 45, 110, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(190, 45, 110, 0.045) 1px, transparent 1px),
+    linear-gradient(rgba(111, 36, 88, 0.024) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(111, 36, 88, 0.024) 1px, transparent 1px),
+    radial-gradient(at 100% 0%, rgba(190, 45, 110, 0.055) 0px, transparent 46%),
+    radial-gradient(at 0% 100%, rgba(111, 36, 88, 0.055) 0px, transparent 42%);
   --mf-grid-size: 48px 48px, 48px 48px, 12px 12px, 12px 12px, 100% 100%, 100% 100%;
 }
 
@@ -582,20 +583,20 @@ html[data-theme="mech_blossom"] .mf-pair-action:disabled:not(.is-cooldown) {
 }
 html[data-theme="mech_blossom"] .mf-pair-action.is-cooldown {
   opacity: 1;
-  color: #5E4C53;
-  background-color: rgba(124, 103, 111, 0.1);
-  border-color: rgba(94, 76, 83, 0.42);
+  color: #5e4352;
+  background-color: rgba(94, 67, 82, 0.1);
+  border-color: rgba(94, 67, 82, 0.42);
 }
 html[data-theme="mech_blossom"] .mf-pair-action.is-cooldown:hover,
 html[data-theme="mech_blossom"] .mf-pair-action.is-cooldown:active {
-  color: #5E4C53;
-  background-color: rgba(124, 103, 111, 0.1);
-  border-color: rgba(94, 76, 83, 0.42);
+  color: #5e4352;
+  background-color: rgba(94, 67, 82, 0.1);
+  border-color: rgba(94, 67, 82, 0.42);
 }
 html[data-theme="mech_blossom"] .mf-pair-action.is-cooldown .mf-pair-action-badge {
-  color: #4A3B40;
-  background-color: rgba(94, 76, 83, 0.16);
-  box-shadow: inset 0 0 0 1px rgba(94, 76, 83, 0.24);
+  color: #2b1f27;
+  background-color: rgba(94, 67, 82, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(94, 67, 82, 0.24);
 }
 
 :is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .input {
@@ -2366,8 +2367,8 @@ html[data-theme="mech_lab"] {
   --mf-nos-rgb-2: 99 102 241;
 }
 html[data-theme="mech_blossom"] {
-  --mf-nos-rgb: 192 132 252;
-  --mf-nos-rgb-2: 201 154 166;
+  --mf-nos-rgb: 190 45 110;
+  --mf-nos-rgb-2: 111 36 88;
 }
 
 /* ─── Engine ignition ring button ───────────────────────────────────────── */
@@ -4446,4 +4447,338 @@ html.lite-motion .mf-backdrop-svg {
   .mf-nos-sweep.is-active::before {
     opacity: 0 !important;
   }
+}
+
+/* ─── mech_blossom global contrast pass ────────────────────────────────── */
+/* Typography: keep every pastel / white-alpha label dark enough on light surfaces. */
+html[data-theme="mech_blossom"] .text-white\/20 { color: var(--mf-muted); }
+html[data-theme="mech_blossom"] .text-white\/40,
+html[data-theme="mech_blossom"] .text-white\/50,
+html[data-theme="mech_blossom"] .text-white\/60 { color: #6d5361; }
+html[data-theme="mech_blossom"] .text-white\/70,
+html[data-theme="mech_blossom"] .text-white\/80 { color: var(--mf-text-soft); }
+html[data-theme="mech_blossom"] .text-white\/90 { color: var(--mf-text-strong); }
+
+html[data-theme="mech_blossom"] .text-mute\/80 { color: var(--mf-muted); }
+html[data-theme="mech_blossom"] .text-mute\/70 { color: #664b5a; }
+html[data-theme="mech_blossom"] .text-mute\/60,
+html[data-theme="mech_blossom"] .text-mute\/50 { color: #6d5361; }
+html[data-theme="mech_blossom"] .placeholder\:text-mute\/60::placeholder,
+html[data-theme="mech_blossom"] .input::placeholder {
+  color: #6d5361;
+  opacity: 1;
+}
+
+html[data-theme="mech_blossom"] .text-yellow-100,
+html[data-theme="mech_blossom"] .text-yellow-200,
+html[data-theme="mech_blossom"] .text-yellow-200\/90,
+html[data-theme="mech_blossom"] .text-yellow-300 { color: #7a4508; }
+
+html[data-theme="mech_blossom"] .text-amber-100,
+html[data-theme="mech_blossom"] .text-amber-100\/85,
+html[data-theme="mech_blossom"] .text-amber-200,
+html[data-theme="mech_blossom"] .text-amber-300 { color: #7a4508; }
+
+html[data-theme="mech_blossom"] .text-orange-300,
+html[data-theme="mech_blossom"] .text-orange-400 { color: var(--mf-warn); }
+
+html[data-theme="mech_blossom"] .text-indigo-100,
+html[data-theme="mech_blossom"] .text-indigo-200,
+html[data-theme="mech_blossom"] .text-indigo-200\/90,
+html[data-theme="mech_blossom"] .text-indigo-300 { color: #312e81; }
+
+html[data-theme="mech_blossom"] .text-rose-100,
+html[data-theme="mech_blossom"] .text-rose-100\/85,
+html[data-theme="mech_blossom"] .text-rose-200,
+html[data-theme="mech_blossom"] .text-rose-300 { color: #9f1239; }
+
+html[data-theme="mech_blossom"] .text-fuchsia-200,
+html[data-theme="mech_blossom"] .text-fuchsia-300 { color: #701a75; }
+html[data-theme="mech_blossom"] .text-purple-200,
+html[data-theme="mech_blossom"] .text-purple-300 { color: #6b21a8; }
+html[data-theme="mech_blossom"] .text-violet-200,
+html[data-theme="mech_blossom"] .text-violet-300 { color: #5b21b6; }
+html[data-theme="mech_blossom"] .text-pink-100,
+html[data-theme="mech_blossom"] .text-pink-200,
+html[data-theme="mech_blossom"] .text-pink-300 { color: #9d1f58; }
+html[data-theme="mech_blossom"] .text-sky-100,
+html[data-theme="mech_blossom"] .text-sky-200,
+html[data-theme="mech_blossom"] .text-sky-300 { color: #075985; }
+html[data-theme="mech_blossom"] .text-blue-200,
+html[data-theme="mech_blossom"] .text-blue-300 { color: #1e40af; }
+html[data-theme="mech_blossom"] .text-cyan-200,
+html[data-theme="mech_blossom"] .text-cyan-300 { color: #0e7490; }
+html[data-theme="mech_blossom"] .text-emerald-200,
+html[data-theme="mech_blossom"] .text-emerald-300,
+html[data-theme="mech_blossom"] .text-green-200,
+html[data-theme="mech_blossom"] .text-green-300 { color: #166534; }
+html[data-theme="mech_blossom"] .text-red-200,
+html[data-theme="mech_blossom"] .text-red-300 { color: #991b1b; }
+html[data-theme="mech_blossom"] .text-\[\#06B6D4\] { color: #0e7490; }
+
+/* Hardcoded dark modal / toast / pill surfaces become crisp light cards. */
+html[data-theme="mech_blossom"] .bg-\[\#111827\],
+html[data-theme="mech_blossom"] .bg-\[\#111827\]\/95,
+html[data-theme="mech_blossom"] .bg-\[\#0f172a\],
+html[data-theme="mech_blossom"] .bg-\[\#0F172A\],
+html[data-theme="mech_blossom"] .bg-slate-900,
+html[data-theme="mech_blossom"] .bg-slate-950,
+html[data-theme="mech_blossom"] .bg-slate-950\/75 {
+  background-color: rgba(255, 250, 252, 0.97);
+  color: var(--mf-text-strong);
+}
+html[data-theme="mech_blossom"] .bg-black\/60 { background-color: rgb(var(--mf-overlay-rgb) / 0.6); }
+html[data-theme="mech_blossom"] .bg-black\/65 { background-color: rgb(var(--mf-overlay-rgb) / 0.65); }
+
+/* Pastel tinted surfaces: keep hue while staying clearly tinted on light cards. */
+html[data-theme="mech_blossom"] .bg-white\/15 { background-color: rgba(94, 67, 82, 0.28); }
+html[data-theme="mech_blossom"] .bg-white\/20 { background-color: rgba(94, 67, 82, 0.34); }
+html[data-theme="mech_blossom"] .bg-indigo-300 { background-color: #312e81; }
+
+html[data-theme="mech_blossom"] .bg-yellow-400\/10 { background-color: rgba(122, 69, 8, 0.1); }
+html[data-theme="mech_blossom"] .bg-yellow-400\/15 { background-color: rgba(122, 69, 8, 0.14); }
+html[data-theme="mech_blossom"] .bg-yellow-400\/20 { background-color: rgba(122, 69, 8, 0.18); }
+html[data-theme="mech_blossom"] .bg-yellow-400\/30 { background-color: rgba(122, 69, 8, 0.24); }
+html[data-theme="mech_blossom"] .bg-amber-400\/10 { background-color: rgba(122, 69, 8, 0.1); }
+html[data-theme="mech_blossom"] .bg-amber-400\/15 { background-color: rgba(122, 69, 8, 0.14); }
+html[data-theme="mech_blossom"] .bg-amber-400\/20 { background-color: rgba(122, 69, 8, 0.18); }
+html[data-theme="mech_blossom"] .bg-orange-400\/10 { background-color: rgba(138, 75, 15, 0.1); }
+html[data-theme="mech_blossom"] .bg-orange-400\/15 { background-color: rgba(138, 75, 15, 0.14); }
+html[data-theme="mech_blossom"] .bg-indigo-400\/10 { background-color: rgba(49, 46, 129, 0.1); }
+html[data-theme="mech_blossom"] .bg-indigo-400\/15 { background-color: rgba(49, 46, 129, 0.14); }
+html[data-theme="mech_blossom"] .bg-indigo-400\/20 { background-color: rgba(49, 46, 129, 0.18); }
+html[data-theme="mech_blossom"] .bg-indigo-500\/25 { background-color: rgba(49, 46, 129, 0.2); }
+html[data-theme="mech_blossom"] .bg-rose-400\/10 { background-color: rgba(159, 18, 57, 0.1); }
+html[data-theme="mech_blossom"] .bg-rose-400\/15 { background-color: rgba(159, 18, 57, 0.14); }
+html[data-theme="mech_blossom"] .bg-rose-400\/20 { background-color: rgba(159, 18, 57, 0.18); }
+html[data-theme="mech_blossom"] .bg-emerald-400\/10 { background-color: rgba(22, 101, 52, 0.1); }
+html[data-theme="mech_blossom"] .bg-emerald-400\/15 { background-color: rgba(22, 101, 52, 0.14); }
+html[data-theme="mech_blossom"] .bg-fuchsia-400\/10 { background-color: rgba(112, 26, 117, 0.1); }
+html[data-theme="mech_blossom"] .bg-fuchsia-400\/20 { background-color: rgba(112, 26, 117, 0.18); }
+html[data-theme="mech_blossom"] .bg-sky-300\/15 { background-color: rgba(3, 105, 161, 0.14); }
+html[data-theme="mech_blossom"] .bg-sky-400\/10 { background-color: rgba(3, 105, 161, 0.1); }
+
+/* Crisp hue-matched borders on light surfaces. */
+html[data-theme="mech_blossom"] .border-yellow-400\/20,
+html[data-theme="mech_blossom"] .border-yellow-400\/25,
+html[data-theme="mech_blossom"] .border-yellow-400\/30,
+html[data-theme="mech_blossom"] .border-yellow-400\/35,
+html[data-theme="mech_blossom"] .border-yellow-400\/50 { border-color: rgba(122, 69, 8, 0.45); }
+html[data-theme="mech_blossom"] .border-amber-300\/35,
+html[data-theme="mech_blossom"] .border-amber-400\/25,
+html[data-theme="mech_blossom"] .border-amber-400\/30,
+html[data-theme="mech_blossom"] .border-amber-400\/35,
+html[data-theme="mech_blossom"] .border-amber-400\/50 { border-color: rgba(122, 69, 8, 0.45); }
+html[data-theme="mech_blossom"] .border-indigo-400\/25 { border-color: rgba(49, 46, 129, 0.35); }
+html[data-theme="mech_blossom"] .border-indigo-400\/30 { border-color: rgba(49, 46, 129, 0.42); }
+html[data-theme="mech_blossom"] .border-indigo-400\/35 { border-color: rgba(49, 46, 129, 0.46); }
+html[data-theme="mech_blossom"] .border-indigo-400\/40 { border-color: rgba(49, 46, 129, 0.5); }
+html[data-theme="mech_blossom"] .border-indigo-400\/50,
+html[data-theme="mech_blossom"] .border-indigo-400\/70 { border-color: rgba(49, 46, 129, 0.6); }
+html[data-theme="mech_blossom"] .border-rose-400\/30,
+html[data-theme="mech_blossom"] .border-rose-400\/35,
+html[data-theme="mech_blossom"] .border-rose-400\/40,
+html[data-theme="mech_blossom"] .border-rose-400\/50 { border-color: rgba(159, 18, 57, 0.45); }
+html[data-theme="mech_blossom"] .border-emerald-400\/25,
+html[data-theme="mech_blossom"] .border-emerald-400\/30,
+html[data-theme="mech_blossom"] .border-emerald-400\/35 { border-color: rgba(22, 101, 52, 0.42); }
+html[data-theme="mech_blossom"] .border-fuchsia-400\/30,
+html[data-theme="mech_blossom"] .border-fuchsia-400\/50 { border-color: rgba(112, 26, 117, 0.45); }
+html[data-theme="mech_blossom"] .border-sky-300\/40,
+html[data-theme="mech_blossom"] .border-sky-300\/70,
+html[data-theme="mech_blossom"] .border-sky-400\/25,
+html[data-theme="mech_blossom"] .border-sky-400\/30,
+html[data-theme="mech_blossom"] .border-sky-400\/40 { border-color: rgba(3, 105, 161, 0.48); }
+html[data-theme="mech_blossom"] .border-slate-300\/30 { border-color: rgba(94, 67, 82, 0.35); }
+
+/* Active soft controls become solid high-contrast pills (white text on deep ink). */
+html[data-theme="mech_blossom"] .bg-indigo-500\/25.text-white {
+  background-color: var(--mf-accent);
+  border-color: var(--mf-accent-hover);
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px var(--mf-accent-hover);
+}
+html[data-theme="mech_blossom"] .bg-indigo-400\/20.text-indigo-100 {
+  background-color: #312e81;
+  border-color: #312e81;
+  color: #ffffff;
+}
+html[data-theme="mech_blossom"] .bg-yellow-400\/20.text-yellow-100 {
+  background-color: #7a4508;
+  border-color: #7a4508;
+  color: #ffffff;
+}
+html[data-theme="mech_blossom"] .bg-accent .text-white,
+html[data-theme="mech_blossom"] .bg-accentLight .text-white,
+html[data-theme="mech_blossom"] .bg-bad .text-white,
+html[data-theme="mech_blossom"] .bg-ok .text-white,
+html[data-theme="mech_blossom"] .bg-warn .text-white,
+html[data-theme="mech_blossom"] .from-accent .text-white,
+html[data-theme="mech_blossom"] .from-accentLight .text-white {
+  color: #ffffff;
+}
+
+/* Interactive pastel states. */
+html[data-theme="mech_blossom"] .hover\:bg-yellow-400\/30:hover,
+html[data-theme="mech_blossom"] .hover\:bg-yellow-400\/20:hover { background-color: #63370a; }
+html[data-theme="mech_blossom"] .hover\:bg-amber-400\/20:hover { background-color: rgba(122, 69, 8, 0.2); }
+html[data-theme="mech_blossom"] .hover\:bg-indigo-400\/20:hover { background-color: rgba(49, 46, 129, 0.2); }
+html[data-theme="mech_blossom"] .hover\:bg-rose-400\/20:hover { background-color: rgba(159, 18, 57, 0.16); }
+html[data-theme="mech_blossom"] .hover\:bg-fuchsia-400\/20:hover { background-color: rgba(112, 26, 117, 0.18); }
+html[data-theme="mech_blossom"] .hover\:border-amber-400\/50:hover,
+html[data-theme="mech_blossom"] .hover\:border-yellow-400\/30:hover,
+html[data-theme="mech_blossom"] .hover\:border-yellow-400\/50:hover { border-color: rgba(122, 69, 8, 0.65); }
+html[data-theme="mech_blossom"] .hover\:border-indigo-400\/30:hover,
+html[data-theme="mech_blossom"] .hover\:border-indigo-400\/50:hover,
+html[data-theme="mech_blossom"] .hover\:border-indigo-400\/70:hover { border-color: rgba(49, 46, 129, 0.65); }
+html[data-theme="mech_blossom"] .hover\:border-rose-400\/50:hover { border-color: rgba(159, 18, 57, 0.65); }
+html[data-theme="mech_blossom"] .hover\:border-fuchsia-400\/50:hover { border-color: rgba(112, 26, 117, 0.65); }
+html[data-theme="mech_blossom"] .hover\:border-sky-300\/70:hover,
+html[data-theme="mech_blossom"] .hover\:border-sky-400\/40:hover { border-color: rgba(3, 105, 161, 0.68); }
+html[data-theme="mech_blossom"] .focus\:border-indigo-400\/50:focus { border-color: #312e81; }
+html[data-theme="mech_blossom"] .focus\:border-yellow-400\/50:focus { border-color: #7a4508; }
+
+/* Decorative rings and gradient stops stay rich on light cards. */
+html[data-theme="mech_blossom"] .ring-amber-400\/80,
+html[data-theme="mech_blossom"] .ring-amber-400\/35 { --tw-ring-color: rgba(122, 69, 8, 0.72); }
+html[data-theme="mech_blossom"] .ring-orange-400\/70,
+html[data-theme="mech_blossom"] .ring-orange-400\/35 { --tw-ring-color: rgba(138, 75, 15, 0.68); }
+html[data-theme="mech_blossom"] .ring-pink-400\/35 { --tw-ring-color: rgba(190, 45, 110, 0.55); }
+html[data-theme="mech_blossom"] .ring-cyan-400\/35 { --tw-ring-color: rgba(14, 116, 144, 0.55); }
+html[data-theme="mech_blossom"] .ring-sky-400\/35 { --tw-ring-color: rgba(3, 105, 161, 0.55); }
+html[data-theme="mech_blossom"] .ring-violet-400\/35 { --tw-ring-color: rgba(91, 33, 182, 0.55); }
+html[data-theme="mech_blossom"] .ring-slate-300\/70,
+html[data-theme="mech_blossom"] .ring-slate-300\/30 { --tw-ring-color: rgba(94, 67, 82, 0.55); }
+
+html[data-theme="mech_blossom"] .via-purple-300 {
+  --tw-gradient-to: rgb(139 35 95 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), #8b235f var(--tw-gradient-via-position), var(--tw-gradient-to);
+}
+html[data-theme="mech_blossom"] .to-indigo-200 {
+  --tw-gradient-to: var(--mf-grad-end) var(--tw-gradient-to-position);
+}
+html[data-theme="mech_blossom"] .to-indigo-500\/10 {
+  --tw-gradient-to: rgb(111 36 88 / 0.1) var(--tw-gradient-to-position);
+}
+html[data-theme="mech_blossom"] .from-indigo-500\/15 {
+  --tw-gradient-from: rgb(49 46 129 / 0.14) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(49 46 129 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+html[data-theme="mech_blossom"] .from-indigo-400 {
+  --tw-gradient-from: var(--mf-accent) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(190 45 110 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+html[data-theme="mech_blossom"] .to-fuchsia-400 {
+  --tw-gradient-to: var(--mf-grad-end) var(--tw-gradient-to-position);
+}
+html[data-theme="mech_blossom"] .from-amber-400 {
+  --tw-gradient-from: #b45309 var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(180 83 9 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+html[data-theme="mech_blossom"] .to-yellow-300 {
+  --tw-gradient-to: #8a4b0f var(--tw-gradient-to-position);
+}
+html[data-theme="mech_blossom"] .from-orange-400 {
+  --tw-gradient-from: #b45309 var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(180 83 9 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+html[data-theme="mech_blossom"] .to-amber-500 {
+  --tw-gradient-to: #7a4508 var(--tw-gradient-to-position);
+}
+html[data-theme="mech_blossom"] .from-sky-400 {
+  --tw-gradient-from: #075985 var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(7 89 133 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+html[data-theme="mech_blossom"] .to-pink-400 {
+  --tw-gradient-to: var(--mf-accent) var(--tw-gradient-to-position);
+}
+
+/* Buttons, inputs and disabled/cooldown states remain legible. */
+html[data-theme="mech_blossom"] button:disabled,
+html[data-theme="mech_blossom"] [role="button"][aria-disabled="true"],
+html[data-theme="mech_blossom"] input:disabled,
+html[data-theme="mech_blossom"] textarea:disabled,
+html[data-theme="mech_blossom"] select:disabled {
+  opacity: 1 !important;
+}
+html[data-theme="mech_blossom"] .btn:disabled,
+html[data-theme="mech_blossom"] .btn-secondary:disabled,
+html[data-theme="mech_blossom"] .btn-ghost:disabled,
+html[data-theme="mech_blossom"] .btn-danger:disabled {
+  box-shadow: none;
+  transform: none;
+}
+html[data-theme="mech_blossom"] .btn:disabled {
+  background-color: #e8d2db;
+  color: #5e4352;
+}
+html[data-theme="mech_blossom"] .btn-secondary:disabled {
+  background-color: #efe3e8;
+  border-color: rgba(130, 60, 95, 0.25);
+  color: #5e4352;
+}
+html[data-theme="mech_blossom"] .btn-ghost:disabled {
+  background-color: rgba(94, 67, 82, 0.08);
+  color: #5e4352;
+}
+html[data-theme="mech_blossom"] .btn-danger:disabled {
+  background-color: rgba(166, 27, 61, 0.1);
+  border-color: rgba(166, 27, 61, 0.3);
+  color: var(--mf-bad);
+}
+html[data-theme="mech_blossom"] input:disabled,
+html[data-theme="mech_blossom"] textarea:disabled,
+html[data-theme="mech_blossom"] select:disabled {
+  background-color: var(--mf-surface);
+  border-color: rgba(130, 60, 95, 0.25);
+  color: var(--mf-muted);
+  -webkit-text-fill-color: var(--mf-muted);
+}
+
+/* Animated overlays, cards and decorative strokes tuned for light surfaces. */
+html[data-theme="mech_blossom"] .mf-challenge-shuffle-card {
+  border-color: rgba(190, 45, 110, 0.42);
+  background: linear-gradient(135deg, rgba(190, 45, 110, 0.24), rgba(157, 31, 88, 0.12));
+  box-shadow: 0 12px 28px -16px rgba(43, 31, 39, 0.45);
+}
+html[data-theme="mech_blossom"] .mf-coffee-steam {
+  background: linear-gradient(to top, rgba(138, 75, 15, 0), rgba(138, 75, 15, 0.55));
+}
+html[data-theme="mech_blossom"] .mf-coffee-sparkle {
+  background: #b45309;
+  box-shadow: 0 0 8px rgba(180, 83, 9, 0.6);
+}
+html[data-theme="mech_blossom"] .mf-laser-dot {
+  background: var(--mf-accent-light);
+  box-shadow: 0 0 6px 2px var(--mf-accent), 0 0 16px 4px rgba(190, 45, 110, 0.7), 0 0 24px 6px rgba(138, 75, 15, 0.3);
+}
+html[data-theme="mech_blossom"] .mf-laser-spark {
+  background: var(--mf-warn);
+  box-shadow: 0 0 7px 2px var(--mf-warn), 0 0 12px 3px rgba(138, 75, 15, 0.55);
+}
+html[data-theme="mech_blossom"] .mf-plug-core {
+  fill: var(--mf-accent-light);
+}
+html[data-theme="mech_blossom"] .mf-island-btn {
+  border: 1px solid rgba(130, 60, 95, 0.35);
+}
+html[data-theme="mech_blossom"] .mf-island-btn:hover {
+  border-color: rgba(190, 45, 110, 0.6);
+}
+html[data-theme="mech_blossom"] .mf-island-btn.is-finish {
+  border-color: rgba(190, 45, 110, 0.55);
+}
+html[data-theme="mech_blossom"] .mf-island-btn.is-link {
+  border-color: rgba(190, 45, 110, 0.4);
+}
+html[data-theme="mech_blossom"] .mf-safety:not(.is-armed) .mf-safety-action {
+  color: #6d5361;
+}
+html[data-theme="mech_blossom"] .mf-conveyor-track {
+  border-bottom: 1px solid rgba(130, 60, 95, 0.35);
 }

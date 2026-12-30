@@ -34,6 +34,7 @@ import { BellIcon, StopIcon, TrashIcon } from "@/components/Icons";
 import { EngineeringCarTrack, PitTelemetry } from "@/components/EngineeringThemeUI";
 import { GearLoader, SafetyFlipButton, TurboSpool } from "@/components/MechSuite";
 import { IgnitionRing, useIgnition } from "@/components/IgnitionButton";
+import { useEngineeringTheme } from "@/components/EngineeringThemeProvider";
 import { showNoticeToast } from "@/lib/gamification";
 import { getFocusRewardForMinutes, getFocusStreakUpdate } from "@/lib/rewardsPolicy";
 
@@ -51,6 +52,12 @@ const MODE_RING: Record<Mode, string> = {
   focus:       "#A78BFA",
   short_break: "#10B981",
   long_break:  "#06B6D4",
+};
+
+const BLOSSOM_MODE_RING: Record<Mode, string> = {
+  focus:       "#9d1f58",
+  short_break: "#1f6b55",
+  long_break:  "#0e7490",
 };
 
 const TAB_LABELS: { id: TabId; label: string }[] = [
@@ -174,7 +181,7 @@ function ProgressRing({
         className="absolute inset-0"
         style={{ transform: "rotate(-90deg)" }}
       >
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={8} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--mf-ring-track, rgba(255,255,255,0.06))" strokeWidth={8} />
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -215,6 +222,8 @@ export default function StudyPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const { igniting, ignite } = useIgnition();
+  const { theme } = useEngineeringTheme();
+  const modeRing = theme === "mech_blossom" ? BLOSSOM_MODE_RING : MODE_RING;
   const [nosBoost, setNosBoost] = useState(false);
   const [nosKey, setNosKey] = useState(0);
   const nosTimerRef = useRef<number | null>(null);
@@ -333,7 +342,7 @@ export default function StudyPage() {
       ? Math.min(100, Math.round(((plannedSecs - remaining) / plannedSecs) * 100))
       : 0;
   const target = Number(subject?.target) > 0 ? subject!.target : 60;
-  const ringColor = MODE_RING[timer.mode] ?? "#A78BFA";
+  const ringColor = modeRing[timer.mode] ?? modeRing.focus;
   const modeLabel = MODES.find((m) => m.id === timer.mode)?.labelEn ?? "Focus";
   const carPassKey = `${timer.mode}|${state.sessions.length}|${timer.focusCount ?? 0}`;
   const minutes = focusMinutesOn(state, today);
@@ -509,7 +518,7 @@ export default function StudyPage() {
                   }`}
                   style={
                     timer.mode === mode.id
-                      ? { backgroundColor: MODE_RING[mode.id] + "33", color: MODE_RING[mode.id] }
+                      ? { backgroundColor: modeRing[mode.id] + "33", color: modeRing[mode.id] }
                       : {}
                   }
                 >
