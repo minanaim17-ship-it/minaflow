@@ -3,6 +3,7 @@
 import {
   CELEBRATE_DEFAULT_URLS,
   COFFEE_DEFAULT_URL,
+  COINS_DEFAULT_URL,
   PRIVATE_NUDGE_DEFAULT_URL,
   SCREAM_DEFAULT_URL,
 } from "@/lib/privatePairConfig";
@@ -18,7 +19,7 @@ export const NUDGE_MESSAGES = [
 ] as const;
 
 export type NudgeMessage = (typeof NUDGE_MESSAGES)[number];
-export type FriendSoundSlot = "nudge" | "scream" | "coffee" | "celebrate";
+export type FriendSoundSlot = "nudge" | "scream" | "coffee" | "celebrate" | "coins";
 
 const NUDGE_MARKER = "[nudge]";
 const NUDGE_SETTINGS_KEY = "minaflow.nudge.settings.v1";
@@ -33,6 +34,7 @@ const SLOT_KEYS: Record<FriendSoundSlot, string> = {
   scream: "scream",
   coffee: "coffee",
   celebrate: "celebrate",
+  coins: "coins",
 };
 
 const SLOT_DEFAULT_NAMES: Record<FriendSoundSlot, string> = {
@@ -40,6 +42,7 @@ const SLOT_DEFAULT_NAMES: Record<FriendSoundSlot, string> = {
   scream: "Custom scream sound",
   coffee: "Custom coffee break sound",
   celebrate: "Custom celebration sound",
+  coins: "Custom request coins sound",
 };
 
 export function isNudgeMessage(value: string): value is NudgeMessage {
@@ -643,6 +646,19 @@ export async function playCelebrateSound(options?: {
   }
 }
 
+export async function playCoinsSound(options?: {
+  allowPrivateDefault?: boolean;
+}): Promise<boolean> {
+  if (!options?.allowPrivateDefault) return false;
+  try {
+    if (await tryStoredSlotSound("coins")) return true;
+    return playAudioUrl(COINS_DEFAULT_URL);
+  } catch (error) {
+    console.warn("[Coins] Sound playback failed:", error);
+    return false;
+  }
+}
+
 export async function playCoffeeSound(options?: {
   allowPrivateDefault?: boolean;
   onDuration?: (durationMs: number) => void;
@@ -687,6 +703,10 @@ export async function previewSlotSound(
     if (slot === "coffee") {
       if (await tryStoredSlotSound("coffee")) return true;
       return playAudioUrl(COFFEE_DEFAULT_URL);
+    }
+    if (slot === "coins") {
+      if (await tryStoredSlotSound("coins")) return true;
+      return playAudioUrl(COINS_DEFAULT_URL);
     }
     if (await tryStoredSlotSound("celebrate")) return true;
     return playCelebrateDefault();

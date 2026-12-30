@@ -5,6 +5,8 @@ import FocusChip from "@/components/FocusChip";
 import GamificationRoot from "@/components/GamificationRoot";
 import SocialEngine from "@/components/SocialEngine";
 import SocialNotificationsEngine from "@/components/SocialNotificationsEngine";
+import CoinRequestInbox from "@/components/CoinRequestInbox";
+import ChallengeHub from "@/components/ChallengeHub";
 import PrivacyLockBanner from "@/components/PrivacyLockBanner";
 import { EngineeringThemeProvider } from "@/components/EngineeringThemeProvider";
 import { EngineIntro } from "@/components/MechSuite";
@@ -18,6 +20,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <StudyEngine />
         <SocialEngine />
         <SocialNotificationsEngine />
+        <CoinRequestInbox />
+        <ChallengeHub />
         <GamificationRoot />
         <main className="mx-auto max-w-4xl p-4 pb-28 md:p-8 md:pb-12">
           <PrivacyLockBanner />

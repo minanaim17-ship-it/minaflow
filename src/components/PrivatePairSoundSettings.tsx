@@ -185,7 +185,7 @@ export default function PrivatePairSoundSettings() {
         <div>
           <div className="text-xs font-semibold text-slate-100">Private Pair Sounds</div>
           <p className="mt-0.5 text-[11px] leading-relaxed text-mute">
-            Custom sounds for Nudge, Scream, Coffee Break, and Celebrate actions between the approved pair. Stored in this browser with IndexedDB.
+            Custom sounds for Nudge, Scream, Coffee Break, Celebrate, and Request Coins actions between the approved pair. Stored in this browser with IndexedDB.
           </p>
         </div>
       </div>
@@ -214,6 +214,14 @@ export default function PrivatePairSoundSettings() {
           defaultLabel="Random private default sounds"
           defaultHint="Random default celebration audio"
           resetNotice="Random default celebration sounds restored."
+        />
+        <SoundSlotCard
+          slot="coins"
+          title="Request Coins Sound"
+          description="MP3, WAV, OGG, or M4A up to 3 MB. Overrides the default Request Coins sound."
+          defaultLabel="Default request coins sound"
+          defaultHint="Private pair default coins audio"
+          resetNotice="Default request coins sound restored."
         />
       </div>
     </div>
