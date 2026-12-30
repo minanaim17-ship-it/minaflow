@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Avatar from "@/components/Avatar";
 import Odometer from "@/components/Odometer";
 import { BlueprintCheckIcon, EditIcon, FlameIcon } from "@/components/Icons";
+import { BrandMark } from "@/components/PairBrand";
 import { SocialAlertsToggle, SocialNotificationsBell } from "@/components/SocialNotificationsUI";
 import { COIN_ARRIVE_EVENT, prefersReducedMotion } from "@/lib/automotiveFx";
 import {
@@ -48,22 +49,25 @@ export default function AppTopBar() {
     <>
       <header className="sticky top-0 z-20 border-b border-white/5 bg-bg/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-4 py-2.5 md:px-8">
-          {/* Profile */}
-          <button
-            type="button"
-            onClick={openProfileModal}
-            className="group flex min-w-0 items-center gap-2.5 rounded-xl px-1.5 py-1 text-left transition hover:bg-white/5"
-            aria-label="Edit profile"
-          >
-            <Avatar src={state.avatarUrl} name={state.name} size={34} />
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold text-white max-w-[110px] sm:max-w-[180px]">
-                {state.name}
+          <div className="flex min-w-0 items-center gap-2">
+            <BrandMark size="mobile" pairOnly className="md:hidden" />
+            {/* Profile */}
+            <button
+              type="button"
+              onClick={openProfileModal}
+              className="group flex min-w-0 items-center gap-2.5 rounded-xl px-1.5 py-1 text-left transition hover:bg-white/5"
+              aria-label="Edit profile"
+            >
+              <Avatar src={state.avatarUrl} name={state.name} size={34} />
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-semibold text-white max-w-[110px] sm:max-w-[180px]">
+                  {state.name}
+                </span>
+                <span className="hidden text-[11px] text-mute sm:block">Tap to edit profile</span>
               </span>
-              <span className="hidden text-[11px] text-mute sm:block">Tap to edit profile</span>
-            </span>
-            <EditIcon className="h-3.5 w-3.5 shrink-0 text-mute transition group-hover:text-accentLight" />
-          </button>
+              <EditIcon className="h-3.5 w-3.5 shrink-0 text-mute transition group-hover:text-accentLight" />
+            </button>
+          </div>
 
           {/* Gamification chips */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">

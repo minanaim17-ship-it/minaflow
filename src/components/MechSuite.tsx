@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { prefersReducedMotion } from "@/lib/automotiveFx";
 import { useInViewMotion, useLiteMotion, usePageVisible } from "@/lib/motionPerf";
+import { BrandMark } from "@/components/PairBrand";
 
 // ─── Gear Mesh Loader ────────────────────────────────────────────────────────
 
@@ -484,7 +485,10 @@ function EngineIntroImpl({ isClara = false }: { isClara?: boolean }) {
     >
       <div className={`mf-intro-card ${isClara ? "has-welcome" : ""}`}>
         <div className="mf-intro-head">
-          <span className="mf-intro-eyebrow">MINAFLOW // 4-STROKE POWERTRAIN</span>
+          <div className="mf-intro-brand">
+            <BrandMark size="intro" pairOnly />
+            <span className="mf-intro-eyebrow">MINAFLOW // 4-STROKE POWERTRAIN</span>
+          </div>
           <button
             type="button"
             className="mf-intro-skip"

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SunIcon, CheckCircleIcon, FlameIcon, SparklesIcon, LogOutIcon, ClockIcon, BarChartIcon, EditIcon, UsersIcon } from "@/components/Icons";
+import { SunIcon, CheckCircleIcon, FlameIcon, LogOutIcon, ClockIcon, BarChartIcon, EditIcon, UsersIcon } from "@/components/Icons";
+import { BrandMark } from "@/components/PairBrand";
 import Avatar from "@/components/Avatar";
 import Odometer from "@/components/Odometer";
 import { SocialAlertsToggle } from "@/components/SocialNotificationsUI";
@@ -52,9 +53,7 @@ export default function Nav() {
         <div className="space-y-6">
           {/* Brand */}
           <Link href="/" className="flex items-center gap-3 px-2 group">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-tr from-accent via-purple-500 to-indigo-400 text-white shadow-glow transition group-hover:scale-105">
-              <SparklesIcon className="h-5 w-5" />
-            </div>
+            <BrandMark size="sidebar" />
             <div>
               <div className="font-bold tracking-tight text-white text-lg flex items-center gap-2">
                 MinaFlow

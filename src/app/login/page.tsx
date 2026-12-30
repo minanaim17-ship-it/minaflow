@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { GearLoader } from "@/components/MechSuite";
-import { SparklesIcon, MailIcon, LockIcon, ArrowRightIcon, AlertTriangleIcon } from "@/components/Icons";
+import { MailIcon, LockIcon, ArrowRightIcon, AlertTriangleIcon } from "@/components/Icons";
+import { BrandMark } from "@/components/PairBrand";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -37,9 +38,7 @@ export default function Login() {
       <div className="relative w-full max-w-md space-y-6">
         {/* Brand Header */}
         <div className="text-center space-y-3">
-          <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-accent via-purple-500 to-indigo-400 text-white shadow-glow">
-            <SparklesIcon className="h-7 w-7" />
-          </div>
+          <BrandMark size="login" />
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-white">MinaFlow</h1>
             <p className="mt-1 text-sm text-mute">Your intentional daily productivity sanctuary</p>

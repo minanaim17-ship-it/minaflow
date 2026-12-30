@@ -3656,6 +3656,12 @@ html[data-theme="mech_blossom"] {
   justify-content: space-between;
   gap: 8px;
 }
+.mf-intro-brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
 .mf-intro-eyebrow {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   font-size: 8px;

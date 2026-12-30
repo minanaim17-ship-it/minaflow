@@ -51,7 +51,6 @@ import {
   ClockIcon,
   AlertTriangleIcon,
   ArrowRightIcon,
-  SparklesIcon,
   PlusIcon,
   FlameIcon,
   CheckIcon,
@@ -59,6 +58,7 @@ import {
   XIcon,
   EditIcon,
 } from "@/components/Icons";
+import { BrandMark } from "@/components/PairBrand";
 
 type Task = {
   id: string;
@@ -759,9 +759,7 @@ export default function TodayDashboard() {
           >
             {/* Icon + heading */}
             <div className="flex flex-col items-center gap-3 text-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-accent via-purple-500 to-indigo-400 shadow-glow">
-                <SparklesIcon className="h-7 w-7 text-white" />
-              </div>
+              <BrandMark size="modal" />
               <div>
                 <h2 className="text-xl font-bold text-white">What should we call you?</h2>
                 <p className="mt-1 text-xs text-mute">
