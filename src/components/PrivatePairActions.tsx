@@ -106,6 +106,7 @@ export default function PrivatePairActions({
         Date.now() + SCREAM_COOLDOWN_MS - 3000
       );
       setRemainingMs(setScreamCooldownExpiresAt(targetUserId, expiresAt));
+      triggerPrivatePairEffect("scream");
       showNoticeToast("Scream sent! 😱");
       return;
     }

@@ -866,6 +866,15 @@ html[data-theme="mech_blossom"] .mf-illus-blossom-gears {
   transform-origin: 50% 50%;
   animation: mf-arm-sway 18s ease-in-out infinite;
 }
+html[data-theme="mech_blossom"] .mf-illus-blossom-w16 {
+  right: -10px;
+  bottom: 175px;
+  width: clamp(150px, 40vw, 200px);
+  opacity: 0.14;
+  pointer-events: none;
+  will-change: transform;
+  animation: mf-eng-drift 18s ease-in-out infinite;
+}
 
 @media (min-width: 768px) {
   .mf-illus-classic-robot {
@@ -980,6 +989,12 @@ html[data-theme="mech_blossom"] .mf-illus-blossom-gears {
     top: 47%;
     width: clamp(110px, 9vw, 145px);
     opacity: 0.24;
+  }
+  html[data-theme="mech_blossom"] .mf-illus-blossom-w16 {
+    right: clamp(190px, 16vw, 250px);
+    bottom: 8px;
+    width: clamp(250px, 25vw, 380px);
+    opacity: 0.18;
   }
 }
 

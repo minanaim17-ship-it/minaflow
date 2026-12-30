@@ -30,7 +30,7 @@ export type SocialNotificationKind =
   | "coffee"
   | "celebrate";
 
-export type PrivatePairEffectKind = "coffee" | "celebrate";
+export type PrivatePairEffectKind = "scream" | "coffee" | "celebrate";
 
 export type PrivatePairEffect = {
   id: string;
@@ -905,6 +905,14 @@ export function triggerPrivatePairEffect(
     return;
   }
 
+  if (kind === "scream") {
+    pushPrivatePairEffect(kind, senderName, PRIVATE_PAIR_EFFECT_DURATION_MS);
+    void playScreamSound({ allowPrivateDefault: true }).catch((error) => {
+      console.warn("[Scream] Sound playback failed:", error);
+    });
+    return;
+  }
+
   pushPrivatePairEffect(kind, senderName, PRIVATE_PAIR_EFFECT_DURATION_MS);
   if (kind === "celebrate") {
     void playCelebrateSound({ allowPrivateDefault: true }).catch((error) => {
@@ -942,11 +950,7 @@ function addNotification(notification: SocialNotification, live: boolean) {
           if (!allowed || !state.enabled) return;
           showSocialToast(notification);
           fireBrowserNotification(notification);
-          if (kind === "scream") {
-            void playScreamSound({ allowPrivateDefault: true });
-          } else {
-            triggerPrivatePairEffect(kind, notification.senderName);
-          }
+          triggerPrivatePairEffect(kind, notification.senderName);
         })
         .catch((error) => {
           console.warn("[PrivatePair] Incoming action effect failed:", error);

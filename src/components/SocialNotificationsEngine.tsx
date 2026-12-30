@@ -118,6 +118,8 @@ function PrivatePairOverlays() {
         <div key={effect.id} className="pointer-events-none fixed inset-0 z-[90]">
           {effect.kind === "coffee" ? (
             <CoffeeBreakOverlay effect={effect} />
+          ) : effect.kind === "scream" ? (
+            <ScreamOverlay effect={effect} />
           ) : (
             <CelebrateOverlay effect={effect} />
           )}
@@ -215,6 +217,45 @@ function CoffeeBreakOverlay({ effect }: { effect: PrivatePairEffect }) {
         )}
       </div>
     </button>
+  );
+}
+
+function ScreamOverlay({ effect }: { effect: PrivatePairEffect }) {
+  const lite = useLiteMotion();
+
+  return (
+    <div
+      className="absolute inset-0 overflow-hidden"
+      role="status"
+      aria-live="polite"
+    >
+      <div
+        className="absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,rgba(244,63,94,0.28),rgba(190,24,93,0.18)_38%,rgba(15,23,42,0)_72%)]"
+        aria-hidden="true"
+      />
+      <div className="absolute inset-0 flex items-center justify-center px-4 text-center">
+        <div
+          className={`rounded-3xl border border-rose-400/40 bg-card/90 px-7 py-6 shadow-2xl backdrop-blur-md ${
+            lite ? "" : "mf-celebrate-pop"
+          }`}
+        >
+          <div
+            className={`text-6xl leading-none ${lite ? "" : "mf-coffee-bounce"}`}
+            aria-hidden="true"
+          >
+            😱
+          </div>
+          <div className="mt-3 text-xl font-extrabold tracking-wide text-white">
+            Scream!
+          </div>
+          {effect.senderName && (
+            <p className="mt-1 text-xs font-medium text-slate-200">
+              {effect.senderName} sent you a scream!
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
