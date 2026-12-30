@@ -1,6 +1,5 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { isPrivatePairEmail } from "./lib/privatePairConfig";
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
@@ -24,20 +23,14 @@ export async function middleware(req: NextRequest) {
   // Read the session from the cookie. getUser() calls Supabase on every tap and
   // is what made page changes feel slow. Data access is still protected by RLS.
   let userId: string | null = null;
-  let userEmail: string | null = null;
   try {
     const { data } = await sb.auth.getSession();
     userId = data.session?.user?.id ?? null;
-    userEmail = data.session?.user?.email ?? null;
   } catch {
     return res;
   }
-  const pathname = req.nextUrl.pathname;
-  if (!userId && !pathname.startsWith("/login")) return NextResponse.redirect(new URL("/login", req.url));
-  if (userId && pathname.startsWith("/login")) return NextResponse.redirect(new URL("/", req.url));
-  if (userId && (pathname === "/pair" || pathname.startsWith("/pair/")) && !isPrivatePairEmail(userEmail)) {
-    return NextResponse.redirect(new URL("/", req.url));
-  }
+  if (!userId && !req.nextUrl.pathname.startsWith("/login")) return NextResponse.redirect(new URL("/login", req.url));
+  if (userId && req.nextUrl.pathname.startsWith("/login")) return NextResponse.redirect(new URL("/", req.url));
   return res;
 }
 
@@ -46,6 +39,6 @@ export const config = {
     // Bypass middleware for all static assets, PWA files, and icons so the
     // browser's unauthenticated manifest/icon fetch (required for the Chrome
     // "Install app" prompt) is never redirected to /login.
-    "/((?!_next/static|_next/image|favicon\\.ico|manifest\\.json|manifest-pair\\.json|sw\\.js|icon\\.svg|icon-192\\.png|icon-512\\.png|assets/|pet/|sounds/).*)",
+    "/((?!_next/static|_next/image|favicon\\.ico|manifest\\.json|sw\\.js|icon\\.svg|icon-192\\.png|icon-512\\.png|assets/|pet/|sounds/).*)",
   ],
 };

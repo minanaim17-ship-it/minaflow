@@ -52,8 +52,6 @@ const DEFAULT_ICON_FALLBACK: LinkAttrSnapshot[][] = [
 let defaultIconSnapshots: LinkAttrSnapshot[][] | null = null;
 let pairFaviconActive = false;
 let activePairFaviconHref = PAIR_FAVICON_ASSET_SRC;
-let cachedPairFaviconHref: string | null = null;
-let pairFaviconLoadPromise: Promise<string> | null = null;
 
 const PairBrandContext = createContext(false);
 
@@ -70,8 +68,7 @@ function findIconLinks(): HTMLLinkElement[] {
 function isPairIconLink(link: HTMLLinkElement): boolean {
   return (
     link.getAttribute(`data-${PAIR_ICON_MARKER}`) === "true" ||
-    (link.getAttribute("href") ?? "").includes(PAIR_CUSTOM_ICON_URL) ||
-    (link.getAttribute("href") ?? "").startsWith("data:image/png;base64,")
+    (link.getAttribute("href") ?? "").includes(PAIR_CUSTOM_ICON_URL)
   );
 }
 
@@ -109,45 +106,6 @@ function pairIconsAreCurrent(iconHref: string): boolean {
   });
 }
 
-function loadPairFaviconDataUrl(): Promise<string> {
-  if (cachedPairFaviconHref) return Promise.resolve(cachedPairFaviconHref);
-  if (pairFaviconLoadPromise) return pairFaviconLoadPromise;
-
-  pairFaviconLoadPromise = new Promise((resolve) => {
-    const image = new Image();
-    image.decoding = "async";
-    image.onload = () => {
-      try {
-        const canvas = document.createElement("canvas");
-        canvas.width = 64;
-        canvas.height = 64;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          cachedPairFaviconHref = PAIR_FAVICON_ASSET_SRC;
-          resolve(cachedPairFaviconHref);
-          return;
-        }
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
-        ctx.clearRect(0, 0, 64, 64);
-        ctx.drawImage(image, 0, 0, 64, 64);
-        cachedPairFaviconHref = canvas.toDataURL("image/png");
-        resolve(cachedPairFaviconHref);
-      } catch {
-        cachedPairFaviconHref = PAIR_FAVICON_ASSET_SRC;
-        resolve(cachedPairFaviconHref);
-      }
-    };
-    image.onerror = () => {
-      cachedPairFaviconHref = PAIR_FAVICON_ASSET_SRC;
-      resolve(cachedPairFaviconHref);
-    };
-    image.src = PAIR_FAVICON_ASSET_SRC;
-  });
-
-  return pairFaviconLoadPromise;
-}
-
 function applyPairFavicon(iconHref: string) {
   if (typeof document === "undefined") return;
   captureDefaultFavicons();
@@ -178,12 +136,7 @@ function applyPairFavicon(iconHref: string) {
 function syncPairFavicon() {
   if (typeof document === "undefined") return;
   captureDefaultFavicons();
-  applyPairFavicon(cachedPairFaviconHref ?? PAIR_FAVICON_ASSET_SRC);
-  if (!cachedPairFaviconHref && !pairFaviconLoadPromise) {
-    void loadPairFaviconDataUrl().then((iconHref) => {
-      if (pairFaviconActive) applyPairFavicon(iconHref);
-    });
-  }
+  applyPairFavicon(PAIR_FAVICON_ASSET_SRC);
 }
 
 function restoreDefaultFavicon() {
