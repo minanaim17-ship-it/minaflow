@@ -7,6 +7,8 @@ import {
   useGamification,
 } from "@/lib/gamification";
 import { getFocusRewardForMinutes } from "@/lib/rewardsPolicy";
+import { setActiveSharedChallenge } from "@/lib/activeSharedChallenge";
+import { MiniTimerButton } from "@/components/MiniTimer";
 import { usePrivatePairMember } from "@/lib/privatePairClient";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import {
@@ -650,6 +652,33 @@ export default function ChallengeHub() {
       : null) ||
     "Your friend";
 
+  useEffect(() => {
+    if (!pairMember || !active || !uid) {
+      setActiveSharedChallenge(null);
+      return;
+    }
+    const partnerId = otherChallengeParticipant(active, uid);
+    const partnerName =
+      names[partnerId] ||
+      (partnerId === hubState.targetUserId ? hubState.targetName : null) ||
+      "Your friend";
+    setActiveSharedChallenge({
+      id: active.id,
+      mode: active.mode,
+      title: active.title,
+      durationMinutes: active.duration_minutes,
+      startsAt: active.started_at,
+      endsAt: active.ends_at,
+      partnerId,
+      partnerName,
+      partnerStatus: statusLabel(active, partnerId),
+      ownStatus: statusLabel(active, uid),
+      stake: active.stake,
+    });
+  }, [pairMember, active, uid, names, hubState.targetUserId, hubState.targetName]);
+
+  useEffect(() => () => setActiveSharedChallenge(null), []);
+
   if (!pairMember) return null;
 
   return (
@@ -706,18 +735,21 @@ export default function ChallengeHub() {
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={handleCloseModal}
-                disabled={Boolean(busy)}
-                className="shrink-0 rounded-lg p-1.5 text-mute transition hover:bg-white/10 hover:text-white disabled:opacity-50"
-                aria-label={
-                  isActiveView ? "Minimize shared session" : "Close challenge hub"
-                }
-                title={isActiveView ? "Minimize (timer keeps running)" : "Close"}
-              >
-                ✕
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {isActiveView && <MiniTimerButton compact />}
+                <button
+                  type="button"
+                  onClick={handleCloseModal}
+                  disabled={Boolean(busy)}
+                  className="shrink-0 rounded-lg p-1.5 text-mute transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                  aria-label={
+                    isActiveView ? "Minimize shared session" : "Close challenge hub"
+                  }
+                  title={isActiveView ? "Minimize (timer keeps running)" : "Close"}
+                >
+                  ✕
+                </button>
+              </div>
             </div>
 
             {error && (

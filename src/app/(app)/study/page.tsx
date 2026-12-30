@@ -29,6 +29,7 @@ import {
   usePomodoroAlarm,
 } from "@/lib/alarm";
 import AlarmSettings from "@/components/AlarmSettings";
+import { MiniTimerButton } from "@/components/MiniTimer";
 import { BellIcon, StopIcon, TrashIcon } from "@/components/Icons";
 import { EngineeringCarTrack, PitTelemetry } from "@/components/EngineeringThemeUI";
 import { GearLoader, SafetyFlipButton, TurboSpool } from "@/components/MechSuite";
@@ -444,21 +445,24 @@ export default function StudyPage() {
             25-min focus · 5-min break · long break after 4 sessions. Timer runs in the background.
           </p>
         </div>
-        <SafetyFlipButton
-          onConfirm={() => {
-            setClearError(null);
-            setConfirmClear(true);
-          }}
-          disabled={clearing}
-          ariaLabel="Clear sessions"
-          title="Clear sessions"
-          coverLabel="Open safety cover for Clear Sessions"
-          actionClassName="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-bad/25 bg-bad/5 px-3 py-2 text-xs font-medium text-bad transition hover:border-bad/40 hover:bg-bad/15 disabled:cursor-not-allowed disabled:opacity-50"
-          className="shrink-0"
-        >
-          <TrashIcon className="h-3.5 w-3.5" />
-          Clear Sessions
-        </SafetyFlipButton>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <MiniTimerButton />
+          <SafetyFlipButton
+            onConfirm={() => {
+              setClearError(null);
+              setConfirmClear(true);
+            }}
+            disabled={clearing}
+            ariaLabel="Clear sessions"
+            title="Clear sessions"
+            coverLabel="Open safety cover for Clear Sessions"
+            actionClassName="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-bad/25 bg-bad/5 px-3 py-2 text-xs font-medium text-bad transition hover:border-bad/40 hover:bg-bad/15 disabled:cursor-not-allowed disabled:opacity-50"
+            className="shrink-0"
+          >
+            <TrashIcon className="h-3.5 w-3.5" />
+            Clear Sessions
+          </SafetyFlipButton>
+        </div>
       </div>
 
       {/* Tabs */}
