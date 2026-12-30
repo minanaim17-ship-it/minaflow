@@ -3,7 +3,7 @@
   "name": "MinaFlow",
   "short_name": "MinaFlow",
   "description": "Tasks, Habits & Pomodoro — مهام، عادات، وبومودورو",
-  "start_url": "/pair",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],

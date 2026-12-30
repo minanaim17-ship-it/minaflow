@@ -177,10 +177,28 @@ function applyPairFavicon(iconHref: string) {
   pairFaviconActive = true;
 }
 
+function isIconLinkNode(node: Node): node is HTMLLinkElement {
+  return (
+    node instanceof HTMLLinkElement &&
+    (node.getAttribute("rel") ?? "").toLowerCase().includes("icon")
+  );
+}
+
+function hasExternalIconInjection(mutations: MutationRecord[]): boolean {
+  for (const mutation of mutations) {
+    for (const node of Array.from(mutation.addedNodes)) {
+      if (!isIconLinkNode(node) || isPairIconLink(node)) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
 function startPairFaviconObserver() {
   if (faviconObserver || typeof MutationObserver === "undefined") return;
-  faviconObserver = new MutationObserver(() => {
+  faviconObserver = new MutationObserver((mutations) => {
     if (!pairFaviconActive) return;
+    if (!hasExternalIconInjection(mutations)) return;
     if (pairIconsAreCurrent(activePairFaviconHref)) return;
     applyPairFavicon(activePairFaviconHref);
   });
@@ -197,7 +215,7 @@ function syncPairFavicon() {
   captureDefaultFavicons();
   applyPairFavicon(cachedPairFaviconHref ?? PAIR_FAVICON_ASSET_SRC);
   startPairFaviconObserver();
-  if (!cachedPairFaviconHref) {
+  if (!cachedPairFaviconHref && !pairFaviconLoadPromise) {
     void loadPairFaviconDataUrl().then((iconHref) => {
       if (pairFaviconActive) applyPairFavicon(iconHref);
     });
@@ -232,11 +250,6 @@ export function PairBrandProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     captureDefaultFavicons();
   }, []);
-
-  useEffect(() => {
-    if (!auth.ready) return;
-    console.log("[PairFavicon]", { email: auth.email, matched: isPair });
-  }, [auth.ready, auth.email, isPair]);
 
   useEffect(() => {
     if (!auth.ready) return;
