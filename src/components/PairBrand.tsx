@@ -1,11 +1,54 @@
 "use client";
 
 import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { SparklesIcon } from "@/components/Icons";
 import { isPrivatePairEmail } from "@/lib/privatePairConfig";
 import { useAuthUser } from "@/lib/useAuthUser";
 
 export const PAIR_CUSTOM_ICON_URL = "/assets/pair-custom-icon.png";
+export const PAIR_CUSTOM_ICON_SRC = `${PAIR_CUSTOM_ICON_URL}?v=pair2`;
+
+type PairIconDef = {
+  rel: string;
+  href: string;
+  type?: string;
+  sizes?: string;
+};
+
+const PAIR_ICON_DEFS: PairIconDef[] = [
+  { rel: "icon", type: "image/png", sizes: "32x32", href: PAIR_CUSTOM_ICON_SRC },
+  { rel: "shortcut icon", href: PAIR_CUSTOM_ICON_SRC },
+  { rel: "apple-touch-icon", sizes: "180x180", href: PAIR_CUSTOM_ICON_SRC },
+];
+
+const PAIR_ICON_MARKER = "pair-brand-icon";
+
+type LinkAttrSnapshot = {
+  name: string;
+  value: string;
+};
+
+const DEFAULT_ICON_FALLBACK: LinkAttrSnapshot[][] = [
+  [
+    { name: "rel", value: "icon" },
+    { name: "href", value: "/icon-192.png" },
+    { name: "sizes", value: "192x192" },
+    { name: "type", value: "image/png" },
+  ],
+  [
+    { name: "rel", value: "icon" },
+    { name: "href", value: "/icon.svg" },
+    { name: "type", value: "image/svg+xml" },
+  ],
+  [
+    { name: "rel", value: "apple-touch-icon" },
+    { name: "href", value: "/apple-touch-icon.png" },
+  ],
+];
+
+let defaultIconSnapshots: LinkAttrSnapshot[][] | null = null;
+let pairFaviconActive = false;
 
 const PairBrandContext = createContext(false);
 
@@ -13,95 +56,106 @@ export function usePairBrand(): boolean {
   return useContext(PairBrandContext);
 }
 
-type IconAttrs = {
-  href: string | null;
-  type: string | null;
-  sizes: string | null;
-};
-
-const originalIconAttrs = new Map<HTMLLinkElement, IconAttrs>();
-let createdIconLinks: HTMLLinkElement[] = [];
-let pairFaviconActive = false;
-
 function findIconLinks(): HTMLLinkElement[] {
   return Array.from(
     document.head.querySelectorAll<HTMLLinkElement>(
-      'link[rel~="icon"], link[rel="apple-touch-icon"]'
+      'link[rel~="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]'
     )
   );
 }
 
-function ensureLink(rel: string): HTMLLinkElement {
+function isPairIconLink(link: HTMLLinkElement): boolean {
+  return (
+    link.getAttribute(`data-${PAIR_ICON_MARKER}`) === "true" ||
+    link.getAttribute("href") === PAIR_CUSTOM_ICON_SRC
+  );
+}
+
+function captureDefaultFavicons() {
+  if (defaultIconSnapshots !== null || typeof document === "undefined") return;
+  defaultIconSnapshots = findIconLinks()
+    .filter((link) => !isPairIconLink(link))
+    .map((link) =>
+      Array.from(link.attributes).map((attr) => ({
+        name: attr.name,
+        value: attr.value,
+      }))
+    );
+}
+
+function createLinkFromSnapshot(attrs: LinkAttrSnapshot[]): HTMLLinkElement {
   const link = document.createElement("link");
-  link.setAttribute("rel", rel);
-  document.head.appendChild(link);
-  createdIconLinks.push(link);
+  for (const { name, value } of attrs) link.setAttribute(name, value);
   return link;
 }
 
-function applyPairFavicon() {
-  if (pairFaviconActive || typeof document === "undefined") return;
+function pairIconsAreCurrent(): boolean {
   const links = findIconLinks();
-  let hasIcon = false;
-  let hasApple = false;
+  if (links.length !== PAIR_ICON_DEFS.length) return false;
+  return links.every((link, index) => {
+    const def = PAIR_ICON_DEFS[index];
+    return (
+      link.getAttribute(`data-${PAIR_ICON_MARKER}`) === "true" &&
+      link.getAttribute("rel") === def.rel &&
+      link.getAttribute("href") === def.href &&
+      (link.getAttribute("type") ?? undefined) === def.type &&
+      (link.getAttribute("sizes") ?? undefined) === def.sizes
+    );
+  });
+}
 
-  for (const link of links) {
-    const rel = link.getAttribute("rel") ?? "";
-    if (!originalIconAttrs.has(link)) {
-      originalIconAttrs.set(link, {
-        href: link.getAttribute("href"),
-        type: link.getAttribute("type"),
-        sizes: link.getAttribute("sizes"),
-      });
-    }
-    const isApple = rel.includes("apple-touch-icon");
-    if (isApple) hasApple = true;
-    else hasIcon = true;
-    link.setAttribute("href", PAIR_CUSTOM_ICON_URL);
-    link.setAttribute("type", "image/png");
-    link.setAttribute("sizes", isApple ? "180x180" : "512x512");
+function applyPairFavicon() {
+  if (typeof document === "undefined") return;
+  captureDefaultFavicons();
+  if (pairFaviconActive && pairIconsAreCurrent()) return;
+
+  for (const link of findIconLinks()) link.remove();
+
+  for (const def of PAIR_ICON_DEFS) {
+    const link = document.createElement("link");
+    link.setAttribute("rel", def.rel);
+    if (def.type) link.setAttribute("type", def.type);
+    if (def.sizes) link.setAttribute("sizes", def.sizes);
+    link.setAttribute("href", def.href);
+    link.setAttribute(`data-${PAIR_ICON_MARKER}`, "true");
+    document.head.appendChild(link);
   }
 
-  if (!hasIcon) {
-    const icon = ensureLink("icon");
-    icon.setAttribute("type", "image/png");
-    icon.setAttribute("sizes", "512x512");
-    icon.setAttribute("href", PAIR_CUSTOM_ICON_URL);
-  }
-  if (!hasApple) {
-    const apple = ensureLink("apple-touch-icon");
-    apple.setAttribute("type", "image/png");
-    apple.setAttribute("sizes", "180x180");
-    apple.setAttribute("href", PAIR_CUSTOM_ICON_URL);
-  }
   pairFaviconActive = true;
 }
 
 function restoreDefaultFavicon() {
-  if (!pairFaviconActive || typeof document === "undefined") return;
-  for (const [link, attrs] of originalIconAttrs) {
-    if (attrs.href === null) link.removeAttribute("href");
-    else link.setAttribute("href", attrs.href);
-    if (attrs.type === null) link.removeAttribute("type");
-    else link.setAttribute("type", attrs.type);
-    if (attrs.sizes === null) link.removeAttribute("sizes");
-    else link.setAttribute("sizes", attrs.sizes);
+  if (typeof document === "undefined") return;
+  const currentLinks = findIconLinks();
+  if (!pairFaviconActive && !currentLinks.some(isPairIconLink)) return;
+
+  for (const link of currentLinks) link.remove();
+
+  const snapshots =
+    defaultIconSnapshots && defaultIconSnapshots.length > 0
+      ? defaultIconSnapshots
+      : DEFAULT_ICON_FALLBACK;
+  for (const attrs of snapshots) {
+    document.head.appendChild(createLinkFromSnapshot(attrs));
   }
-  originalIconAttrs.clear();
-  for (const link of createdIconLinks) link.remove();
-  createdIconLinks = [];
+
   pairFaviconActive = false;
 }
 
 export function PairBrandProvider({ children }: { children: ReactNode }) {
   const auth = useAuthUser();
+  const pathname = usePathname();
   const isPair = auth.ready && isPrivatePairEmail(auth.email);
+
+  useEffect(() => {
+    captureDefaultFavicons();
+  }, []);
 
   useEffect(() => {
     if (!auth.ready) return;
     if (isPair) applyPairFavicon();
     else restoreDefaultFavicon();
-  }, [auth.ready, isPair]);
+  }, [auth.ready, isPair, pathname]);
 
   useEffect(() => () => restoreDefaultFavicon(), []);
 
@@ -176,7 +230,7 @@ export function BrandMark({
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={PAIR_CUSTOM_ICON_URL}
+          src={PAIR_CUSTOM_ICON_SRC}
           alt={pairOnly ? "MinaFlow" : ""}
           draggable={false}
           decoding="async"
