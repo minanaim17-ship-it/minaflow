@@ -16,7 +16,7 @@ import { triggerPrivatePairEffect } from "@/lib/socialNotifications";
 type ActionKind = "scream" | "coffee" | "celebrate";
 
 const BUTTON_BASE =
-  "inline-flex min-h-8 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-70 sm:min-h-7";
+  "mf-pair-action inline-flex min-h-8 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold transition active:scale-95 disabled:cursor-not-allowed sm:min-h-7";
 
 export default function PrivatePairActions({
   targetUserId,
@@ -137,16 +137,16 @@ export default function PrivatePairActions({
             ? `Scream is available again in ${minutesLeft}m`
             : `Send a scream to ${targetName}`
         }
-        className={`${BUTTON_BASE} ${
+        className={`${BUTTON_BASE} mf-pair-action-scream ${
           coolingDown
-            ? "border-white/10 bg-surface/60 text-mute"
+            ? "is-cooldown border-white/10 bg-surface/60 text-mute"
             : "border-rose-400/30 bg-rose-400/10 text-rose-200 hover:border-rose-400/50 hover:bg-rose-400/20"
         }`}
       >
-        <span aria-hidden="true">😱</span>
+        <span aria-hidden="true" className="mf-pair-action-icon">😱</span>
         <span>{busy === "scream" ? "Sending…" : "Scream"}</span>
         {coolingDown && (
-          <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[9px] font-bold leading-none tabular-nums">
+          <span className="mf-pair-action-badge rounded-full bg-white/10 px-1.5 py-0.5 text-[9px] font-bold leading-none tabular-nums">
             {minutesLeft}m
           </span>
         )}
@@ -158,9 +158,9 @@ export default function PrivatePairActions({
         disabled={Boolean(busy)}
         aria-label={`Send a coffee break to ${targetName}`}
         title={`Send a coffee break to ${targetName}`}
-        className={`${BUTTON_BASE} border-amber-400/30 bg-amber-400/10 text-amber-200 hover:border-amber-400/50 hover:bg-amber-400/20`}
+        className={`${BUTTON_BASE} mf-pair-action-coffee border-amber-400/30 bg-amber-400/10 text-amber-200 hover:border-amber-400/50 hover:bg-amber-400/20`}
       >
-        <span aria-hidden="true">☕</span>
+        <span aria-hidden="true" className="mf-pair-action-icon">☕</span>
         <span>{busy === "coffee" ? "Sending…" : "Coffee"}</span>
       </button>
 
@@ -170,9 +170,9 @@ export default function PrivatePairActions({
         disabled={Boolean(busy)}
         aria-label={`Send a celebration to ${targetName}`}
         title={`Send a celebration to ${targetName}`}
-        className={`${BUTTON_BASE} border-fuchsia-400/30 bg-fuchsia-400/10 text-fuchsia-200 hover:border-fuchsia-400/50 hover:bg-fuchsia-400/20`}
+        className={`${BUTTON_BASE} mf-pair-action-celebrate border-fuchsia-400/30 bg-fuchsia-400/10 text-fuchsia-200 hover:border-fuchsia-400/50 hover:bg-fuchsia-400/20`}
       >
-        <span aria-hidden="true">🎉</span>
+        <span aria-hidden="true" className="mf-pair-action-icon">🎉</span>
         <span>{busy === "celebrate" ? "Sending…" : "Celebrate"}</span>
       </button>
 
@@ -184,9 +184,9 @@ export default function PrivatePairActions({
         }}
         aria-label={`Request coins from ${targetName}`}
         title={`Request coins from ${targetName}`}
-        className={`${BUTTON_BASE} border-yellow-400/30 bg-yellow-400/10 text-yellow-200 hover:border-yellow-400/50 hover:bg-yellow-400/20`}
+        className={`${BUTTON_BASE} mf-pair-action-coins border-yellow-400/30 bg-yellow-400/10 text-yellow-200 hover:border-yellow-400/50 hover:bg-yellow-400/20`}
       >
-        <span aria-hidden="true">🪙</span>
+        <span aria-hidden="true" className="mf-pair-action-icon">🪙</span>
         <span>Request Coins</span>
       </button>
 
@@ -195,9 +195,9 @@ export default function PrivatePairActions({
         onClick={() => openChallengeHub(targetUserId, targetName)}
         aria-label={`Open shared challenge hub with ${targetName}`}
         title={`Challenge ${targetName}`}
-        className={`${BUTTON_BASE} border-indigo-400/30 bg-indigo-400/10 text-indigo-200 hover:border-indigo-400/50 hover:bg-indigo-400/20`}
+        className={`${BUTTON_BASE} mf-pair-action-challenge border-indigo-400/30 bg-indigo-400/10 text-indigo-200 hover:border-indigo-400/50 hover:bg-indigo-400/20`}
       >
-        <span aria-hidden="true">⚔️</span>
+        <span aria-hidden="true" className="mf-pair-action-icon">⚔️</span>
         <span>Challenge</span>
       </button>
 
