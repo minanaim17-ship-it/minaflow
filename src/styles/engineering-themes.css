@@ -871,13 +871,20 @@ html[data-theme="mech_blossom"] .mf-illus-blossom-gears {
   animation: mf-arm-sway 18s ease-in-out infinite;
 }
 html[data-theme="mech_blossom"] .mf-illus-blossom-w16 {
-  right: -10px;
-  bottom: 175px;
-  width: clamp(150px, 40vw, 200px);
-  opacity: 0.14;
+  left: 14px;
+  right: auto;
+  top: calc(env(safe-area-inset-top, 0px) + 4.5rem);
+  bottom: auto;
+  z-index: 1;
+  width: clamp(124px, 32vw, 148px);
+  opacity: 0.58;
   pointer-events: none;
   will-change: transform;
   animation: mf-eng-drift 18s ease-in-out infinite;
+}
+/* Reserve a small art band so the W16 engine is never hidden behind full-width cards on phones. */
+html[data-theme="mech_blossom"] main {
+  padding-top: 7.5rem;
 }
 html[data-theme="mech_blossom"] .mf-illus-blossom-queen {
   right: 6px;
@@ -1006,16 +1013,49 @@ html[data-theme="mech_blossom"] .mf-illus-blossom-queen {
     opacity: 0.24;
   }
   html[data-theme="mech_blossom"] .mf-illus-blossom-w16 {
-    right: clamp(190px, 16vw, 250px);
-    bottom: 8px;
-    width: clamp(250px, 25vw, 380px);
-    opacity: 0.18;
+    left: calc(16rem + 20px);
+    right: auto;
+    top: calc(env(safe-area-inset-top, 0px) + 4.5rem);
+    bottom: auto;
+    width: clamp(150px, 17vw, 188px);
+    opacity: 0.56;
+  }
+  html[data-theme="mech_blossom"] main {
+    padding-top: 9.5rem;
   }
   html[data-theme="mech_blossom"] .mf-illus-blossom-queen {
     right: 16px;
     top: 24px;
     width: clamp(150px, 13vw, 205px);
     opacity: 0.9;
+  }
+}
+
+@media (min-width: 1440px) {
+  /* Open right-side bay: keep main content clear of the W16 illustration on desktop. */
+  html[data-theme="mech_blossom"] main {
+    margin-right: max(300px, calc((100vw - 72rem) / 2));
+    padding-top: 2rem;
+  }
+  html[data-theme="mech_blossom"] .mf-illus-blossom-w16 {
+    left: auto;
+    right: 16px;
+    top: auto;
+    bottom: 24px;
+    width: clamp(262px, calc((100vw - 72rem) / 2 - 32px), 384px);
+    opacity: 0.55;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1439px) and (max-height: 560px) {
+  html[data-theme="mech_blossom"] main {
+    padding-top: 7.25rem;
+  }
+  html[data-theme="mech_blossom"] .mf-illus-blossom-w16 {
+    left: calc(16rem + 16px);
+    top: calc(env(safe-area-inset-top, 0px) + 4rem);
+    width: clamp(128px, 15vw, 150px);
+    opacity: 0.54;
   }
 }
 
