@@ -253,7 +253,18 @@ export function SocialNotificationsBell() {
                         }`}
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="block break-words text-xs font-medium leading-relaxed text-slate-100">
+                        {notification.title && (
+                          <span className="block break-words text-xs font-semibold leading-snug text-white">
+                            {notification.title}
+                          </span>
+                        )}
+                        <span
+                          className={`block break-words text-xs leading-relaxed ${
+                            notification.title
+                              ? "mt-0.5 text-slate-200"
+                              : "font-medium text-slate-100"
+                          }`}
+                        >
                           {notification.message}
                         </span>
                         <span className="mt-0.5 block break-words text-[10px] text-mute">

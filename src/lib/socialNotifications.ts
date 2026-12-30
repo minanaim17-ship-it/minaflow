@@ -11,6 +11,7 @@ import {
 } from "@/lib/nudge";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { notifySocialUpdated } from "@/lib/social";
+import { formatGiftNotificationBody, normalizeGiftMessage } from "@/lib/giftNotifications";
 
 export const SOCIAL_NOTIF_SOUND_MAX_BYTES = 3 * 1024 * 1024;
 export const SOCIAL_NOTIF_ALLOWED_EXTENSIONS = ["mp3", "wav", "ogg", "m4a"] as const;
@@ -22,6 +23,7 @@ export type SocialNotification = {
   kind: SocialNotificationKind;
   senderId: string;
   senderName: string;
+  title?: string;
   message: string;
   createdAt: string;
   read: boolean;
@@ -31,6 +33,7 @@ export type SocialNotificationToast = {
   id: string;
   notificationId: string;
   kind: SocialNotificationKind;
+  title?: string;
   message: string;
 };
 
@@ -196,6 +199,8 @@ function readLocalList(): SocialNotification[] {
         kind,
         senderId: typeof item.senderId === "string" ? item.senderId : "",
         senderName: typeof item.senderName === "string" ? item.senderName : "A friend",
+        title:
+          typeof item.title === "string" && item.title.trim() ? item.title.trim() : undefined,
         message: item.message,
         createdAt: item.createdAt,
         read: Boolean(item.read),
@@ -673,13 +678,14 @@ function fireBrowserNotification(notification: SocialNotification) {
 
   try {
     const title =
-      notification.kind === "nudge"
+      notification.title ??
+      (notification.kind === "nudge"
         ? "👋 Study nudge from a friend"
         : notification.kind === "gift"
           ? "🎁 New gift on MinaFlow"
           : notification.kind === "reaction"
             ? "New reaction on MinaFlow"
-            : "New support message on MinaFlow";
+            : "New support message on MinaFlow");
     const browserNotification = new Notification(title, {
       body: notification.message,
       tag: notification.id,
@@ -744,6 +750,7 @@ function showSocialToast(notification: SocialNotification) {
     id: `toast-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     notificationId: notification.id,
     kind: notification.kind,
+    title: notification.title,
     message: notification.message,
   };
   const next = [...state.toasts.slice(-2), toast];
@@ -806,6 +813,7 @@ type ParsedGift = {
   receiverId: string;
   amount: number;
   currencyEmoji: string;
+  message: string;
   createdAt: string;
 };
 
@@ -892,7 +900,8 @@ function parseGiftRow(row: Record<string, unknown>): ParsedGift | null {
     typeof row.currency_emoji === "string" && row.currency_emoji.trim()
       ? row.currency_emoji.trim()
       : "⭐";
-  return { id, senderId, receiverId, amount, currencyEmoji, createdAt };
+  const message = normalizeGiftMessage(row.message);
+  return { id, senderId, receiverId, amount, currencyEmoji, message, createdAt };
 }
 
 function parseInteractionRow(row: Record<string, unknown>): ParsedInteraction | null {
@@ -940,7 +949,8 @@ function buildGiftNotification(
     kind: "gift",
     senderId: gift.senderId,
     senderName,
-    message: `🎁 ${senderName} sent you ${gift.amount} ${gift.currencyEmoji}`,
+    title: `New gift from ${senderName}`,
+    message: formatGiftNotificationBody(gift.amount, gift.currencyEmoji, gift.message),
     createdAt: gift.createdAt,
     read,
   };
@@ -1035,7 +1045,7 @@ export async function startSocialNotificationsEngine(): Promise<() => void> {
     const [giftRes, interactionRes] = await Promise.all([
       sb
         .from("gifts")
-        .select("id,sender_id,receiver_id,amount,currency_emoji,created_at")
+        .select("id,sender_id,receiver_id,amount,currency_emoji,message,created_at")
         .eq("receiver_id", uid)
         .order("created_at", { ascending: false })
         .limit(15),
@@ -1140,7 +1150,7 @@ export async function startSocialNotificationsEngine(): Promise<() => void> {
       const [giftRes, interactionRes] = await Promise.all([
         sb
           .from("gifts")
-          .select("id,sender_id,receiver_id,amount,currency_emoji,created_at")
+          .select("id,sender_id,receiver_id,amount,currency_emoji,message,created_at")
           .eq("receiver_id", uid)
           .gte("created_at", pollCursor)
           .order("created_at", { ascending: true })

@@ -58,7 +58,7 @@ function SocialNotificationToasts() {
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[10px] font-semibold uppercase tracking-wide text-accentLight">
-                {isNudge ? "Study nudge" : "Social notification"}
+                {isNudge ? "Study nudge" : toast.title ?? "Social notification"}
               </div>
               <p className="mt-0.5 break-words text-xs font-medium leading-relaxed text-slate-100">
                 {toast.message}

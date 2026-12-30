@@ -1070,6 +1070,28 @@ function triggerNudgePush(targetUserId: string, message: string): void {
   }
 }
 
+function triggerGiftPush(
+  targetUserId: string,
+  amount: number,
+  currencyEmoji: string,
+  message: string
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    void fetch("/api/gift/push", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      keepalive: true,
+      body: JSON.stringify({ targetUserId, amount, currencyEmoji, message }),
+    }).catch((pushError) => {
+      console.warn("[Gift] Push request failed:", pushError);
+    });
+  } catch (pushError) {
+    console.warn("[Gift] Push request failed:", pushError);
+  }
+}
+
 export async function sendNudge(
   targetUserId: string,
   message: string
@@ -1234,6 +1256,7 @@ export async function sendGift(input: {
 
     syncPointsFromServer(senderPoints);
     notifySocialUpdated();
+    triggerGiftPush(receiverId, amount, result.currencyEmoji, message);
     showNoticeToast(
       receiverName
         ? `Sent ${amount} coins to ${receiverName}! Fee deducted from you: ${fee} coins`
