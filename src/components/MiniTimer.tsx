@@ -32,6 +32,7 @@ import {
   subscribeActiveSharedChallenge,
   type ActiveSharedChallengeSnapshot,
 } from "@/lib/activeSharedChallenge";
+import { forfeitSharedChallenge, openChallengeHub } from "@/lib/pairSocial";
 import { formatElapsedClock } from "@/lib/rewardsPolicy";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { LOCKED_PLACEHOLDER, decryptField, initE2EE } from "@/lib/e2ee";
@@ -43,24 +44,48 @@ type DocumentPictureInPictureApi = {
 
 type MiniTarget = { win: Window; kind: "pip" | "popup" };
 
+export type MiniTimerMode = "pomodoro" | "shared";
+
 type MiniTimerContextValue = {
   supported: boolean;
   open: boolean;
-  openMiniTimer: () => void;
+  mode: MiniTimerMode;
+  openMiniTimer: (mode?: MiniTimerMode) => void;
+  setMiniTimerMode: (mode: MiniTimerMode) => void;
   closeMiniTimer: () => void;
 };
 
 const MiniTimerContext = createContext<MiniTimerContextValue>({
   supported: false,
   open: false,
+  mode: "pomodoro",
   openMiniTimer: () => {},
+  setMiniTimerMode: () => {},
   closeMiniTimer: () => {},
 });
 
-const MINI_WIDTH = 300;
-const MINI_HEIGHT = 190;
+const MINI_WIDTH = 320;
+const MINI_HEIGHT = 220;
+const MINI_SHARED_HEIGHT = 320;
 const MINI_STYLE_ID = "mf-mini-timer-style";
 const MINI_THEME_STYLE_ID = "mf-mini-timer-theme";
+
+function miniWindowSize(mode: MiniTimerMode): { width: number; height: number } {
+  return {
+    width: MINI_WIDTH,
+    height: mode === "shared" ? MINI_SHARED_HEIGHT : MINI_HEIGHT,
+  };
+}
+
+function resizeMiniWindow(win: Window, mode: MiniTimerMode): void {
+  try {
+    if (win.closed || typeof win.resizeTo !== "function") return;
+    const { width, height } = miniWindowSize(mode);
+    win.resizeTo(width, height);
+  } catch {
+    /* Resizing may be restricted by the browser */
+  }
+}
 
 const MINI_CSS = `
 * { box-sizing: border-box; }
@@ -140,6 +165,37 @@ body.mf-mini-body::-webkit-scrollbar { display: none; }
   font-weight: 600;
   color: var(--mf-muted, #94A3B8);
 }
+.mf-mini-tabs {
+  display: flex;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--mf-border-soft, rgba(148, 163, 184, 0.16));
+  background: var(--mf-surface, #111827);
+}
+.mf-mini-tab {
+  flex: 1;
+  height: 20px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mf-muted, #94A3B8);
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+.mf-mini-tab:active { transform: scale(0.97); }
+.mf-mini-tab.is-active {
+  background: var(--mf-accent, #8B5CF6);
+  color: var(--mf-btn-text, #FFFFFF);
+}
 .mf-mini-mode {
   display: inline-flex;
   align-items: center;
@@ -213,7 +269,8 @@ body.mf-mini-body::-webkit-scrollbar { display: none; }
 }
 .mf-mini-btn:active { transform: scale(0.97); }
 .mf-mini-btn:focus-visible,
-.mf-mini-task-btn:focus-visible {
+.mf-mini-task-btn:focus-visible,
+.mf-mini-tab:focus-visible {
   outline: 2px solid var(--mf-accent-light, #A78BFA);
   outline-offset: 1px;
 }
@@ -226,6 +283,184 @@ body.mf-mini-body::-webkit-scrollbar { display: none; }
   background: var(--mf-surface, #111827);
   border-color: var(--mf-border-strong, #334155);
   color: var(--mf-text, #E2E8F0);
+}
+.mf-mini-btn-danger {
+  background: rgba(239, 68, 68, 0.1);
+  background: color-mix(in srgb, var(--mf-bad, #EF4444) 10%, transparent);
+  border-color: var(--mf-bad, #EF4444);
+  color: var(--mf-bad, #EF4444);
+}
+.mf-mini-btn-danger:hover {
+  background: rgba(239, 68, 68, 0.18);
+  background: color-mix(in srgb, var(--mf-bad, #EF4444) 18%, transparent);
+}
+.mf-mini-btn:disabled {
+  cursor: not-allowed;
+  transform: none;
+}
+.mf-mini-btn-primary:disabled,
+.mf-mini-btn-secondary:disabled {
+  background: var(--mf-surface, #111827);
+  border-color: var(--mf-border-strong, #334155);
+  color: var(--mf-muted, #94A3B8);
+}
+.mf-mini-btn-danger:disabled {
+  background: var(--mf-surface, #111827);
+  border-color: var(--mf-border-strong, #334155);
+  color: var(--mf-bad, #EF4444);
+}
+.mf-mini-shared-clock-wrap {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 0 0;
+}
+.mf-mini-shared-clock {
+  font-size: clamp(38px, 17vh, 52px);
+}
+.mf-mini-progress {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--mf-border-soft, rgba(148, 163, 184, 0.16));
+}
+.mf-mini-progress-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--mf-accent, #8B5CF6), var(--mf-grad-end, #7C3AED));
+  transform-origin: left center;
+  transition: transform 500ms linear;
+}
+.mf-mini-shared-meta {
+  text-align: center;
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--mf-muted, #94A3B8);
+}
+.mf-mini-status-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.mf-mini-status-card {
+  min-width: 0;
+  border: 1px solid var(--mf-border, #1E293B);
+  border-radius: 10px;
+  background: var(--mf-surface, #111827);
+  padding: 5px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mf-mini-status-label {
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--mf-muted, #94A3B8);
+}
+.mf-mini-status-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.mf-mini-status-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--mf-text-strong, #F1F5F9);
+}
+.mf-mini-status-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.mf-mini-status-badge.is-focusing {
+  color: var(--mf-accent-light, #A78BFA);
+  border-color: rgba(139, 92, 246, 0.55);
+  border-color: color-mix(in srgb, var(--mf-accent, #8B5CF6) 55%, transparent);
+  background: rgba(139, 92, 246, 0.14);
+  background: color-mix(in srgb, var(--mf-accent, #8B5CF6) 12%, transparent);
+}
+.mf-mini-status-badge.is-finished {
+  color: var(--mf-ok, #10B981);
+  border-color: rgba(16, 185, 129, 0.5);
+  border-color: color-mix(in srgb, var(--mf-ok, #10B981) 50%, transparent);
+  background: rgba(16, 185, 129, 0.14);
+  background: color-mix(in srgb, var(--mf-ok, #10B981) 14%, transparent);
+}
+.mf-mini-status-badge.is-withdrew {
+  color: var(--mf-bad, #EF4444);
+  border-color: rgba(239, 68, 68, 0.5);
+  border-color: color-mix(in srgb, var(--mf-bad, #EF4444) 50%, transparent);
+  background: rgba(239, 68, 68, 0.12);
+  background: color-mix(in srgb, var(--mf-bad, #EF4444) 12%, transparent);
+}
+.mf-mini-status-badge.is-waiting {
+  color: var(--mf-warn, #F59E0B);
+  border-color: rgba(245, 158, 11, 0.5);
+  border-color: color-mix(in srgb, var(--mf-warn, #F59E0B) 50%, transparent);
+  background: rgba(245, 158, 11, 0.14);
+  background: color-mix(in srgb, var(--mf-warn, #F59E0B) 14%, transparent);
+}
+.mf-mini-status-badge.is-muted {
+  color: var(--mf-muted, #94A3B8);
+  border-color: var(--mf-border, #1E293B);
+  background: transparent;
+}
+.mf-mini-shared-actions {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 6px;
+}
+.mf-mini-confirm {
+  border: 1px solid rgba(239, 68, 68, 0.38);
+  border: 1px solid color-mix(in srgb, var(--mf-bad, #EF4444) 38%, transparent);
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.08);
+  background: color-mix(in srgb, var(--mf-bad, #EF4444) 8%, transparent);
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mf-mini-confirm-title {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--mf-bad, #EF4444);
+}
+.mf-mini-confirm-text {
+  font-size: 9px;
+  line-height: 1.4;
+  color: var(--mf-text-soft, #CBD5E1);
+}
+.mf-mini-confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 2px;
+}
+.mf-mini-error {
+  font-size: 9px;
+  line-height: 1.35;
+  color: var(--mf-bad, #EF4444);
 }
 .mf-mini-row {
   display: flex;
@@ -490,11 +725,31 @@ function useActiveSharedChallenge(): ActiveSharedChallengeSnapshot | null {
   return snapshot;
 }
 
-function MiniTimerView({ targetWin }: { targetWin: Window }) {
+function miniStatusBadgeClass(status: string): string {
+  if (status === "Focusing") return "is-focusing";
+  if (status === "Finished") return "is-finished";
+  if (status === "Withdrew") return "is-withdrew";
+  if (status === "Waiting" || status === "Invited") return "is-waiting";
+  return "is-muted";
+}
+
+function MiniTimerView({
+  targetWin,
+  mode,
+  onModeChange,
+}: {
+  targetWin: Window;
+  mode: MiniTimerMode;
+  onModeChange: (mode: MiniTimerMode) => void;
+}) {
   const state = useStudyState();
   const taskTimings = useActiveTaskTimings();
   const shared = useActiveSharedChallenge();
   const [now, setNow] = useState(() => Date.now());
+  const [endedSharedId, setEndedSharedId] = useState<string | null>(null);
+  const [confirmForfeit, setConfirmForfeit] = useState(false);
+  const [forfeitBusy, setForfeitBusy] = useState(false);
+  const [forfeitError, setForfeitError] = useState<string | null>(null);
 
   useEffect(() => {
     setNow(Date.now());
@@ -512,6 +767,16 @@ function MiniTimerView({ targetWin }: { targetWin: Window }) {
       }
     };
   }, [targetWin]);
+
+  const sharedActive = shared && shared.id !== endedSharedId ? shared : null;
+  const effectiveMode: MiniTimerMode =
+    mode === "shared" && sharedActive ? "shared" : "pomodoro";
+
+  useEffect(() => {
+    setConfirmForfeit(false);
+    setForfeitError(null);
+    setForfeitBusy(false);
+  }, [sharedActive?.id]);
 
   const activeTask = taskTimings[0] ?? null;
   const activeTaskKind = activeTask?.kind ?? null;
@@ -564,9 +829,268 @@ function MiniTimerView({ targetWin }: { targetWin: Window }) {
     };
   }, [activeTaskKind, activeTaskId]);
 
+  const sharedEndsMs = sharedActive?.endsAt ? Date.parse(sharedActive.endsAt) : NaN;
+  const sharedStartsMs = sharedActive?.startsAt ? Date.parse(sharedActive.startsAt) : NaN;
+  const sharedTotalSeconds = sharedActive ? Math.max(1, sharedActive.durationMinutes * 60) : 0;
+  const sharedRemaining = sharedActive
+    ? Number.isFinite(sharedEndsMs)
+      ? Math.max(0, Math.ceil((sharedEndsMs - now) / 1000))
+      : sharedTotalSeconds
+    : 0;
+  let sharedPct = 0;
+  if (sharedActive) {
+    if (
+      Number.isFinite(sharedStartsMs) &&
+      Number.isFinite(sharedEndsMs) &&
+      sharedEndsMs > sharedStartsMs
+    ) {
+      sharedPct = Math.max(
+        0,
+        Math.min(100, ((now - sharedStartsMs) / (sharedEndsMs - sharedStartsMs)) * 100)
+      );
+    } else {
+      sharedPct = Math.max(
+        0,
+        Math.min(100, ((sharedTotalSeconds - sharedRemaining) / sharedTotalSeconds) * 100)
+      );
+    }
+  }
+  const sharedModeLabel = sharedActive?.mode === "wager" ? "Wager" : "Friendly";
+  const sharedModeBadge = sharedActive
+    ? sharedActive.mode === "wager"
+      ? `Wager · ${Math.max(0, sharedActive.stake * 2)} pot`
+      : "Friendly"
+    : "";
+  const sharedMeta = sharedActive
+    ? `${sharedActive.durationMinutes} min · ${
+        sharedActive.mode === "wager" ? "Wager Session" : "Friendly Session"
+      }`
+    : "";
+  const sharedTitle = sharedActive?.title?.trim() || "Shared Focus Session";
+
+  function renderTabs() {
+    if (!sharedActive) return null;
+    return (
+      <div className="mf-mini-tabs" role="tablist" aria-label="Mini timer view">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={effectiveMode === "shared"}
+          className={`mf-mini-tab ${effectiveMode === "shared" ? "is-active" : ""}`}
+          onClick={() => onModeChange("shared")}
+        >
+          Shared
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={effectiveMode === "pomodoro"}
+          className={`mf-mini-tab ${effectiveMode === "pomodoro" ? "is-active" : ""}`}
+          onClick={() => onModeChange("pomodoro")}
+        >
+          Pomodoro
+        </button>
+      </div>
+    );
+  }
+
+  function handleBackToSession() {
+    if (!sharedActive) return;
+    try {
+      openChallengeHub(sharedActive.partnerId, sharedActive.partnerName);
+    } catch {
+      /* Challenge hub state unavailable */
+    }
+    try {
+      window.focus();
+    } catch {
+      /* Focus may be blocked */
+    }
+    try {
+      targetWin.opener?.focus();
+    } catch {
+      /* Opener focus may be blocked */
+    }
+    try {
+      targetWin.blur();
+    } catch {
+      /* Window closing */
+    }
+  }
+
+  async function handleForfeitConfirm() {
+    if (!sharedActive || forfeitBusy) return;
+    setForfeitBusy(true);
+    setForfeitError(null);
+    const res = await forfeitSharedChallenge(sharedActive.id);
+    setForfeitBusy(false);
+    if (!res.ok) {
+      setForfeitError(res.error ?? "Could not end that shared session.");
+      return;
+    }
+    setEndedSharedId(sharedActive.id);
+    setConfirmForfeit(false);
+    onModeChange("pomodoro");
+    setNow(Date.now());
+  }
+
+  if (effectiveMode === "shared" && sharedActive) {
+    return (
+      <div className="mf-mini-shell mf-mini-shell-shared">
+        <header className="mf-mini-head">
+          <div className="mf-mini-head-left">
+            <span
+              className={`mf-mini-mode ${
+                sharedActive.mode === "wager" ? "is-wager" : "is-friendly"
+              }`}
+              title={sharedActive.title ?? sharedModeLabel}
+            >
+              {sharedModeBadge}
+            </span>
+            <span className="mf-mini-subject" title={sharedTitle}>
+              {sharedTitle}
+            </span>
+          </div>
+        </header>
+
+        {renderTabs()}
+
+        <div className="mf-mini-shared-clock-wrap">
+          <div
+            className="mf-mini-clock mf-mini-shared-clock"
+            aria-live="off"
+            aria-label={`Shared session timer ${formatClock(sharedRemaining)}`}
+          >
+            {formatClock(sharedRemaining)}
+          </div>
+          <div
+            className="mf-mini-progress"
+            role="progressbar"
+            aria-label="Shared session progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(sharedPct)}
+          >
+            <div
+              className="mf-mini-progress-fill"
+              style={{ transform: `scaleX(${Math.max(0, Math.min(1, sharedPct / 100))})` }}
+            />
+          </div>
+          <div className="mf-mini-shared-meta">{sharedMeta}</div>
+        </div>
+
+        {sharedRemaining <= 0 && !confirmForfeit ? (
+          <div className="mf-mini-shared-meta">Time&apos;s up — finishing…</div>
+        ) : null}
+
+        {confirmForfeit ? (
+          <div className="mf-mini-confirm" role="alert">
+            <div className="mf-mini-confirm-title">Stop / Forfeit this session?</div>
+            <div className="mf-mini-confirm-text">
+              {sharedActive.mode === "wager"
+                ? `You lose your ${sharedActive.stake}-coin stake and ${sharedActive.partnerName} wins the ${sharedActive.stake * 2}-coin pot.`
+                : "This ends the shared session immediately for both of you."}
+            </div>
+            {forfeitError ? <div className="mf-mini-error">{forfeitError}</div> : null}
+            <div className="mf-mini-confirm-actions">
+              <button
+                type="button"
+                className="mf-mini-btn mf-mini-btn-secondary"
+                onClick={() => {
+                  setConfirmForfeit(false);
+                  setForfeitError(null);
+                }}
+                disabled={forfeitBusy}
+              >
+                Keep Focusing
+              </button>
+              <button
+                type="button"
+                className="mf-mini-btn mf-mini-btn-danger"
+                onClick={() => void handleForfeitConfirm()}
+                disabled={forfeitBusy}
+              >
+                {forfeitBusy ? "Ending…" : "Confirm Forfeit"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="mf-mini-status-grid">
+              <div className="mf-mini-status-card">
+                <div className="mf-mini-status-label">You</div>
+                <div className="mf-mini-status-row">
+                  <span className="mf-mini-status-name">You</span>
+                  <span
+                    className={`mf-mini-status-badge ${miniStatusBadgeClass(
+                      sharedActive.ownStatus
+                    )}`}
+                  >
+                    {sharedActive.ownStatus}
+                  </span>
+                </div>
+              </div>
+              <div className="mf-mini-status-card">
+                <div className="mf-mini-status-label">Partner</div>
+                <div className="mf-mini-status-row">
+                  <span className="mf-mini-status-name" title={sharedActive.partnerName}>
+                    {sharedActive.partnerName}
+                  </span>
+                  <span
+                    className={`mf-mini-status-badge ${miniStatusBadgeClass(
+                      sharedActive.partnerStatus
+                    )}`}
+                  >
+                    {sharedActive.partnerStatus}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="mf-mini-shared-actions">
+              <button
+                type="button"
+                className="mf-mini-btn mf-mini-btn-primary"
+                onClick={handleBackToSession}
+              >
+                Back to Session
+              </button>
+              <button
+                type="button"
+                className="mf-mini-btn mf-mini-btn-danger"
+                onClick={() => {
+                  setForfeitError(null);
+                  setConfirmForfeit(true);
+                }}
+                disabled={forfeitBusy || sharedRemaining <= 0}
+              >
+                Stop / Forfeit
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
+
   if (!state) {
     return (
       <div className="mf-mini-shell">
+        <header className="mf-mini-head">
+          <div className="mf-mini-head-left">
+            <span className="mf-mini-phase is-focus">Focus</span>
+          </div>
+          {sharedActive ? (
+            <span
+              className={`mf-mini-mode ${
+                sharedActive.mode === "wager" ? "is-wager" : "is-friendly"
+              }`}
+            >
+              {sharedModeLabel}
+            </span>
+          ) : null}
+        </header>
+        {renderTabs()}
         <div className="mf-mini-clock-wrap">
           <div className="mf-mini-clock">--:--</div>
         </div>
@@ -611,14 +1135,6 @@ function MiniTimerView({ targetWin }: { targetWin: Window }) {
       : activeTaskKind === "subtask"
         ? "Active subtask"
         : "Active task";
-
-  const sharedEndsMs = shared?.endsAt ? Date.parse(shared.endsAt) : NaN;
-  const sharedRemaining = shared
-    ? Number.isFinite(sharedEndsMs)
-      ? Math.max(0, Math.ceil((sharedEndsMs - now) / 1000))
-      : Math.max(0, shared.durationMinutes * 60)
-    : 0;
-  const sharedModeLabel = shared?.mode === "wager" ? "Wager" : "Friendly";
 
   function handlePrimary() {
     if (timer.status === "running") {
@@ -672,15 +1188,19 @@ function MiniTimerView({ targetWin }: { targetWin: Window }) {
             </span>
           ) : null}
         </div>
-        {shared ? (
+        {sharedActive ? (
           <span
-            className={`mf-mini-mode ${shared.mode === "wager" ? "is-wager" : "is-friendly"}`}
-            title={shared.title ?? sharedModeLabel}
+            className={`mf-mini-mode ${
+              sharedActive.mode === "wager" ? "is-wager" : "is-friendly"
+            }`}
+            title={sharedActive.title ?? sharedModeLabel}
           >
             {sharedModeLabel}
           </span>
         ) : null}
       </header>
+
+      {renderTabs()}
 
       <div className="mf-mini-clock-wrap">
         <div className="mf-mini-clock" aria-live="off" aria-label={`${fullPhaseLabel} timer ${clock}`}>
@@ -731,14 +1251,14 @@ function MiniTimerView({ targetWin }: { targetWin: Window }) {
         </div>
       ) : null}
 
-      {shared ? (
-        <div className="mf-mini-row mf-mini-shared" title={shared.title ?? undefined}>
+      {sharedActive ? (
+        <div className="mf-mini-row mf-mini-shared" title={sharedActive.title ?? undefined}>
           <span className="mf-mini-shared-time">Shared {formatClock(sharedRemaining)}</span>
           <span className="mf-mini-shared-dot" aria-hidden="true">
             ·
           </span>
           <span className="mf-mini-shared-partner">
-            {shared.partnerName}: {shared.partnerStatus}
+            {sharedActive.partnerName}: {sharedActive.partnerStatus}
           </span>
         </div>
       ) : null}
@@ -749,6 +1269,7 @@ function MiniTimerView({ targetWin }: { targetWin: Window }) {
 export function MiniTimerProvider({ children }: { children: ReactNode }) {
   const [target, setTarget] = useState<MiniTarget | null>(null);
   const [supported, setSupported] = useState(false);
+  const [mode, setMode] = useState<MiniTimerMode>("pomodoro");
   const targetRef = useRef<MiniTarget | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
   const openingRef = useRef(false);
@@ -788,72 +1309,87 @@ export function MiniTimerProvider({ children }: { children: ReactNode }) {
     setTarget({ win, kind });
   }, []);
 
-  const openPopupFallback = useCallback((): boolean => {
-    try {
-      const popup = window.open(
-        "",
-        "minaflow_mini_timer",
-        "popup=yes,width=300,height=200,resizable=yes"
-      );
-      if (!popup) return false;
-      attachTarget(popup, "popup");
+  const openPopupFallback = useCallback(
+    (preferredMode: MiniTimerMode): boolean => {
       try {
-        popup.focus();
+        const { width, height } = miniWindowSize(preferredMode);
+        const popup = window.open(
+          "",
+          "minaflow_mini_timer",
+          `popup=yes,width=${width},height=${height},resizable=yes`
+        );
+        if (!popup) return false;
+        attachTarget(popup, "popup");
+        try {
+          popup.focus();
+        } catch {
+          /* Focus may be blocked */
+        }
+        return true;
       } catch {
-        /* Focus may be blocked */
+        return false;
       }
-      return true;
-    } catch {
-      return false;
-    }
-  }, [attachTarget]);
+    },
+    [attachTarget]
+  );
 
-  const openMiniTimer = useCallback(async () => {
-    if (typeof window === "undefined") return;
-    const existing = targetRef.current;
-    if (existing && !existing.win.closed) {
+  const openMiniTimer = useCallback(
+    async (preferredMode: MiniTimerMode = "pomodoro") => {
+      if (typeof window === "undefined") return;
+      setMode(preferredMode);
+      const existing = targetRef.current;
+      if (existing && !existing.win.closed) {
+        try {
+          existing.win.focus();
+          syncMiniTheme(existing.win);
+          resizeMiniWindow(existing.win, preferredMode);
+        } catch {
+          /* Focus may be blocked */
+        }
+        return;
+      }
+      if (openingRef.current) return;
+
+      const api = getDocumentPiP();
+      if (!api) {
+        if (!openPopupFallback(preferredMode)) {
+          showNoticeToast("Allow pop-ups to open the Mini Timer popup.", "Mini Timer");
+        }
+        return;
+      }
+
+      openingRef.current = true;
+      let win: Window | null = null;
       try {
-        existing.win.focus();
-        syncMiniTheme(existing.win);
-      } catch {
-        /* Focus may be blocked */
+        win = await api.requestWindow(miniWindowSize(preferredMode));
+      } catch (error) {
+        console.warn("[MiniTimer] Document PiP failed, trying fallback popup:", error);
+      } finally {
+        openingRef.current = false;
       }
-      return;
-    }
-    if (openingRef.current) return;
 
-    const api = getDocumentPiP();
-    if (!api) {
-      if (!openPopupFallback()) {
-        showNoticeToast("Allow pop-ups to open the Mini Timer popup.", "Mini Timer");
+      if (win) {
+        attachTarget(win, "pip");
+        try {
+          win.focus();
+        } catch {
+          /* Focus may be blocked */
+        }
+        return;
       }
-      return;
-    }
 
-    openingRef.current = true;
-    let win: Window | null = null;
-    try {
-      win = await api.requestWindow({ width: MINI_WIDTH, height: MINI_HEIGHT });
-    } catch (error) {
-      console.warn("[MiniTimer] Document PiP failed, trying fallback popup:", error);
-    } finally {
-      openingRef.current = false;
-    }
-
-    if (win) {
-      attachTarget(win, "pip");
-      try {
-        win.focus();
-      } catch {
-        /* Focus may be blocked */
+      if (!openPopupFallback(preferredMode)) {
+        showNoticeToast("Mini Timer could not open — allow pop-ups and try again.", "Mini Timer");
       }
-      return;
-    }
+    },
+    [attachTarget, openPopupFallback]
+  );
 
-    if (!openPopupFallback()) {
-      showNoticeToast("Mini Timer could not open — allow pop-ups and try again.", "Mini Timer");
-    }
-  }, [attachTarget, openPopupFallback]);
+  const handleModeChange = useCallback((nextMode: MiniTimerMode) => {
+    setMode(nextMode);
+    const current = targetRef.current;
+    if (current && !current.win.closed) resizeMiniWindow(current.win, nextMode);
+  }, []);
 
   const closeMiniTimer = useCallback(() => {
     const current = targetRef.current;
@@ -895,19 +1431,28 @@ export function MiniTimerProvider({ children }: { children: ReactNode }) {
     () => ({
       supported,
       open: target !== null,
-      openMiniTimer: () => {
-        void openMiniTimer();
+      mode,
+      openMiniTimer: (nextMode?: MiniTimerMode) => {
+        void openMiniTimer(nextMode);
       },
+      setMiniTimerMode: handleModeChange,
       closeMiniTimer,
     }),
-    [supported, target, openMiniTimer, closeMiniTimer]
+    [supported, target, mode, openMiniTimer, handleModeChange, closeMiniTimer]
   );
 
   return (
     <MiniTimerContext.Provider value={value}>
       {children}
       {target && target.win.document?.body
-        ? createPortal(<MiniTimerView targetWin={target.win} />, target.win.document.body)
+        ? createPortal(
+            <MiniTimerView
+              targetWin={target.win}
+              mode={mode}
+              onModeChange={handleModeChange}
+            />,
+            target.win.document.body
+          )
         : null}
     </MiniTimerContext.Provider>
   );
@@ -935,9 +1480,11 @@ function PiPIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
 
 export function MiniTimerButton({
   compact = false,
+  mode = "pomodoro",
   className = "",
 }: {
   compact?: boolean;
+  mode?: MiniTimerMode;
   className?: string;
 }) {
   const { supported, open, openMiniTimer } = useMiniTimer();
@@ -953,7 +1500,7 @@ export function MiniTimerButton({
   return (
     <button
       type="button"
-      onClick={openMiniTimer}
+      onClick={() => openMiniTimer(mode)}
       title={title}
       aria-label={compact ? "Pop out mini timer" : undefined}
       className={`${base} ${className}`}

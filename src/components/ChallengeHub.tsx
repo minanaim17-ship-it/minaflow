@@ -100,11 +100,19 @@ function statusLabel(row: SharedChallengeRecord, memberId: string): string {
 }
 
 function statusChipClass(label: string): string {
-  if (label === "Finished") return "border-emerald-400/35 bg-emerald-400/15 text-emerald-200";
-  if (label === "Withdrew") return "border-rose-400/35 bg-rose-400/15 text-rose-200";
-  if (label === "Focusing") return "border-indigo-400/35 bg-indigo-400/15 text-indigo-200";
-  if (label === "Waiting") return "border-amber-400/35 bg-amber-400/15 text-amber-200";
-  return "border-white/10 bg-surface text-slate-300";
+  if (label === "Finished") {
+    return "mf-challenge-chip is-finished border-emerald-400/35 bg-emerald-400/15 text-emerald-200";
+  }
+  if (label === "Withdrew") {
+    return "mf-challenge-chip is-withdrew border-rose-400/35 bg-rose-400/15 text-rose-200";
+  }
+  if (label === "Focusing") {
+    return "mf-challenge-chip is-focusing border-indigo-400/35 bg-indigo-400/15 text-indigo-200";
+  }
+  if (label === "Waiting") {
+    return "mf-challenge-chip is-waiting border-amber-400/35 bg-amber-400/15 text-amber-200";
+  }
+  return "mf-challenge-chip is-muted border-white/10 bg-surface text-slate-300";
 }
 
 async function resolveNames(ids: string[]): Promise<Record<string, string>> {
@@ -805,18 +813,18 @@ export default function ChallengeHub() {
             role="dialog"
             aria-modal="true"
             aria-label="Shared Challenge Hub"
-            className="mf-celebrate-pop my-auto w-full max-w-xl rounded-3xl border border-white/10 bg-[#0f172a] p-4 text-left text-white shadow-2xl sm:p-5"
+            className="mf-challenge-modal mf-celebrate-pop my-auto w-full max-w-xl rounded-3xl border border-white/10 bg-[#0f172a] p-4 text-left text-white shadow-2xl sm:p-5"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2.5">
                 <span
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-indigo-400/15 text-lg"
+                  className="mf-challenge-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-indigo-400/15 text-lg"
                   aria-hidden="true"
                 >
                   {isActiveView ? "⏱️" : isTerminalView ? "🏁" : "⚔️"}
                 </span>
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-white">
+                  <div className="mf-challenge-heading text-sm font-semibold text-white">
                     {isActiveView
                       ? "Shared Focus Session"
                       : modalChallenge && isTerminalView
@@ -831,7 +839,7 @@ export default function ChallengeHub() {
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
-                {isActiveView && <MiniTimerButton compact />}
+                {isActiveView && <MiniTimerButton compact mode="shared" />}
                 <button
                   type="button"
                   onClick={handleCloseModal}
@@ -960,12 +968,12 @@ export default function ChallengeHub() {
                     {modalChallenge.title}
                   </div>
                 )}
-                <div className="rounded-3xl border border-indigo-400/25 bg-gradient-to-b from-indigo-500/15 to-transparent p-4 text-center">
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-indigo-200/90">
+                <div className="mf-challenge-timer-card rounded-3xl border border-indigo-400/25 bg-gradient-to-b from-indigo-500/15 to-transparent p-4 text-center">
+                  <div className="mf-challenge-eyebrow text-[10px] font-semibold uppercase tracking-[0.18em] text-indigo-200/90">
                     Synced shared timer
                   </div>
                   <div
-                    className="mt-2 text-5xl font-extrabold tabular-nums tracking-tight text-white sm:text-6xl"
+                    className="mf-challenge-clock mt-2 text-5xl font-extrabold tabular-nums tracking-tight text-white sm:text-6xl"
                     aria-live="off"
                   >
                     {formatClock(activeClock.remaining)}
