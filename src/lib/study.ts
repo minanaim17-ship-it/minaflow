@@ -3,7 +3,8 @@ import { awardPoints, showNoticeToast } from "@/lib/gamification";
 import { triggerCompanionReaction } from "@/lib/companion";
 import { announceFocusReward } from "@/lib/automotiveFx";
 import { triggerAlarm, stopAlarm } from "@/lib/alarm";
-import { scheduleSocialSync } from "@/lib/social";
+import { notifySocialUpdated, scheduleSocialSync, syncDailyStats } from "@/lib/social";
+import { STUDY_SESSION_LOGGED_EVENT } from "@/lib/studyEvents";
 import {
   FOCUS_ROUNDS_PER_CYCLE,
   getFocusPausePenaltyPoints,
@@ -775,6 +776,194 @@ async function pushSession(session: Session) {
       });
     }
   } catch { /* kept locally */ }
+}
+
+const SHARED_FOCUS_LEDGER_KEY = "minaflow.study.sharedFocusLogged.v1";
+
+function deterministicUuid(seed: string): string {
+  let h1 = 1779033703;
+  let h2 = 3144134277;
+  let h3 = 1013904242;
+  let h4 = 2773480762;
+  for (let i = 0; i < seed.length; i += 1) {
+    const k = seed.charCodeAt(i);
+    h1 = h2 ^ Math.imul(h1 ^ k, 597399067);
+    h2 = h3 ^ Math.imul(h2 ^ k, 2869860233);
+    h3 = h4 ^ Math.imul(h3 ^ k, 951274213);
+    h4 = h1 ^ Math.imul(h4 ^ k, 2716044179);
+  }
+  h1 = Math.imul(h3 ^ (h1 >>> 18), 597399067);
+  h2 = Math.imul(h4 ^ (h2 >>> 22), 2869860233);
+  h3 = Math.imul(h1 ^ (h3 >>> 17), 951274213);
+  h4 = Math.imul(h2 ^ (h4 >>> 19), 2716044179);
+  h1 ^= h2 ^ h3 ^ h4;
+  h2 ^= h1;
+  h3 ^= h1;
+  h4 ^= h1;
+  const hex = [h1, h2, h3, h4]
+    .map((part) => (part >>> 0).toString(16).padStart(8, "0"))
+    .join("");
+  const chars = hex.split("");
+  chars[12] = "5";
+  chars[16] = ((parseInt(chars[16], 16) & 0x3) | 0x8).toString(16);
+  return `${chars.slice(0, 8).join("")}-${chars.slice(8, 12).join("")}-${chars.slice(12, 16).join("")}-${chars.slice(16, 20).join("")}-${chars.slice(20).join("")}`;
+}
+
+function readSharedFocusLedger(): Set<string> {
+  const raw = lsGet(SHARED_FOCUS_LEDGER_KEY);
+  if (!raw) return new Set();
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((item): item is string => typeof item === "string"));
+  } catch {
+    return new Set();
+  }
+}
+
+function rememberSharedFocusLogged(sessionId: string) {
+  const ledger = readSharedFocusLedger();
+  if (ledger.has(sessionId)) return;
+  ledger.add(sessionId);
+  lsSet(SHARED_FOCUS_LEDGER_KEY, JSON.stringify(Array.from(ledger).slice(-200)));
+}
+
+function isDuplicateRowError(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  const message = (error.message ?? "").toLowerCase();
+  return error.code === "23505" || message.includes("duplicate key");
+}
+
+let sharedFocusRefreshTimer: number | null = null;
+
+function scheduleSharedFocusRefresh() {
+  if (typeof window === "undefined") {
+    void syncDailyStats()
+      .then(() => notifySocialUpdated())
+      .catch(() => notifySocialUpdated());
+    return;
+  }
+  if (sharedFocusRefreshTimer !== null) window.clearTimeout(sharedFocusRefreshTimer);
+  sharedFocusRefreshTimer = window.setTimeout(() => {
+    sharedFocusRefreshTimer = null;
+    window.dispatchEvent(
+      new CustomEvent(STUDY_SESSION_LOGGED_EVENT, { detail: { source: "shared-focus" } })
+    );
+    void syncDailyStats()
+      .then(() => notifySocialUpdated())
+      .catch(() => notifySocialUpdated());
+  }, 250);
+}
+
+export type SharedFocusLogInput = {
+  challengeId: string;
+  userId: string;
+  durationMinutes: number;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  title?: string | null;
+};
+
+export type SharedFocusLogResult = {
+  logged: boolean;
+  error?: string;
+};
+
+/**
+ * Logs a completed shared focus challenge into the same focus-session store as
+ * solo Pomodoro sessions. The deterministic primary key makes retries, reloads,
+ * and multiple online devices idempotent for each participant.
+ */
+export async function logSharedFocusSession(
+  input: SharedFocusLogInput
+): Promise<SharedFocusLogResult> {
+  const challengeId = typeof input.challengeId === "string" ? input.challengeId.trim() : "";
+  const userId = typeof input.userId === "string" ? input.userId.trim() : "";
+  const durationMinutes = Math.round(Number(input.durationMinutes));
+  if (!challengeId || !userId || !Number.isFinite(durationMinutes) || durationMinutes <= 0) {
+    return { logged: false, error: "Invalid shared focus session." };
+  }
+
+  const seconds = Math.max(1, durationMinutes * 60);
+  const sessionId = deterministicUuid(
+    `shared-focus-session:${userId.toLowerCase()}:${challengeId.toLowerCase()}`
+  );
+
+  if (readSharedFocusLedger().has(sessionId)) {
+    return { logged: true };
+  }
+
+  const finishedMs = input.finishedAt ? Date.parse(input.finishedAt) : NaN;
+  const startedRaw = input.startedAt ? Date.parse(input.startedAt) : NaN;
+  const startedMs = Number.isFinite(startedRaw)
+    ? startedRaw
+    : Number.isFinite(finishedMs)
+    ? finishedMs - seconds * 1000
+    : Date.now();
+  const startedAt = new Date(startedMs).toISOString();
+  const title = typeof input.title === "string" ? input.title.trim() : "";
+  const subjectName = (title ? `Shared Focus · ${title}` : "Shared Focus Session").slice(0, 90);
+
+  const session: Session = {
+    id: sessionId,
+    subjectId: null,
+    subjectName,
+    kind: "focus",
+    seconds,
+    startedAt,
+  };
+
+  const localState = loadState();
+  if (!localState.sessions.some((item) => item.id === sessionId)) {
+    saveState({
+      ...localState,
+      sessions: [session, ...localState.sessions].slice(0, 400),
+    });
+  }
+
+  let persisted = false;
+  let remoteError: string | null = null;
+  try {
+    const sb = supabaseBrowser();
+    const { error } = await sb.from("study_sessions").insert({
+      id: session.id,
+      subject_id: null,
+      subject_name: session.subjectName,
+      kind: "focus",
+      seconds: session.seconds,
+      started_at: session.startedAt,
+    });
+    if (!error || isDuplicateRowError(error)) {
+      persisted = true;
+    } else if (isMissingTableError(error)) {
+      const { error: fallbackError } = await sb.from("focus_sessions").insert({
+        id: session.id,
+        kind: "focus",
+        seconds: session.seconds,
+        started_at: session.startedAt,
+      });
+      if (!fallbackError || isDuplicateRowError(fallbackError)) {
+        persisted = true;
+      } else {
+        remoteError = fallbackError.message;
+      }
+    } else {
+      remoteError = error.message;
+    }
+  } catch (e) {
+    remoteError = e instanceof Error ? e.message : "Could not save shared focus session.";
+  }
+
+  if (!persisted) {
+    return {
+      logged: false,
+      error: remoteError ?? "Could not save shared focus session.",
+    };
+  }
+
+  rememberSharedFocusLogged(sessionId);
+  scheduleSharedFocusRefresh();
+  return { logged: true };
 }
 
 function celebrate(session: Session) {

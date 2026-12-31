@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { STUDY_SESSION_LOGGED_EVENT } from "@/lib/studyEvents";
 import { jsPDF } from "jspdf";
 import {
   AlertTriangleIcon,
@@ -497,8 +498,15 @@ export default function ReportPage() {
   const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
+  const [refreshTick, setRefreshTick] = useState(0);
 
   const sb = useMemo(() => supabaseBrowser(), []);
+
+  useEffect(() => {
+    const onSessionLogged = () => setRefreshTick((value) => value + 1);
+    window.addEventListener(STUDY_SESSION_LOGGED_EVENT, onSessionLogged);
+    return () => window.removeEventListener(STUDY_SESSION_LOGGED_EVENT, onSessionLogged);
+  }, []);
 
   const shift = useCallback((delta: number) => {
     const d = new Date(year, month + delta, 1);
@@ -514,7 +522,7 @@ export default function ReportPage() {
       .then((r) => { if (!cancelled) { setReport(r); setLoading(false); } })
       .catch((e) => { if (!cancelled) { setErr(String(e?.message ?? e)); setLoading(false); } });
     return () => { cancelled = true; };
-  }, [sb, year, month]);
+  }, [sb, year, month, refreshTick]);
 
   return (
     <div className="space-y-5">

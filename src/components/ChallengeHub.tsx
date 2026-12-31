@@ -17,6 +17,7 @@ import {
   useGamification,
 } from "@/lib/gamification";
 import { getFocusRewardForMinutes } from "@/lib/rewardsPolicy";
+import { logSharedFocusSession } from "@/lib/study";
 import { setActiveSharedChallenge } from "@/lib/activeSharedChallenge";
 import { MiniTimerButton } from "@/components/MiniTimer";
 import { FocusMusicPanel } from "@/components/FocusMusicPanel";
@@ -419,6 +420,9 @@ export default function ChallengeHub() {
   const rewardingRef = useRef<Set<string>>(new Set());
   const pointsSyncRef = useRef<Set<string>>(new Set());
   const completeAttemptRef = useRef<Map<string, number>>(new Map());
+  const sharedFocusLogRef = useRef<Set<string>>(new Set());
+  const sharedFocusLogAttemptsRef = useRef<Map<string, number>>(new Map());
+  const sharedFocusRetryRef = useRef<number | null>(null);
   const rollTimerRef = useRef<number | null>(null);
   const lastLoadErrorRef = useRef<string | null>(null);
 
@@ -645,6 +649,9 @@ export default function ChallengeHub() {
   useEffect(() => {
     return () => {
       if (rollTimerRef.current !== null) window.clearTimeout(rollTimerRef.current);
+      if (sharedFocusRetryRef.current !== null) {
+        window.clearTimeout(sharedFocusRetryRef.current);
+      }
     };
   }, []);
 
@@ -830,6 +837,34 @@ export default function ChallengeHub() {
       if (retryTimer !== null) window.clearTimeout(retryTimer);
     };
   }, [active, uid, upsertRow]);
+
+  // Log completed shared focus sessions into each participant's Pomodoro history.
+  useEffect(() => {
+    if (!uid) return;
+    for (const row of rows) {
+      if (row.status !== "completed") continue;
+      if (sharedFocusLogRef.current.has(row.id)) continue;
+      sharedFocusLogRef.current.add(row.id);
+      void logSharedFocusSession({
+        challengeId: row.id,
+        userId: uid,
+        durationMinutes: row.duration_minutes,
+        startedAt: row.started_at,
+        finishedAt: row.finished_at,
+        title: row.title,
+      }).then((res) => {
+        if (res.logged) return;
+        sharedFocusLogRef.current.delete(row.id);
+        const attempts = (sharedFocusLogAttemptsRef.current.get(row.id) ?? 0) + 1;
+        sharedFocusLogAttemptsRef.current.set(row.id, attempts);
+        if (attempts >= 4 || sharedFocusRetryRef.current !== null) return;
+        sharedFocusRetryRef.current = window.setTimeout(() => {
+          sharedFocusRetryRef.current = null;
+          setResultClockTick((value) => value + 1);
+        }, 10000);
+      });
+    }
+  }, [rows, uid, resultClockTick]);
 
   // Award normal Pomodoro focus reward once per user/device when both finish.
   useEffect(() => {
