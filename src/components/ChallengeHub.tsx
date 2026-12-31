@@ -9,6 +9,8 @@ import {
 import { getFocusRewardForMinutes } from "@/lib/rewardsPolicy";
 import { setActiveSharedChallenge } from "@/lib/activeSharedChallenge";
 import { MiniTimerButton } from "@/components/MiniTimer";
+import { FocusMusicPanel } from "@/components/FocusMusicPanel";
+import { useFocusMusic } from "@/components/FocusMusicProvider";
 import { isPrivatePairEmail } from "@/lib/privatePairConfig";
 import { useAuthUser } from "@/lib/useAuthUser";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -173,6 +175,7 @@ export default function ChallengeHub() {
   const uid = auth.uid;
   const pairMember = auth.ready && isPrivatePairEmail(auth.email);
   const game = useGamification();
+  const music = useFocusMusic();
   const [rows, setRows] = useState<SharedChallengeRecord[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -837,21 +840,48 @@ export default function ChallengeHub() {
   return (
     <>
       {!showModal && active && (
-        <button
-          type="button"
-          onClick={handleReopenActiveSession}
-          className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-3 z-[60] inline-flex max-w-[calc(100vw-1.5rem)] items-center gap-2 rounded-full border border-indigo-400/40 bg-[#111827]/95 px-3 py-2 text-[11px] font-semibold text-indigo-100 shadow-glow backdrop-blur-md transition active:scale-95 hover:border-indigo-400/70 sm:right-6 md:bottom-6"
-          aria-label={`Reopen shared focus session with ${activeOtherName}, ${formatClock(activeClock.remaining)} remaining`}
-          title="Reopen Shared Focus Session"
-        >
-          <span className="mf-challenge-pulse-dot h-2 w-2 shrink-0 rounded-full bg-indigo-300" aria-hidden="true" />
-          <span className="min-w-0 truncate text-[11px] font-semibold text-indigo-100">
-            Shared Focus · {activeOtherName}
-          </span>
-          <span className="shrink-0 tabular-nums text-xs font-bold text-white">
-            {formatClock(activeClock.remaining)}
-          </span>
-        </button>
+        <div className="pointer-events-none fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-3 z-[60] flex max-w-[calc(100vw-1.5rem)] items-center gap-1 rounded-full border border-indigo-400/40 bg-[#111827]/95 p-1 text-[11px] font-semibold text-indigo-100 shadow-glow backdrop-blur-md sm:right-6 md:bottom-6">
+          <button
+            type="button"
+            onClick={handleReopenActiveSession}
+            className="pointer-events-auto inline-flex min-w-0 items-center gap-2 rounded-full px-2.5 py-1.5 text-left transition active:scale-95 hover:bg-white/5"
+            aria-label={`Reopen shared focus session with ${activeOtherName}, ${formatClock(activeClock.remaining)} remaining`}
+            title="Reopen Shared Focus Session"
+          >
+            <span className="mf-challenge-pulse-dot h-2 w-2 shrink-0 rounded-full bg-indigo-300" aria-hidden="true" />
+            <span className="min-w-0 truncate text-[11px] font-semibold text-indigo-100">
+              Shared Focus · {activeOtherName}
+            </span>
+            <span className="shrink-0 tabular-nums text-xs font-bold text-white">
+              {formatClock(activeClock.remaining)}
+            </span>
+          </button>
+          {music.currentTrack && (
+            <div
+              className="pointer-events-auto flex shrink-0 items-center gap-0.5 border-l border-white/10 pl-1"
+              aria-label="Focus music controls"
+            >
+              <button
+                type="button"
+                onClick={music.togglePlay}
+                aria-label={music.isPlaying ? "Pause focus music" : "Play focus music"}
+                title={music.isPlaying ? "Pause music" : "Play music"}
+                className="rounded-full px-1.5 py-1 text-[11px] text-indigo-100 transition hover:bg-white/10 active:scale-95"
+              >
+                {music.isPlaying ? "❚❚" : "▶"}
+              </button>
+              <button
+                type="button"
+                onClick={music.playNext}
+                aria-label="Next focus track"
+                title="Next track"
+                className="rounded-full px-1.5 py-1 text-[11px] text-indigo-100 transition hover:bg-white/10 active:scale-95"
+              >
+                ⏭
+              </button>
+            </div>
+          )}
+        </div>
       )}
 
       {showModal && (
@@ -1092,6 +1122,8 @@ export default function ChallengeHub() {
                     Time&apos;s up — finishing your shared session…
                   </div>
                 )}
+
+                <FocusMusicPanel scope="shared" partnerName={otherName} />
 
                 {forfeitConfirmId === modalChallenge.id ? (
                   <div className="rounded-2xl border border-rose-400/35 bg-rose-400/10 p-3.5">

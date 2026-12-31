@@ -29,6 +29,7 @@ import {
   usePomodoroAlarm,
 } from "@/lib/alarm";
 import AlarmSettings from "@/components/AlarmSettings";
+import { FocusMusicPanel } from "@/components/FocusMusicPanel";
 import { MiniTimerButton } from "@/components/MiniTimer";
 import { BellIcon, StopIcon, TrashIcon } from "@/components/Icons";
 import { EngineeringCarTrack, PitTelemetry } from "@/components/EngineeringThemeUI";
@@ -667,6 +668,8 @@ export default function StudyPage() {
               aria-hidden="true"
             />
           </section>
+
+          <FocusMusicPanel scope="personal" className="mt-4" />
 
           {/* Alarm sound settings */}
           <AlarmSettings />
