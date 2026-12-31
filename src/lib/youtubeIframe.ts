@@ -18,8 +18,10 @@ export type YTPlayerLike = {
   cuePlaylist?: (options: YTPlaylistOptions) => void;
   nextVideo?: () => void;
   previousVideo?: () => void;
+  playVideoAt?: (index: number) => void;
   setShuffle?: (shuffle: boolean) => void;
   setLoop?: (loop: boolean) => void;
+  setPlaybackQuality?: (quality: string) => void;
   getPlaylist?: () => string[];
   getPlaylistIndex?: () => number;
   getVideoData?: () => { video_id?: string; title?: string } | undefined;
@@ -155,8 +157,8 @@ export function createYouTubePlayer(
 
         try {
           player = new YT.Player(element, {
-            width: "320",
-            height: "180",
+            width: "200",
+            height: "112",
             videoId: "",
             playerVars: {
               autoplay: 0,
