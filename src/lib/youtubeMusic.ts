@@ -320,7 +320,7 @@ export async function fetchYouTubePlaylistTracks(
   }
 }
 
-function parseTrackRow(row: unknown): MusicTrack | null {
+export function parseMusicTrackRow(row: unknown): MusicTrack | null {
   if (!row || typeof row !== "object") return null;
   const raw = row as Record<string, unknown>;
   const id = typeof raw.id === "string" ? raw.id : "";
@@ -389,7 +389,7 @@ export async function fetchMusicTracks(
   }
 
   const tracks = (Array.isArray(data) ? data : [])
-    .map(parseTrackRow)
+    .map(parseMusicTrackRow)
     .filter((track): track is MusicTrack => Boolean(track));
 
   return { tracks: sortMusicTracks(tracks), error: null };
@@ -438,7 +438,7 @@ export async function insertMusicTracks(
   }
 
   const tracks = (Array.isArray(data) ? data : [])
-    .map(parseTrackRow)
+    .map(parseMusicTrackRow)
     .filter((track): track is MusicTrack => Boolean(track));
 
   return { tracks: sortMusicTracks(tracks), error: null };

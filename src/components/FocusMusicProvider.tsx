@@ -29,6 +29,7 @@ import {
   getYouTubeFallbackTitle,
   insertMusicTracks,
   isPlaylistStorageId,
+  parseMusicTrackRow,
   parseStoredYouTubeId,
   sortMusicTracks,
   toYouTubeStorageId,
@@ -108,8 +109,7 @@ type FocusMusicContextValue = {
   livePlaylistPosition: { index: number; total: number } | null;
   queue: MusicTrack[];
   isPlaying: boolean;
-  positionSec: number;
-  durationSec: number;
+  getPlaybackProgress: () => { positionSec: number; durationSec: number };
   volume: number;
   shuffle: boolean;
   loopMode: LoopMode;
@@ -146,6 +146,10 @@ const YouTubePlayerHost = memo(function YouTubePlayerHost({
     <div
       ref={hostRef}
       aria-hidden="true"
+      style={{
+        contain: "strict",
+        transform: "translateZ(0)",
+      }}
       className="pointer-events-none fixed bottom-0 right-0 z-[-1] h-[112px] w-[200px] overflow-hidden opacity-0"
     />
   );
@@ -289,8 +293,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     total: number;
   } | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [positionSec, setPositionSec] = useState(0);
-  const [durationSec, setDurationSec] = useState(0);
   const [volume, setVolumeState] = useState(70);
   const [shuffle, setShuffleState] = useState(false);
   const [loopMode, setLoopModeState] = useState<LoopMode>("off");
@@ -319,18 +321,14 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     shared: null,
     personal: null,
   });
-  const refreshTimersRef = useRef<Record<MusicScope, number | null>>({
-    shared: null,
-    personal: null,
-  });
   const activeScopeRef = useRef<MusicScope | null>(activeScope);
   const currentTrackRef = useRef<MusicTrack | null>(currentTrack);
   const liveVideoTitleRef = useRef<string | null>(liveVideoTitle);
   const livePlaylistPositionKeyRef = useRef<string | null>(null);
   const queueRef = useRef<MusicTrack[]>([]);
   const isPlayingRef = useRef(isPlaying);
-  const positionSecRef = useRef(positionSec);
-  const durationSecRef = useRef(durationSec);
+  const positionSecRef = useRef(0);
+  const durationSecRef = useRef(0);
   const volumeRef = useRef(volume);
   const shuffleRef = useRef(shuffle);
   const loopModeRef = useRef(loopMode);
@@ -382,8 +380,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   currentTrackRef.current = currentTrack;
   liveVideoTitleRef.current = liveVideoTitle;
   isPlayingRef.current = isPlaying;
-  positionSecRef.current = positionSec;
-  durationSecRef.current = durationSec;
   volumeRef.current = volume;
   shuffleRef.current = shuffle;
   loopModeRef.current = loopMode;
@@ -487,18 +483,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     []
   );
 
-  const scheduleRefresh = useCallback(
-    (scope: MusicScope) => {
-      const existing = refreshTimersRef.current[scope];
-      if (existing != null) window.clearTimeout(existing);
-      refreshTimersRef.current[scope] = window.setTimeout(() => {
-        refreshTimersRef.current[scope] = null;
-        void loadScopeTracks(scope, true);
-      }, 300);
-    },
-    [loadScopeTracks]
-  );
-
   useEffect(() => {
     if (previousUidRef.current === uid) return;
     previousUidRef.current = uid;
@@ -539,7 +523,7 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     lastSyncKeyRef.current = null;
     lastSyncByHostRef.current.clear();
     if (sessionId && uidRef.current) {
-      void loadScopeTracks("shared", true);
+      void loadScopeTracks("shared");
     }
   }, [sessionId, uid, loadScopeTracks]);
 
@@ -598,11 +582,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
         window.clearTimeout(playlistEndTimerRef.current);
         playlistEndTimerRef.current = null;
       }
-      (["shared", "personal"] as MusicScope[]).forEach((scope) => {
-        const timer = refreshTimersRef.current[scope];
-        if (timer != null) window.clearTimeout(timer);
-        refreshTimersRef.current[scope] = null;
-      });
       try {
         playerRef.current?.destroy?.();
       } catch {
@@ -622,6 +601,55 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!uid) return;
     const sb = supabaseBrowser();
+
+    const applyScopeChange = (
+      scope: MusicScope,
+      updater: (current: MusicTrack[]) => MusicTrack[]
+    ) => {
+      if (!loadedRef.current[scope]) return;
+      const current = tracksRef.current[scope];
+      const updated = updater(current);
+      if (updated === current) return;
+      const next = sortMusicTracks(updated);
+      if (
+        next.length === current.length &&
+        next.every((track, index) => track === current[index])
+      ) {
+        return;
+      }
+      tracksRef.current = { ...tracksRef.current, [scope]: next };
+      setTracksByScope((prev) => ({ ...prev, [scope]: next }));
+    };
+
+    const upsertScopeTrack = (scope: MusicScope, track: MusicTrack) => {
+      applyScopeChange(scope, (current) => {
+        const index = current.findIndex((entry) => entry.id === track.id);
+        if (index < 0) return [...current, track];
+        const previous = current[index];
+        if (
+          previous.title === track.title &&
+          previous.youtube_id === track.youtube_id &&
+          previous.added_by === track.added_by &&
+          previous.added_by_name === track.added_by_name &&
+          previous.is_shared === track.is_shared &&
+          previous.sort_order === track.sort_order &&
+          previous.created_at === track.created_at
+        ) {
+          return current;
+        }
+        const next = current.slice();
+        next[index] = track;
+        return next;
+      });
+    };
+
+    const removeScopeTrack = (scope: MusicScope, trackId: string) => {
+      applyScopeChange(scope, (current) => {
+        const next = current.filter((entry) => entry.id !== trackId);
+        return next.length === current.length ? current : next;
+      });
+    };
+
     const channel = sb
       .channel(`shared-music-tracks:${uid}`)
       .on(
@@ -629,60 +657,49 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
         { event: "*", schema: "public", table: "shared_music_tracks" },
         (payload) => {
           const raw = payload as unknown as {
+            eventType?: string;
             new?: Record<string, unknown>;
             old?: Record<string, unknown>;
           };
-          const row = raw.new ?? raw.old;
-          if (!row) return;
-          if (row.is_shared === true) {
-            if (loadedRef.current.shared || sessionIdRef.current) {
-              scheduleRefresh("shared");
-            }
-          } else if (row.added_by === uidRef.current) {
-            if (loadedRef.current.personal) scheduleRefresh("personal");
+          const eventType =
+            raw.eventType ??
+            (raw.new && raw.old
+              ? "UPDATE"
+              : raw.new
+                ? "INSERT"
+                : "DELETE");
+
+          if (eventType === "DELETE") {
+            const oldId =
+              raw.old && typeof raw.old.id === "string" ? raw.old.id : null;
+            if (!oldId) return;
+            removeScopeTrack("shared", oldId);
+            removeScopeTrack("personal", oldId);
+            return;
           }
+
+          const track = parseMusicTrackRow(raw.new ?? raw.old);
+          if (!track) return;
+          const targetScope: MusicScope | null = track.is_shared
+            ? "shared"
+            : track.added_by === uidRef.current
+              ? "personal"
+              : null;
+
+          if (eventType === "UPDATE") {
+            if (targetScope !== "shared") removeScopeTrack("shared", track.id);
+            if (targetScope !== "personal") {
+              removeScopeTrack("personal", track.id);
+            }
+          }
+          if (targetScope) upsertScopeTrack(targetScope, track);
         }
       )
       .subscribe();
     return () => {
       void sb.removeChannel(channel);
     };
-  }, [uid, scheduleRefresh]);
-
-  useEffect(() => {
-    if (!currentTrack) return;
-    const timer = window.setInterval(() => {
-      const player = playerRef.current;
-      if (!player) return;
-      try {
-        const time = player.getCurrentTime?.();
-        if (typeof time === "number" && Number.isFinite(time)) {
-          positionSecRef.current = time;
-          setPositionSec(time);
-        }
-        const duration = player.getDuration?.();
-        if (
-          typeof duration === "number" &&
-          Number.isFinite(duration) &&
-          duration > 0
-        ) {
-          durationSecRef.current = duration;
-          setDurationSec(duration);
-        }
-        if (isPlaylistStorageId(currentTrackRef.current?.youtube_id)) {
-          const index = player.getPlaylistIndex?.();
-          if (typeof index === "number" && Number.isFinite(index) && index >= 0) {
-            playlistIndexRef.current = Math.floor(index);
-          }
-        }
-        refreshLiveVideoTitle(player);
-        refreshLivePlaylistPosition(player);
-      } catch {
-        // Player may still be initializing.
-      }
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [currentTrack]);
+  }, [uid]);
 
   function clearAutoplayCheck() {
     if (autoplayTimerRef.current != null) {
@@ -800,6 +817,38 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       // Player may still be initializing.
     }
     return null;
+  }
+
+  function readPlayerDuration(player: YTPlayerLike | null): number | null {
+    if (!player) return null;
+    try {
+      const duration = player.getDuration?.();
+      if (
+        typeof duration === "number" &&
+        Number.isFinite(duration) &&
+        duration > 0
+      ) {
+        return duration;
+      }
+    } catch {
+      // Player may still be initializing.
+    }
+    return null;
+  }
+
+  function updatePlaybackRefsFromPlayer(player: YTPlayerLike | null) {
+    const time = readPlayerCurrentTime(player);
+    if (time != null) positionSecRef.current = time;
+    const duration = readPlayerDuration(player);
+    if (duration != null) durationSecRef.current = duration;
+  }
+
+  function getPlaybackProgress(): { positionSec: number; durationSec: number } {
+    updatePlaybackRefsFromPlayer(playerRef.current);
+    return {
+      positionSec: positionSecRef.current,
+      durationSec: durationSecRef.current,
+    };
   }
 
   function readPlayerState(player: YTPlayerLike | null): number {
@@ -953,7 +1002,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       ? Math.max(0, startSeconds)
       : 0;
     positionSecRef.current = safeStart;
-    setPositionSec(safeStart);
 
     try {
       const player = await ensurePlayer();
@@ -1113,6 +1161,12 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   }
 
   function handlePlayerStateChange(state: number) {
+    const player = playerRef.current;
+    if (player) {
+      updatePlaybackRefsFromPlayer(player);
+      refreshLiveVideoTitle(player);
+      refreshLivePlaylistPosition(player);
+    }
     if (state === 3) return;
     if (state === 1) {
       if (!desiredPlayingRef.current) {
@@ -1126,8 +1180,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       clearAutoplayCheck();
       if (playerRef.current) {
         applyLowBandwidthQuality(playerRef.current);
-        refreshLiveVideoTitle(playerRef.current);
-        refreshLivePlaylistPosition(playerRef.current);
       }
       isPlayingRef.current = true;
       setIsPlaying(true);
@@ -1312,9 +1364,7 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     currentTrackRef.current = track;
     setCurrentTrack(track);
     durationSecRef.current = 0;
-    setDurationSec(0);
     positionSecRef.current = start;
-    setPositionSec(start);
     setPlayerError(null);
     setNeedsUserGesture(false);
     pendingSyncRef.current = null;
@@ -1431,7 +1481,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       isPlayingRef.current = true;
       setIsPlaying(true);
       positionSecRef.current = 0;
-      setPositionSec(0);
       setNeedsUserGesture(false);
       setPlayerError(null);
       pendingSyncRef.current = null;
@@ -1554,10 +1603,8 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     pendingSyncRef.current = payload.isPlaying ? payload : null;
     if (!sameSourceLoaded) {
       durationSecRef.current = 0;
-      setDurationSec(0);
     }
     positionSecRef.current = target;
-    setPositionSec(target);
 
     if (sameSourceLoaded && player) {
       clearAutoplayCheck();
@@ -1796,7 +1843,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       isPlayingRef.current = false;
       setIsPlaying(false);
       positionSecRef.current = pos;
-      setPositionSec(pos);
       try {
         player.pauseVideo();
       } catch {
@@ -2042,13 +2088,13 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   function seekTo(seconds: number) {
     const track = currentTrackRef.current;
     if (!track) return;
-    const duration = durationSecRef.current;
+    const duration =
+      readPlayerDuration(playerRef.current) ?? durationSecRef.current;
     const target = Math.max(
       0,
       duration > 0 ? Math.min(seconds, duration) : seconds
     );
     positionSecRef.current = target;
-    setPositionSec(target);
     try {
       playerRef.current?.seekTo?.(target, true);
     } catch {
@@ -2086,7 +2132,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     setNeedsUserGesture(false);
     setPlayerError(null);
     positionSecRef.current = target;
-    setPositionSec(target);
     playlistIndexRef.current = playlistIndex;
     const syncTitle =
       pending?.title ??
@@ -2471,8 +2516,7 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     livePlaylistPosition,
     queue,
     isPlaying,
-    positionSec,
-    durationSec,
+    getPlaybackProgress,
     volume,
     shuffle,
     loopMode,

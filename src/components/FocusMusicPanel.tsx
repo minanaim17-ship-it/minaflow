@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useFocusMusic } from "@/components/FocusMusicProvider";
 import {
   isPlaylistStorageId,
@@ -23,6 +24,247 @@ function loopLabel(mode: LoopMode): string {
   return "Loop Off";
 }
 
+type PlaybackProgressProps = {
+  active: boolean;
+  isPlaying: boolean;
+  trackKey: string;
+  statusLabel: string;
+  synced: boolean;
+  getProgress: () => { positionSec: number; durationSec: number };
+  onSeek: (seconds: number) => void;
+  children?: ReactNode;
+};
+
+function PlaybackProgress({
+  active,
+  isPlaying,
+  trackKey,
+  statusLabel,
+  synced,
+  getProgress,
+  onSeek,
+  children,
+}: PlaybackProgressProps) {
+  const [progress, setProgress] = useState({ positionSec: 0, durationSec: 0 });
+  const [pageVisible, setPageVisible] = useState(() =>
+    typeof document === "undefined"
+      ? true
+      : document.visibilityState !== "hidden"
+  );
+  const [inView, setInView] = useState(true);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const getProgressRef = useRef(getProgress);
+  getProgressRef.current = getProgress;
+  const onSeekRef = useRef(onSeek);
+  onSeekRef.current = onSeek;
+
+  useEffect(() => {
+    const syncVisibility = () =>
+      setPageVisible(document.visibilityState !== "hidden");
+    syncVisibility();
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", syncVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    const node = rootRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) setInView(entry.isIntersecting);
+      },
+      { threshold: 0.01 }
+    );
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!active || !pageVisible || !inView) return;
+    let cancelled = false;
+    const read = () => {
+      if (cancelled) return;
+      const next = getProgressRef.current();
+      const nextPosition = Number.isFinite(next.positionSec)
+        ? Math.max(0, next.positionSec)
+        : 0;
+      const nextDuration = Number.isFinite(next.durationSec)
+        ? Math.max(0, next.durationSec)
+        : 0;
+      setProgress((prev) =>
+        Math.abs(prev.positionSec - nextPosition) < 0.25 &&
+        Math.abs(prev.durationSec - nextDuration) < 0.25
+          ? prev
+          : { positionSec: nextPosition, durationSec: nextDuration }
+      );
+    };
+    read();
+    if (!isPlaying) {
+      return () => {
+        cancelled = true;
+      };
+    }
+    const timer = window.setInterval(read, 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [active, pageVisible, inView, isPlaying, trackKey]);
+
+  const duration = Math.floor(progress.durationSec);
+  const position = Math.floor(progress.positionSec);
+
+  return (
+    <div ref={rootRef}>
+      <div className="text-[10px] text-mute">
+        {statusLabel} · {formatClock(progress.positionSec)}
+        {progress.durationSec > 0
+          ? ` / ${formatClock(progress.durationSec)}`
+          : ""}
+        {synced ? " · synced" : ""}
+      </div>
+      {children}
+      {duration > 0 && (
+        <input
+          type="range"
+          min={0}
+          max={Math.max(1, duration)}
+          step={1}
+          value={Math.min(position, duration)}
+          onChange={(event) => {
+            const value = Number(event.target.value);
+            if (!Number.isFinite(value)) return;
+            setProgress((prev) => ({ ...prev, positionSec: value }));
+            onSeekRef.current(value);
+          }}
+          aria-label="Seek"
+          className="mt-2 h-1 w-full cursor-pointer accent-accent"
+        />
+      )}
+    </div>
+  );
+}
+
+type TrackRowProps = {
+  track: MusicTrack;
+  index: number;
+  scope: MusicScope;
+  isCurrent: boolean;
+  liveVideoTitle: string | null;
+  canDelete: boolean;
+  deleting: boolean;
+  isTogether: boolean;
+  onPlay: (track: MusicTrack) => void;
+  onRequestTogether: (track: MusicTrack) => void;
+  onDelete: (track: MusicTrack) => void;
+};
+
+const TrackRow = memo(function TrackRow({
+  track,
+  index,
+  scope,
+  isCurrent,
+  liveVideoTitle,
+  canDelete,
+  deleting,
+  isTogether,
+  onPlay,
+  onRequestTogether,
+  onDelete,
+}: TrackRowProps) {
+  const isPlaylist = isPlaylistStorageId(track.youtube_id);
+  const rowTitle =
+    isCurrent && isPlaylist && liveVideoTitle
+      ? liveVideoTitle
+      : track.title;
+  const displayId =
+    parseStoredYouTubeId(track.youtube_id)?.id ?? track.youtube_id;
+  return (
+    <div
+      aria-current={isCurrent ? "true" : undefined}
+      className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 ${
+        isCurrent
+          ? "border-accent/70 bg-accent/15"
+          : "border-white/10 bg-white/5"
+      }`}
+    >
+      <span
+        className={`w-4 shrink-0 text-right text-[10px] tabular-nums ${
+          isCurrent ? "font-semibold text-accentLight" : "text-mute"
+        }`}
+      >
+        {index + 1}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="min-w-0 truncate text-xs font-medium text-slate-100">
+            {rowTitle}
+          </span>
+          {isCurrent && (
+            <span className="shrink-0 rounded-full border border-accent/40 bg-accent/20 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-accentLight">
+              Now playing
+            </span>
+          )}
+          {isPlaylist && (
+            <span className="shrink-0 rounded-full border border-accent/40 bg-accent/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-accentLight">
+              Playlist
+            </span>
+          )}
+        </div>
+        <div className="truncate text-[10px] text-mute">
+          {track.added_by_name ? `Added by ${track.added_by_name}` : "YouTube"}{" "}
+          · {displayId}
+        </div>
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+        <button
+          type="button"
+          onClick={() => onPlay(track)}
+          title="Play solo"
+          aria-label={`Play ${track.title} solo`}
+          className="rounded-full border border-white/10 px-2 py-1 text-[10px] font-semibold text-slate-200 transition hover:border-accent/50 hover:text-white active:scale-95"
+        >
+          {scope === "shared" ? "Play (Solo)" : "Play"}
+        </button>
+        {scope === "shared" && (
+          <button
+            type="button"
+            onClick={() => onRequestTogether(track)}
+            title={
+              isTogether ? "Play together" : "Listen Together / Request"
+            }
+            aria-label={
+              isTogether
+                ? `Play ${track.title} together`
+                : `Request to listen to ${track.title} together`
+            }
+            className="rounded-full border border-accent/40 bg-accent/15 px-2 py-1 text-[10px] font-semibold text-accentLight transition hover:bg-accent/25 active:scale-95"
+          >
+            {isTogether ? "Play Together" : "Listen Together"}
+          </button>
+        )}
+        {canDelete && (
+          <button
+            type="button"
+            onClick={() => onDelete(track)}
+            disabled={deleting}
+            title="Delete track"
+            aria-label={`Delete ${track.title}`}
+            className="rounded-full border border-white/10 px-2 py-1 text-[10px] text-mute transition hover:border-bad/40 hover:text-rose-200 active:scale-95 disabled:opacity-40"
+          >
+            🗑
+          </button>
+        )}
+      </div>
+    </div>
+  );
+});
+
 export function FocusMusicPanel({
   scope,
   defaultOpen,
@@ -35,7 +277,7 @@ export function FocusMusicPanel({
   className?: string;
 }) {
   const music = useFocusMusic();
-  const [open, setOpen] = useState(defaultOpen ?? scope === "shared");
+  const [open, setOpen] = useState(defaultOpen ?? false);
   const [showImporter, setShowImporter] = useState(false);
   const [linksText, setLinksText] = useState("");
   const [singleTitle, setSingleTitle] = useState("");
@@ -46,6 +288,43 @@ export function FocusMusicPanel({
 
   const ensureTracksRef = useRef(music.ensureTracks);
   ensureTracksRef.current = music.ensureTracks;
+  const playTrackRef = useRef(music.playTrack);
+  playTrackRef.current = music.playTrack;
+  const requestTogetherRef = useRef(music.requestTogether);
+  requestTogetherRef.current = music.requestTogether;
+  const deleteTrackRef = useRef(music.deleteTrack);
+  deleteTrackRef.current = music.deleteTrack;
+  const deletingIdRef = useRef<string | null>(null);
+
+  const handlePlay = useCallback(
+    (track: MusicTrack) => {
+      playTrackRef.current(track, scope);
+    },
+    [scope]
+  );
+
+  const handleRequestTogether = useCallback((track: MusicTrack) => {
+    requestTogetherRef.current(track);
+  }, []);
+
+  const handleDelete = useCallback(
+    async (track: MusicTrack) => {
+      if (deletingIdRef.current) return;
+      deletingIdRef.current = track.id;
+      setDeletingId(track.id);
+      setFeedback(null);
+      setErrorFeedback(null);
+      try {
+        const result = await deleteTrackRef.current(scope, track);
+        if (result.error) setErrorFeedback(result.error);
+        else setFeedback("Track deleted.");
+      } finally {
+        deletingIdRef.current = null;
+        setDeletingId(null);
+      }
+    },
+    [scope]
+  );
 
   useEffect(() => {
     if (open && music.uid) {
@@ -63,8 +342,6 @@ export function FocusMusicPanel({
   const isTogether = scope === "shared" && music.playbackMode === "together";
   const loopText = loopLabel(music.loopMode);
   const hasNowPlaying = Boolean(music.currentTrack);
-  const duration = Math.floor(music.durationSec);
-  const position = Math.floor(music.positionSec);
   const showFallback = Boolean(music.playerError || music.needsUserGesture);
   const currentTrack = music.currentTrack;
   const queue = music.queue;
@@ -132,20 +409,6 @@ export function FocusMusicPanel({
       }
     } finally {
       setImporting(false);
-    }
-  }
-
-  async function handleDelete(track: MusicTrack) {
-    if (deletingId) return;
-    setDeletingId(track.id);
-    setFeedback(null);
-    setErrorFeedback(null);
-    try {
-      const result = await music.deleteTrack(scope, track);
-      if (result.error) setErrorFeedback(result.error);
-      else setFeedback("Track deleted.");
-    } finally {
-      setDeletingId(null);
     }
   }
 
@@ -250,20 +513,6 @@ export function FocusMusicPanel({
                       </span>
                     )}
                   </div>
-                  <div className="text-[10px] text-mute">
-                    {music.isPlaying
-                      ? "Playing"
-                      : music.needsUserGesture
-                        ? "Ready to play"
-                        : "Paused"}{" "}
-                    · {formatClock(music.positionSec)}
-                    {music.durationSec > 0
-                      ? ` / ${formatClock(music.durationSec)}`
-                      : ""}
-                    {music.activeScope === "shared" && isTogether
-                      ? " · synced"
-                      : ""}
-                  </div>
                   {(showQueuePreview || legacyPlaylistPosition) && (
                     <div className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-[10px] text-mute">
                       {showQueuePreview ? (
@@ -334,36 +583,37 @@ export function FocusMusicPanel({
                 </div>
               </div>
 
-              {showFallback && (
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warn/30 bg-warn/10 px-2 py-1.5 text-[11px] text-warn">
-                  <span className="min-w-0 flex-1">
-                    {music.playerError ||
-                      "Autoplay was blocked by your browser. Tap to continue in sync."}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={music.resumeAfterGesture}
-                    className="shrink-0 rounded-full bg-amber-400 px-2.5 py-1 text-[10px] font-semibold text-slate-950 transition hover:bg-amber-300 active:scale-95"
-                  >
-                    Play / Sync &amp; Play
-                  </button>
-                </div>
-              )}
-
-              {duration > 0 && (
-                <input
-                  type="range"
-                  min={0}
-                  max={Math.max(1, duration)}
-                  step={1}
-                  value={Math.min(position, duration)}
-                  onChange={(event) =>
-                    music.seekTo(Number(event.target.value))
-                  }
-                  aria-label="Seek"
-                  className="mt-2 h-1 w-full cursor-pointer accent-accent"
-                />
-              )}
+              <PlaybackProgress
+                active={open}
+                isPlaying={music.isPlaying}
+                trackKey={currentTrack.id}
+                statusLabel={
+                  music.isPlaying
+                    ? "Playing"
+                    : music.needsUserGesture
+                      ? "Ready to play"
+                      : "Paused"
+                }
+                synced={music.activeScope === "shared" && isTogether}
+                getProgress={music.getPlaybackProgress}
+                onSeek={music.seekTo}
+              >
+                {showFallback && (
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warn/30 bg-warn/10 px-2 py-1.5 text-[11px] text-warn">
+                    <span className="min-w-0 flex-1">
+                      {music.playerError ||
+                        "Autoplay was blocked by your browser. Tap to continue in sync."}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={music.resumeAfterGesture}
+                      className="shrink-0 rounded-full bg-amber-400 px-2.5 py-1 text-[10px] font-semibold text-slate-950 transition hover:bg-amber-300 active:scale-95"
+                    >
+                      Play / Sync &amp; Play
+                    </button>
+                  </div>
+                )}
+              </PlaybackProgress>
 
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <button
@@ -499,107 +749,27 @@ export function FocusMusicPanel({
               {scope === "shared" ? "shared" : "personal"} playlist.
             </p>
           ) : (
-            <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
+            <div className="max-h-64 space-y-1.5 overflow-y-auto pr-1">
               {tracks.map((track, index) => {
                 const isCurrent = currentTrack?.youtube_id === track.youtube_id;
-                const isPlaylist = isPlaylistStorageId(track.youtube_id);
-                const rowTitle =
-                  isCurrent && isPlaylist && music.liveVideoTitle
-                    ? music.liveVideoTitle
-                    : track.title;
-                const displayId =
-                  parseStoredYouTubeId(track.youtube_id)?.id ??
-                  track.youtube_id;
                 const canDelete = Boolean(
                   music.uid && track.added_by === music.uid
                 );
                 return (
-                  <div
+                  <TrackRow
                     key={track.id}
-                    aria-current={isCurrent ? "true" : undefined}
-                    className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 ${
-                      isCurrent
-                        ? "border-accent/70 bg-accent/15"
-                        : "border-white/10 bg-white/5"
-                    }`}
-                  >
-                    <span
-                      className={`w-4 shrink-0 text-right text-[10px] tabular-nums ${
-                        isCurrent
-                          ? "font-semibold text-accentLight"
-                          : "text-mute"
-                      }`}
-                    >
-                      {index + 1}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="min-w-0 truncate text-xs font-medium text-slate-100">
-                          {rowTitle}
-                        </span>
-                        {isCurrent && (
-                          <span className="shrink-0 rounded-full border border-accent/40 bg-accent/20 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-accentLight">
-                            Now playing
-                          </span>
-                        )}
-                        {isPlaylist && (
-                          <span className="shrink-0 rounded-full border border-accent/40 bg-accent/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-accentLight">
-                            Playlist
-                          </span>
-                        )}
-                      </div>
-                      <div className="truncate text-[10px] text-mute">
-                        {track.added_by_name
-                          ? `Added by ${track.added_by_name}`
-                          : "YouTube"}{" "}
-                        · {displayId}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
-                      <button
-                        type="button"
-                        onClick={() => music.playTrack(track, scope)}
-                        title="Play solo"
-                        aria-label={`Play ${track.title} solo`}
-                        className="rounded-full border border-white/10 px-2 py-1 text-[10px] font-semibold text-slate-200 transition hover:border-accent/50 hover:text-white active:scale-95"
-                      >
-                        {scope === "shared" ? "Play (Solo)" : "Play"}
-                      </button>
-                      {scope === "shared" && (
-                        <button
-                          type="button"
-                          onClick={() => music.requestTogether(track)}
-                          title={
-                            isTogether
-                              ? "Play together"
-                              : "Listen Together / Request"
-                          }
-                          aria-label={
-                            isTogether
-                              ? `Play ${track.title} together`
-                              : `Request to listen to ${track.title} together`
-                          }
-                          className="rounded-full border border-accent/40 bg-accent/15 px-2 py-1 text-[10px] font-semibold text-accentLight transition hover:bg-accent/25 active:scale-95"
-                        >
-                          {isTogether ? "Play Together" : "Listen Together"}
-                        </button>
-                      )}
-                      {canDelete && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void handleDelete(track);
-                          }}
-                          disabled={deletingId === track.id}
-                          title="Delete track"
-                          aria-label={`Delete ${track.title}`}
-                          className="rounded-full border border-white/10 px-2 py-1 text-[10px] text-mute transition hover:border-bad/40 hover:text-rose-200 active:scale-95 disabled:opacity-40"
-                        >
-                          🗑
-                        </button>
-                      )}
-                    </div>
-                  </div>
+                    track={track}
+                    index={index}
+                    scope={scope}
+                    isCurrent={isCurrent}
+                    liveVideoTitle={isCurrent ? music.liveVideoTitle : null}
+                    canDelete={canDelete}
+                    deleting={deletingId === track.id}
+                    isTogether={isTogether}
+                    onPlay={handlePlay}
+                    onRequestTogether={handleRequestTogether}
+                    onDelete={handleDelete}
+                  />
                 );
               })}
             </div>
