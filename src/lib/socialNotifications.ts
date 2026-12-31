@@ -84,7 +84,7 @@ export type UploadSocialSoundResult = {
 const SETTINGS_KEY = "minaflow.social-notif.settings.v1";
 const LIST_KEY = "minaflow.social-notif.recent.v1";
 const LIST_LIMIT = 30;
-const POLL_INTERVAL_MS = 25000;
+const POLL_INTERVAL_MS = 60000;
 
 const DEFAULT_STATE: SocialNotificationsState = {
   loaded: false,
@@ -1362,7 +1362,7 @@ export async function startSocialNotificationsEngine(): Promise<() => void> {
   };
 
   async function pollNow() {
-    if (stopped || polling) return;
+    if (stopped || polling || document.hidden) return;
     polling = true;
     try {
       const [giftRes, interactionRes] = await Promise.all([
@@ -1481,13 +1481,15 @@ export async function startSocialNotificationsEngine(): Promise<() => void> {
     });
 
   const pollTimer = window.setInterval(() => {
-    void pollNow();
+    if (document.visibilityState === "visible") void pollNow();
   }, POLL_INTERVAL_MS);
 
   const onVisibilityChange = () => {
     if (document.visibilityState === "visible") void pollNow();
   };
-  const onFocus = () => void pollNow();
+  const onFocus = () => {
+    if (document.visibilityState === "visible") void pollNow();
+  };
   document.addEventListener("visibilitychange", onVisibilityChange);
   window.addEventListener("focus", onFocus);
   void pollNow();

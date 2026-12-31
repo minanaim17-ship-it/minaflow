@@ -267,23 +267,34 @@ export default function CoinRequestInbox() {
     void loadPending(true);
     restartRealtime();
 
-    const pollMs = 4500;
+    const pollMs = 45000;
     const schedulePoll = () => {
+      if (stopped || document.hidden) return;
+      if (pollTimer !== null) window.clearTimeout(pollTimer);
       pollTimer = window.setTimeout(() => {
         pollTimer = null;
         if (stopped) return;
-        if (document.visibilityState === "visible") void loadPending(false);
+        if (document.hidden) return;
+        void loadPending(false);
         schedulePoll();
       }, pollMs);
     };
     schedulePoll();
 
     const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void loadPending(false);
+        schedulePoll();
+      } else if (pollTimer !== null) {
+        window.clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+    };
+    const onFocus = () => {
       if (document.visibilityState === "visible") void loadPending(false);
     };
-    const onFocus = () => void loadPending(false);
     const onOnline = () => {
-      void loadPending(false);
+      if (document.visibilityState === "visible") void loadPending(false);
       restartRealtime();
     };
     document.addEventListener("visibilitychange", onVisibility);

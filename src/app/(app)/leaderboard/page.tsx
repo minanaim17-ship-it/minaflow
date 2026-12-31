@@ -60,6 +60,15 @@ const PODIUM: Record<
   },
 };
 
+function socialOverviewEqual(
+  a: SocialOverview | null,
+  b: SocialOverview | null
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 async function copyText(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard && window.isSecureContext) {
@@ -117,7 +126,9 @@ export default function LeaderboardPage() {
       if (!silent) setOverview(null);
     } else {
       setError(null);
-      setOverview(res.data);
+      setOverview((prev) =>
+        socialOverviewEqual(prev, res.data) ? prev : res.data
+      );
     }
     setLoading(false);
     setRefreshing(false);

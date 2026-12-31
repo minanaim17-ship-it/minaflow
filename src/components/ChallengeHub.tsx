@@ -169,6 +169,15 @@ function modeLabel(mode: ChallengeMode): string {
   return mode === "wager" ? "Wager Challenge" : "Friendly Session";
 }
 
+function sameSharedChallengeRows(
+  a: SharedChallengeRecord[],
+  b: SharedChallengeRecord[]
+): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 export default function ChallengeHub() {
   const hubState = useChallengeHubState();
   const auth = useAuthUser();
@@ -207,8 +216,11 @@ export default function ChallengeHub() {
 
   const upsertRow = useCallback((row: SharedChallengeRecord) => {
     setRows((prev) => {
-      const exists = prev.some((item) => item.id === row.id);
-      const next = exists
+      const existing = prev.find((item) => item.id === row.id);
+      if (existing && JSON.stringify(existing) === JSON.stringify(row)) {
+        return prev;
+      }
+      const next = existing
         ? prev.map((item) => (item.id === row.id ? row : item))
         : [row, ...prev];
       return next
@@ -227,12 +239,15 @@ export default function ChallengeHub() {
           showNoticeToast(res.error, "Shared challenges unavailable");
         }
       }
-      setSyncError(res.error);
+      setSyncError((prev) => (prev === res.error ? prev : res.error));
       return;
     }
     lastLoadErrorRef.current = null;
-    setSyncError(null);
-    setRows(res.data ?? []);
+    setSyncError((prev) => (prev === null ? prev : null));
+    const nextRows = res.data ?? [];
+    setRows((prev) =>
+      sameSharedChallengeRows(prev, nextRows) ? prev : nextRows
+    );
   }, []);
 
   // Load + realtime + polling for shared challenges (approved pair only).
@@ -302,7 +317,10 @@ export default function ChallengeHub() {
                     ? (raw.old as Record<string, unknown>).id
                     : null);
                 if (typeof oldId === "string" && oldId) {
-                  setRows((prev) => prev.filter((item) => item.id !== oldId));
+                  setRows((prev) => {
+                    const next = prev.filter((item) => item.id !== oldId);
+                    return next.length === prev.length ? prev : next;
+                  });
                 }
                 return;
               }
@@ -367,23 +385,34 @@ export default function ChallengeHub() {
 
     restartRealtime();
 
-    const pollMs = 4500;
+    const pollMs = 45000;
     const schedulePoll = () => {
+      if (stopped || document.hidden) return;
+      if (pollTimer !== null) window.clearTimeout(pollTimer);
       pollTimer = window.setTimeout(() => {
         pollTimer = null;
         if (stopped) return;
-        if (document.visibilityState === "visible") void doRefresh(true);
+        if (document.hidden) return;
+        void doRefresh(true);
         schedulePoll();
       }, pollMs);
     };
     schedulePoll();
 
     const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void doRefresh(true);
+        schedulePoll();
+      } else if (pollTimer !== null) {
+        window.clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+    };
+    const onFocus = () => {
       if (document.visibilityState === "visible") void doRefresh(true);
     };
-    const onFocus = () => void doRefresh(true);
     const onOnline = () => {
-      void doRefresh(true);
+      if (document.visibilityState === "visible") void doRefresh(true);
       restartRealtime();
     };
     document.addEventListener("visibilitychange", onVisibility);

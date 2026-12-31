@@ -22,20 +22,26 @@ export default function SocialEngine() {
     const unsubscribeAutoSync = installSocialAutoSync();
 
     let active = true;
+    let refreshInFlight = false;
     const refreshPoints = async () => {
-      if (!active) return;
-      const before = getGamificationState().points;
-      await refreshGamificationFromServer();
-      if (!active) return;
-      if (getGamificationState().points !== before) {
-        await syncMyProfile();
-        if (active) notifySocialUpdated();
+      if (!active || refreshInFlight || document.hidden) return;
+      refreshInFlight = true;
+      try {
+        const before = getGamificationState().points;
+        await refreshGamificationFromServer();
+        if (!active) return;
+        if (getGamificationState().points !== before) {
+          await syncMyProfile();
+          if (active) notifySocialUpdated();
+        }
+      } finally {
+        refreshInFlight = false;
       }
     };
 
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === "visible") void refreshPoints();
-    }, 15000);
+    }, 60000);
     const onVisibility = () => {
       if (document.visibilityState === "visible") void refreshPoints();
     };
