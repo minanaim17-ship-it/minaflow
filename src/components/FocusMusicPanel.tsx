@@ -2,7 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useFocusMusic } from "@/components/FocusMusicProvider";
-import type { LoopMode, MusicScope, MusicTrack } from "@/lib/youtubeMusic";
+import {
+  isPlaylistStorageId,
+  parseStoredYouTubeId,
+  type LoopMode,
+  type MusicScope,
+  type MusicTrack,
+} from "@/lib/youtubeMusic";
 
 function formatClock(seconds: number): string {
   const safe = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
@@ -338,7 +344,7 @@ export function FocusMusicPanel({
                 value={linksText}
                 onChange={(event) => setLinksText(event.target.value)}
                 rows={3}
-                placeholder="Paste one or more YouTube links — one per line, space, or comma separated"
+                placeholder="Paste one or more YouTube video or playlist links — one per line, space, or comma separated"
                 aria-label="YouTube links"
                 className="input w-full resize-y rounded-lg bg-bg px-2.5 py-2 text-xs"
               />
@@ -363,8 +369,8 @@ export function FocusMusicPanel({
                 </button>
               </div>
               <p className="text-[10px] text-mute">
-                Links only — audio streams from YouTube. Titles auto-fetch when
-                no title is provided.
+                Video &amp; playlist links — audio streams from YouTube. Titles
+                auto-fetch when no title is provided.
               </p>
             </div>
           )}
@@ -411,6 +417,10 @@ export function FocusMusicPanel({
               {tracks.map((track, index) => {
                 const isCurrent =
                   music.currentTrack?.youtube_id === track.youtube_id;
+                const isPlaylist = isPlaylistStorageId(track.youtube_id);
+                const displayId =
+                  parseStoredYouTubeId(track.youtube_id)?.id ??
+                  track.youtube_id;
                 const canDelete = Boolean(
                   music.uid && track.added_by === music.uid
                 );
@@ -427,14 +437,21 @@ export function FocusMusicPanel({
                       {index + 1}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-medium text-slate-100">
-                        {track.title}
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <span className="min-w-0 truncate text-xs font-medium text-slate-100">
+                          {track.title}
+                        </span>
+                        {isPlaylist && (
+                          <span className="shrink-0 rounded-full border border-accent/40 bg-accent/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-accentLight">
+                            Playlist
+                          </span>
+                        )}
                       </div>
                       <div className="truncate text-[10px] text-mute">
                         {track.added_by_name
                           ? `Added by ${track.added_by_name}`
                           : "YouTube"}{" "}
-                        · {track.youtube_id}
+                        · {displayId}
                       </div>
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">

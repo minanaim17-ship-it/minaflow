@@ -1,5 +1,12 @@
 export type YTPlayerStateValue = -1 | 0 | 1 | 2 | 3 | 5;
 
+export type YTPlaylistOptions = {
+  list: string;
+  listType?: "playlist";
+  index?: number;
+  startSeconds?: number;
+};
+
 export type YTPlayerLike = {
   playVideo: () => void;
   pauseVideo: () => void;
@@ -7,6 +14,15 @@ export type YTPlayerLike = {
   seekTo: (seconds: number, allowSeekAhead: boolean) => void;
   loadVideoById: (videoId: string, startSeconds?: number) => void;
   cueVideoById: (videoId: string, startSeconds?: number) => void;
+  loadPlaylist?: (options: YTPlaylistOptions) => void;
+  cuePlaylist?: (options: YTPlaylistOptions) => void;
+  nextVideo?: () => void;
+  previousVideo?: () => void;
+  setShuffle?: (shuffle: boolean) => void;
+  setLoop?: (loop: boolean) => void;
+  getPlaylist?: () => string[];
+  getPlaylistIndex?: () => number;
+  getVideoData?: () => { video_id?: string; title?: string } | undefined;
   getPlayerState?: () => number;
   getCurrentTime?: () => number;
   getDuration?: () => number;
