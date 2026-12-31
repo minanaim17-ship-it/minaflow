@@ -18,7 +18,6 @@ import {
 } from "@/lib/gamification";
 import { getFocusRewardForMinutes } from "@/lib/rewardsPolicy";
 import { logSharedFocusSession } from "@/lib/study";
-import { setActiveSharedChallenge } from "@/lib/activeSharedChallenge";
 import { MiniTimerButton } from "@/components/MiniTimer";
 import { FocusMusicPanel } from "@/components/FocusMusicPanel";
 import { useFocusMusic } from "@/components/FocusMusicProvider";
@@ -1115,33 +1114,6 @@ export default function ChallengeHub() {
       ? hubState.targetName
       : null) ||
     "Your friend";
-
-  useEffect(() => {
-    if (!pairMember || !active || !uid) {
-      setActiveSharedChallenge(null);
-      return;
-    }
-    const partnerId = otherChallengeParticipant(active, uid);
-    const partnerName =
-      names[partnerId] ||
-      (partnerId === hubState.targetUserId ? hubState.targetName : null) ||
-      "Your friend";
-    setActiveSharedChallenge({
-      id: active.id,
-      mode: active.mode,
-      title: active.title,
-      durationMinutes: active.duration_minutes,
-      startsAt: active.started_at,
-      endsAt: active.ends_at,
-      partnerId,
-      partnerName,
-      partnerStatus: statusLabel(active, partnerId),
-      ownStatus: statusLabel(active, uid),
-      stake: active.stake,
-    });
-  }, [pairMember, active, uid, names, hubState.targetUserId, hubState.targetName]);
-
-  useEffect(() => () => setActiveSharedChallenge(null), []);
 
   if (!pairMember) return null;
 

@@ -14,10 +14,14 @@ import {
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useAuthUser } from "@/lib/useAuthUser";
 import {
-  getActiveSharedChallenge,
-  subscribeActiveSharedChallenge,
+  setActiveSharedChallenge,
   type ActiveSharedChallengeSnapshot,
 } from "@/lib/activeSharedChallenge";
+import {
+  otherChallengeParticipant,
+  parseSharedChallengeRow,
+} from "@/lib/pairSocial";
+import { isPrivatePairEmail } from "@/lib/privatePairConfig";
 import {
   deleteMusicTrack as deleteMusicTrackRow,
   extractYouTubeMedia,
@@ -126,6 +130,37 @@ type FocusMusicContextValue = {
 const FocusMusicContext = createContext<FocusMusicContextValue | null>(null);
 const SYNC_SEEK_THRESHOLD_SEC = 5;
 const REMOTE_SYNC_LOCK_MS = 1500;
+const SHARED_SESSION_POLL_MS = 60000;
+
+function logMusicLifecycle(event: string, detail: Record<string, unknown> = {}) {
+  if (typeof window === "undefined") return;
+  console.warn("[MusicLifecycle]", {
+    event,
+    pathname: window.location.pathname,
+    ...detail,
+  });
+}
+
+function sameActiveSharedSnapshot(
+  a: ActiveSharedChallengeSnapshot | null,
+  b: ActiveSharedChallengeSnapshot | null
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.id === b.id &&
+    a.mode === b.mode &&
+    a.title === b.title &&
+    a.durationMinutes === b.durationMinutes &&
+    a.startsAt === b.startsAt &&
+    a.endsAt === b.endsAt &&
+    a.partnerId === b.partnerId &&
+    a.partnerName === b.partnerName &&
+    a.partnerStatus === b.partnerStatus &&
+    a.ownStatus === b.ownStatus &&
+    a.stake === b.stake
+  );
+}
 
 export const MUSIC_PLAYER_HOST_ID = "mf-persistent-youtube-host";
 
@@ -258,13 +293,7 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
 
   const [ownName, setOwnName] = useState("Your friend");
   const [activeShared, setActiveShared] =
-    useState<ActiveSharedChallengeSnapshot | null>(() => {
-      try {
-        return getActiveSharedChallenge();
-      } catch {
-        return null;
-      }
-    });
+    useState<ActiveSharedChallengeSnapshot | null>(null);
 
   const [tracksByScope, setTracksByScope] = useState<
     Record<MusicScope, MusicTrack[]>
@@ -306,6 +335,7 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   const ownNameRef = useRef(ownName);
   const sessionId = activeShared?.id ?? null;
   const sessionIdRef = useRef<string | null>(sessionId);
+  const previousSessionIdRef = useRef<string | null>(null);
   const partnerName = activeShared?.partnerName ?? "";
   const tracksRef = useRef(tracksByScope);
   const loadedRef = useRef<Record<MusicScope, boolean>>({
@@ -397,11 +427,192 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   }, [activeScope, tracksByScope, currentTrack]);
   queueRef.current = queue;
 
+  const publishActiveShared = useCallback(
+    (next: ActiveSharedChallengeSnapshot | null) => {
+      setActiveShared((prev) =>
+        sameActiveSharedSnapshot(prev, next) ? prev : next
+      );
+      setActiveSharedChallenge(next);
+    },
+    []
+  );
+
+  // Root-owned active shared session discovery. It never depends on the
+  // Shared Focus Session modal being mounted, so route changes cannot clear it.
   useEffect(() => {
-    const sync = () => setActiveShared(getActiveSharedChallenge());
-    sync();
-    return subscribeActiveSharedChallenge(sync);
-  }, []);
+    const pairMember = auth.ready && isPrivatePairEmail(auth.email);
+    if (!uid || !pairMember) {
+      publishActiveShared(null);
+      return;
+    }
+
+    let stopped = false;
+    let loadSeq = 0;
+    let pollTimer: number | null = null;
+    let reconnectTimer: number | null = null;
+    let channel: ReturnType<ReturnType<typeof supabaseBrowser>["channel"]> | null = null;
+    let generation = 0;
+
+    const loadActiveSession = async () => {
+      const seq = ++loadSeq;
+      const { data, error } = await supabaseBrowser()
+        .from("shared_challenges")
+        .select("*")
+        .or(`creator_id.eq.${uid},opponent_id.eq.${uid}`)
+        .eq("status", "active")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (stopped || seq !== loadSeq) return;
+      if (error) return;
+      const row = parseSharedChallengeRow(data);
+      if (!row) {
+        publishActiveShared(null);
+        return;
+      }
+      const partnerId = otherChallengeParticipant(row, uid);
+      let partnerName = "Your friend";
+      try {
+        const { data: profileData } = await supabaseBrowser()
+          .from("profiles")
+          .select("display_name")
+          .eq("user_id", partnerId)
+          .maybeSingle();
+        if (stopped || seq !== loadSeq) return;
+        const displayName =
+          profileData &&
+          typeof (profileData as { display_name?: unknown }).display_name === "string"
+            ? String((profileData as { display_name?: unknown }).display_name).trim()
+            : "";
+        if (displayName) partnerName = displayName;
+      } catch {
+        // Keep the generic partner fallback.
+      }
+      if (stopped || seq !== loadSeq) return;
+      publishActiveShared({
+        id: row.id,
+        mode: row.mode,
+        title: row.title,
+        durationMinutes: row.duration_minutes,
+        startsAt: row.started_at,
+        endsAt: row.ends_at,
+        partnerId,
+        partnerName,
+        partnerStatus: "Focusing",
+        ownStatus: "Focusing",
+        stake: row.stake,
+      });
+    };
+
+    const teardownChannel = () => {
+      if (!channel) return;
+      const current = channel;
+      channel = null;
+      try {
+        void supabaseBrowser().removeChannel(current);
+      } catch {
+        // Channel may already be closed.
+      }
+    };
+
+    const connectRealtime = async () => {
+      if (stopped) return;
+      const currentGeneration = ++generation;
+      try {
+        const sb = supabaseBrowser();
+        try {
+          await sb.realtime.setAuth();
+        } catch {
+          // Public/RLS read still works and polling remains active.
+        }
+        if (stopped || currentGeneration !== generation) return;
+        teardownChannel();
+        const next = sb
+          .channel(`shared-focus-session:${uid}:${currentGeneration}`)
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "shared_challenges" },
+            () => {
+              if (!stopped) void loadActiveSession();
+            }
+          )
+          .subscribe((status) => {
+            if (stopped || currentGeneration !== generation) return;
+            if (status === "SUBSCRIBED") {
+              void loadActiveSession();
+              return;
+            }
+            if (
+              status === "CHANNEL_ERROR" ||
+              status === "TIMED_OUT" ||
+              status === "CLOSED"
+            ) {
+              teardownChannel();
+              if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+              reconnectTimer = window.setTimeout(() => {
+                reconnectTimer = null;
+                void connectRealtime();
+              }, 3000);
+            }
+          });
+        channel = next;
+      } catch {
+        if (!stopped) {
+          reconnectTimer = window.setTimeout(() => {
+            reconnectTimer = null;
+            void connectRealtime();
+          }, 3000);
+        }
+      }
+    };
+
+    void loadActiveSession();
+    void connectRealtime();
+
+    const schedulePoll = () => {
+      if (stopped || document.hidden) return;
+      if (pollTimer !== null) window.clearTimeout(pollTimer);
+      pollTimer = window.setTimeout(() => {
+        pollTimer = null;
+        if (stopped || document.hidden) return;
+        void loadActiveSession();
+        schedulePoll();
+      }, SHARED_SESSION_POLL_MS);
+    };
+    schedulePoll();
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void loadActiveSession();
+        schedulePoll();
+      } else if (pollTimer !== null) {
+        window.clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+    };
+    const onFocus = () => {
+      if (document.visibilityState === "visible") void loadActiveSession();
+    };
+    const onOnline = () => {
+      if (document.visibilityState === "visible") {
+        void loadActiveSession();
+        void connectRealtime();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("online", onOnline);
+
+    return () => {
+      stopped = true;
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", onOnline);
+      if (pollTimer !== null) window.clearTimeout(pollTimer);
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      teardownChannel();
+    };
+  }, [auth.email, auth.ready, publishActiveShared, uid]);
 
   useEffect(() => {
     if (!uid) {
@@ -487,6 +698,7 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     const loggedOut = Boolean(previousUidRef.current) && !uid;
     previousUidRef.current = uid;
     if (loggedOut) {
+      logMusicLifecycle("logout-stop-player", { reason: "auth-logout" });
       clearAutoplayCheck();
       clearPlaylistNavTimer();
       clearPlaylistEndTimer();
@@ -510,10 +722,12 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       desiredPlayingRef.current = false;
       isPlayingRef.current = false;
       setIsPlaying(false);
+      logMusicLifecycle("logout-reset-track", { reason: "auth-logout" });
       currentTrackRef.current = null;
       setCurrentTrack(null);
       activeScopeRef.current = null;
       setActiveScope(null);
+      publishActiveShared(null);
       positionSecRef.current = 0;
       durationSecRef.current = 0;
       playlistIndexRef.current = 0;
@@ -542,11 +756,44 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   }, [uid]);
 
   useEffect(() => {
+    const previousSessionId = previousSessionIdRef.current;
+    previousSessionIdRef.current = sessionId;
     sessionIdRef.current = sessionId;
+    if (previousSessionId && !sessionId) {
+      if (activeScopeRef.current === "shared") {
+        const wasPlaying =
+          desiredPlayingRef.current || isPlayingRef.current;
+        logMusicLifecycle("shared-session-ended-pause", {
+          previousSessionId,
+          wasPlaying,
+        });
+        if (wasPlaying) {
+          const pos = getCurrentPosition();
+          positionSecRef.current = pos;
+          desiredPlayingRef.current = false;
+          isPlayingRef.current = false;
+          setIsPlaying(false);
+          try {
+            playerRef.current?.pauseVideo();
+          } catch {
+            // Session is over; a failed pause should not break cleanup.
+          }
+        }
+      }
+    }
     const nextMode: PlaybackMode =
       sessionId && uidRef.current ? "together" : "solo";
-    playbackModeRef.current = nextMode;
-    setPlaybackMode(nextMode);
+    if (playbackModeRef.current !== nextMode) {
+      if (playbackModeRef.current === "together" && nextMode === "solo") {
+        logMusicLifecycle("switch-shared-to-solo", {
+          reason: previousSessionId && !sessionId ? "session-ended" : "session-changed",
+          previousSessionId,
+          sessionId,
+        });
+      }
+      playbackModeRef.current = nextMode;
+      setPlaybackMode(nextMode);
+    }
     pendingSyncRef.current = null;
     syncHostIdRef.current = null;
     playlistIndexRef.current = 0;
@@ -719,6 +966,7 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       )
       .subscribe();
     return () => {
+      logMusicLifecycle("shared-tracks-channel-teardown", { reason: "uid-change-or-unmount" });
       void sb.removeChannel(channel);
     };
   }, [uid]);
@@ -925,6 +1173,9 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
           scheduleAutoplayCheck();
         }
       } else if (state === 1 || state === 3) {
+        logMusicLifecycle("pause-player", {
+          reason: "load-guard-expects-paused",
+        });
         player.pauseVideo();
       }
     } catch {
@@ -1276,6 +1527,10 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
             }
             scheduleAutoplayCheck();
           } else {
+            logMusicLifecycle("pause-player", {
+              reason: "startVideo-same-source-paused",
+              startReason: reason,
+            });
             player.pauseVideo();
           }
         } catch {
@@ -1301,6 +1556,10 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
           player.cuePlaylist(playlistOptions);
           applyPlaylistModes(player);
           try {
+            logMusicLifecycle("pause-player", {
+              reason: "startVideo-playlist-cued",
+              startReason: reason,
+            });
             player.pauseVideo();
           } catch {
             // Cueing is enough; pause is a best effort for remote paused sync.
@@ -1322,6 +1581,10 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       } else {
         player.cueVideoById(sourceId, safeStart);
         try {
+          logMusicLifecycle("pause-player", {
+            reason: "startVideo-video-cued",
+            startReason: reason,
+          });
           player.pauseVideo();
         } catch {
           // Cueing is enough; pause is a best effort for remote paused sync.
@@ -1421,6 +1684,10 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     if (state === 1) {
       if (!desiredPlayingRef.current) {
         try {
+          logMusicLifecycle("pause-player", {
+            reason: "desired-paused-while-playing",
+            youtubeId: currentTrackRef.current?.youtube_id ?? null,
+          });
           playerRef.current?.pauseVideo();
         } catch {
           // Ignore pause errors.
@@ -1934,6 +2201,10 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
           }
         } else {
           try {
+            logMusicLifecycle("pause-player", {
+              reason: "remote-sync-playlist-paused",
+              youtubeId: payload.youtubeId,
+            });
             player.pauseVideo();
           } catch {
             // Ignore pause errors.
@@ -1961,6 +2232,10 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
         }
       } else {
         try {
+          logMusicLifecycle("pause-player", {
+            reason: "remote-sync-paused",
+            youtubeId: payload.youtubeId,
+          });
           player.pauseVideo();
         } catch {
           // Ignore pause errors.
@@ -1979,6 +2254,12 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   }
 
   function playTrack(track: MusicTrack, scope: MusicScope) {
+    if (playbackModeRef.current === "together") {
+      logMusicLifecycle("switch-shared-to-solo", {
+        reason: "play-solo",
+        scope,
+      });
+    }
     playbackModeRef.current = "solo";
     setPlaybackMode("solo");
     pendingSyncRef.current = null;
@@ -2001,6 +2282,7 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   }
 
   function leaveTogether() {
+    logMusicLifecycle("leave-sync-to-solo", { reason: "user-leave-sync" });
     playbackModeRef.current = "solo";
     setPlaybackMode("solo");
     pendingSyncRef.current = null;
@@ -2057,6 +2339,10 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       setIsPlaying(false);
       positionSecRef.current = pos;
       try {
+        logMusicLifecycle("pause-player", {
+          reason: "user-toggle-play",
+          youtubeId: track.youtube_id,
+        });
         player.pauseVideo();
       } catch {
         // Ignore pause failures; UI state already reflects intent.
@@ -2645,6 +2931,7 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       config: { broadcast: { self: false } },
     });
     channelRef.current = channel;
+    logMusicLifecycle("music-sync-channel-connect", { sessionId });
 
     channel
       .on("broadcast", { event: "music_sync" }, (message) => {
@@ -2667,6 +2954,10 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       .subscribe();
 
     return () => {
+      logMusicLifecycle("music-sync-channel-teardown", {
+        sessionId,
+        reason: "session-or-uid-change-unmount",
+      });
       if (channelRef.current === channel) channelRef.current = null;
       void sb.removeChannel(channel);
     };
