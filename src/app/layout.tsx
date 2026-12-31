@@ -2,6 +2,7 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { PairBrandProvider } from "@/components/PairBrand";
+import { FocusMusicProvider } from "@/components/FocusMusicProvider";
 
 export const metadata: Metadata = {
   title: "MinaFlow",
@@ -48,7 +49,9 @@ export default function Root({ children }: { children: React.ReactNode }) {
         `}</style>
       </head>
       <body>
-        <PairBrandProvider>{children}</PairBrandProvider>
+        <PairBrandProvider>
+          <FocusMusicProvider>{children}</FocusMusicProvider>
+        </PairBrandProvider>
         <Script id="sw-reg" strategy="afterInteractive">{`
           if ('serviceWorker' in navigator) {
             var hadController = !!navigator.serviceWorker.controller;

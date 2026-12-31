@@ -485,7 +485,42 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (previousUidRef.current === uid) return;
+    const loggedOut = Boolean(previousUidRef.current) && !uid;
     previousUidRef.current = uid;
+    if (loggedOut) {
+      clearAutoplayCheck();
+      clearPlaylistNavTimer();
+      clearPlaylistEndTimer();
+      resyncAfterGestureRef.current = null;
+      const player = playerRef.current;
+      if (player) {
+        try {
+          player.stopVideo?.();
+        } catch {
+          // Ignore stop errors while signing out.
+        }
+        try {
+          player.pauseVideo?.();
+        } catch {
+          // Ignore pause errors while signing out.
+        }
+      }
+      loadedSourceRef.current = null;
+      desiredPlayingRef.current = false;
+      isPlayingRef.current = false;
+      setIsPlaying(false);
+      currentTrackRef.current = null;
+      setCurrentTrack(null);
+      activeScopeRef.current = null;
+      setActiveScope(null);
+      positionSecRef.current = 0;
+      durationSecRef.current = 0;
+      playlistIndexRef.current = 0;
+      clearLiveVideoTitle();
+      clearLivePlaylistPosition();
+      setPlayerError(null);
+      setNeedsUserGesture(false);
+    }
     loadedRef.current = { shared: false, personal: false };
     loadPromiseRef.current = { shared: null, personal: null };
     tracksRef.current = { shared: [], personal: [] };
