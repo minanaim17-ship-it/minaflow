@@ -2,7 +2,10 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { PairBrandProvider } from "@/components/PairBrand";
-import { FocusMusicProvider } from "@/components/FocusMusicProvider";
+import {
+  FocusMusicProvider,
+  YouTubePlayerHost,
+} from "@/components/FocusMusicProvider";
 
 export const metadata: Metadata = {
   title: "MinaFlow",
@@ -50,6 +53,7 @@ export default function Root({ children }: { children: React.ReactNode }) {
       </head>
       <body>
         <PairBrandProvider>
+          <YouTubePlayerHost />
           <FocusMusicProvider>{children}</FocusMusicProvider>
         </PairBrandProvider>
         <Script id="sw-reg" strategy="afterInteractive">{`

@@ -10,7 +10,6 @@ import {
   useRef,
   useState,
   type ReactNode,
-  type RefObject,
 } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useAuthUser } from "@/lib/useAuthUser";
@@ -128,14 +127,12 @@ const FocusMusicContext = createContext<FocusMusicContextValue | null>(null);
 const SYNC_SEEK_THRESHOLD_SEC = 5;
 const REMOTE_SYNC_LOCK_MS = 1500;
 
-const YouTubePlayerHost = memo(function YouTubePlayerHost({
-  hostRef,
-}: {
-  hostRef: RefObject<HTMLDivElement | null>;
-}) {
+export const MUSIC_PLAYER_HOST_ID = "mf-persistent-youtube-host";
+
+export const YouTubePlayerHost = memo(function YouTubePlayerHost() {
   return (
     <div
-      ref={hostRef}
+      id={MUSIC_PLAYER_HOST_ID}
       aria-hidden="true"
       style={{
         contain: "strict",
@@ -363,7 +360,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   const shuffleHistoryRef = useRef<string[]>([]);
   const handlingEndedRef = useRef(false);
 
-  const playerHostRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayerLike | null>(null);
   const playerInitPromiseRef = useRef<Promise<YTPlayerLike> | null>(null);
   const autoplayTimerRef = useRef<number | null>(null);
@@ -568,7 +564,7 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   const ensurePlayer = useCallback(async (): Promise<YTPlayerLike> => {
     if (playerRef.current) return playerRef.current;
     if (playerInitPromiseRef.current) return playerInitPromiseRef.current;
-    const host = playerHostRef.current;
+    const host = document.getElementById(MUSIC_PLAYER_HOST_ID);
     if (!host) throw new Error("Music player host is not mounted.");
 
     const promise = (async () => {
@@ -621,20 +617,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
         playlistEndTimerRef.current = null;
       }
       clearApplyingRemoteSync();
-      try {
-        playerRef.current?.destroy?.();
-      } catch {
-        // Ignore destroy errors on unmount.
-      }
-      playerRef.current = null;
-      playerInitPromiseRef.current = null;
-      clearLoadedSource();
-      startVideoTokenRef.current += 1;
-      try {
-        playerHostRef.current?.replaceChildren();
-      } catch {
-        // Ignore cleanup errors.
-      }
     };
   }, []);
 
@@ -2739,7 +2721,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   return (
     <FocusMusicContext.Provider value={value}>
       {children}
-      <YouTubePlayerHost hostRef={playerHostRef} />
     </FocusMusicContext.Provider>
   );
 }

@@ -101,7 +101,6 @@ body.mf-mini-body {
   background-color: var(--mf-bg, #0B0F19);
   background-image: var(--mf-grid-image, radial-gradient(at 100% 0%, rgba(139, 92, 246, 0.08) 0px, transparent 50%), radial-gradient(at 0% 100%, rgba(59, 130, 246, 0.05) 0px, transparent 50%));
   background-size: var(--mf-grid-size, auto);
-  background-attachment: fixed;
   color: var(--mf-text, #E2E8F0);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -733,6 +732,35 @@ function miniStatusBadgeClass(status: string): string {
   return "is-muted";
 }
 
+function getSharedTiming(
+  sharedActive: ActiveSharedChallengeSnapshot,
+  nowMs: number
+): { remaining: number; pct: number } {
+  const endsMs = sharedActive.endsAt ? Date.parse(sharedActive.endsAt) : NaN;
+  const startsMs = sharedActive.startsAt ? Date.parse(sharedActive.startsAt) : NaN;
+  const totalSeconds = Math.max(1, sharedActive.durationMinutes * 60);
+  const remaining = Number.isFinite(endsMs)
+    ? Math.max(0, Math.ceil((endsMs - nowMs) / 1000))
+    : totalSeconds;
+  let pct = 0;
+  if (
+    Number.isFinite(startsMs) &&
+    Number.isFinite(endsMs) &&
+    endsMs > startsMs
+  ) {
+    pct = Math.max(
+      0,
+      Math.min(100, ((nowMs - startsMs) / (endsMs - startsMs)) * 100)
+    );
+  } else {
+    pct = Math.max(
+      0,
+      Math.min(100, ((totalSeconds - remaining) / totalSeconds) * 100)
+    );
+  }
+  return { remaining, pct };
+}
+
 function MiniTimerView({
   targetWin,
   mode,
@@ -745,32 +773,164 @@ function MiniTimerView({
   const state = useStudyState();
   const taskTimings = useActiveTaskTimings();
   const shared = useActiveSharedChallenge();
-  const [now, setNow] = useState(() => Date.now());
   const [endedSharedId, setEndedSharedId] = useState<string | null>(null);
   const [confirmForfeit, setConfirmForfeit] = useState(false);
   const [forfeitBusy, setForfeitBusy] = useState(false);
   const [forfeitError, setForfeitError] = useState<string | null>(null);
+  const now = Date.now();
+
+  const clockRef = useRef<HTMLDivElement | null>(null);
+  const subStatusRef = useRef<HTMLDivElement | null>(null);
+  const taskTimeRef = useRef<HTMLSpanElement | null>(null);
+  const sharedRowTimeRef = useRef<HTMLSpanElement | null>(null);
+  const sharedClockRef = useRef<HTMLDivElement | null>(null);
+  const sharedProgressRef = useRef<HTMLDivElement | null>(null);
+  const sharedProgressFillRef = useRef<HTMLDivElement | null>(null);
+  const sharedDoneRef = useRef<HTMLDivElement | null>(null);
+
+  const sharedActive = shared && shared.id !== endedSharedId ? shared : null;
+  const effectiveMode: MiniTimerMode =
+    mode === "shared" && sharedActive ? "shared" : "pomodoro";
+
+  const liveRef = useRef({ state, taskTimings, sharedActive, effectiveMode });
+  liveRef.current = { state, taskTimings, sharedActive, effectiveMode };
 
   useEffect(() => {
-    setNow(Date.now());
+    const setText = (
+      el: HTMLElement | null,
+      value: string
+    ) => {
+      if (el && el.textContent !== value) el.textContent = value;
+    };
+
+    const tick = () => {
+      if (targetWin.closed) return;
+      const nowMs = Date.now();
+      const live = liveRef.current;
+
+      if (live.effectiveMode === "shared" && live.sharedActive) {
+        const { remaining, pct } = getSharedTiming(live.sharedActive, nowMs);
+        const clockText = formatClock(remaining);
+        const clockEl = sharedClockRef.current;
+        setText(clockEl, clockText);
+        if (clockEl) {
+          const aria = `Shared session timer ${clockText}`;
+          if (clockEl.getAttribute("aria-label") !== aria) {
+            clockEl.setAttribute("aria-label", aria);
+          }
+        }
+        const progressEl = sharedProgressRef.current;
+        if (progressEl) {
+          const rounded = String(Math.round(pct));
+          if (progressEl.getAttribute("aria-valuenow") !== rounded) {
+            progressEl.setAttribute("aria-valuenow", rounded);
+          }
+        }
+        const fill = sharedProgressFillRef.current;
+        if (fill) {
+          const transform = `scaleX(${Math.max(0, Math.min(1, pct / 100))})`;
+          if (fill.style.transform !== transform) {
+            fill.style.transform = transform;
+          }
+        }
+        const done = sharedDoneRef.current;
+        if (done) {
+          const hide = remaining > 0;
+          if (done.hidden !== hide) done.hidden = hide;
+        }
+        return;
+      }
+
+      const timer = live.state?.timer;
+      if (timer) {
+        const isFocus = timer.mode === "focus";
+        const fullPhaseLabel = isFocus ? "Focus" : "Break";
+        const remaining =
+          timer.status === "running" &&
+          typeof timer.endsAt === "number" &&
+          Number.isFinite(timer.endsAt)
+            ? Math.max(0, Math.ceil((timer.endsAt - nowMs) / 1000))
+            : Math.max(0, Math.ceil(Number(timer.remaining) || 0));
+        const clockText = formatClock(remaining);
+        const clockEl = clockRef.current;
+        setText(clockEl, clockText);
+        if (clockEl) {
+          const aria = `${fullPhaseLabel} timer ${clockText}`;
+          if (clockEl.getAttribute("aria-label") !== aria) {
+            clockEl.setAttribute("aria-label", aria);
+          }
+        }
+        setText(
+          subStatusRef.current,
+          timer.status === "running"
+            ? "Running"
+            : timer.status === "paused"
+              ? "Paused"
+              : "Ready"
+        );
+      }
+
+      const activeTask = live.taskTimings[0] ?? null;
+      if (activeTask) {
+        const startedMs = Date.parse(activeTask.startedAt);
+        const pausedMs = activeTask.pausedAt
+          ? Date.parse(activeTask.pausedAt)
+          : NaN;
+        const taskPaused =
+          Number.isFinite(startedMs) &&
+          Number.isFinite(pausedMs) &&
+          pausedMs >= startedMs;
+        const elapsed = Number.isFinite(startedMs)
+          ? Math.max(
+              0,
+              Math.floor(((taskPaused ? pausedMs : nowMs) - startedMs) / 1000)
+            )
+          : 0;
+        setText(taskTimeRef.current, formatElapsedClock(elapsed));
+      }
+
+      if (live.sharedActive) {
+        const { remaining } = getSharedTiming(live.sharedActive, nowMs);
+        setText(sharedRowTimeRef.current, `Shared ${formatClock(remaining)}`);
+      }
+    };
+
     let id = 0;
+    let usingTargetWin = true;
     try {
-      id = targetWin.setInterval(() => setNow(Date.now()), 500);
+      id = targetWin.setInterval(tick, 1000);
     } catch {
-      id = window.setInterval(() => setNow(Date.now()), 500);
+      usingTargetWin = false;
+      id = window.setInterval(tick, 1000);
+    }
+    const clear = () => {
+      try {
+        if (usingTargetWin) targetWin.clearInterval(id);
+        else window.clearInterval(id);
+      } catch {
+        try {
+          window.clearInterval(id);
+        } catch {
+          /* Window already closed */
+        }
+      }
+    };
+    try {
+      targetWin.addEventListener("pagehide", clear);
+      targetWin.addEventListener("beforeunload", clear);
+    } catch {
+      /* Window may not support listeners */
     }
     return () => {
+      clear();
       try {
-        targetWin.clearInterval(id);
+        targetWin.removeEventListener("pagehide", clear);
+        targetWin.removeEventListener("beforeunload", clear);
       } catch {
         /* Window already closed */
       }
     };
   }, [targetWin]);
-
-  const sharedActive = shared && shared.id !== endedSharedId ? shared : null;
-  const effectiveMode: MiniTimerMode =
-    mode === "shared" && sharedActive ? "shared" : "pomodoro";
 
   useEffect(() => {
     setConfirmForfeit(false);
@@ -829,32 +989,9 @@ function MiniTimerView({
     };
   }, [activeTaskKind, activeTaskId]);
 
-  const sharedEndsMs = sharedActive?.endsAt ? Date.parse(sharedActive.endsAt) : NaN;
-  const sharedStartsMs = sharedActive?.startsAt ? Date.parse(sharedActive.startsAt) : NaN;
-  const sharedTotalSeconds = sharedActive ? Math.max(1, sharedActive.durationMinutes * 60) : 0;
-  const sharedRemaining = sharedActive
-    ? Number.isFinite(sharedEndsMs)
-      ? Math.max(0, Math.ceil((sharedEndsMs - now) / 1000))
-      : sharedTotalSeconds
-    : 0;
-  let sharedPct = 0;
-  if (sharedActive) {
-    if (
-      Number.isFinite(sharedStartsMs) &&
-      Number.isFinite(sharedEndsMs) &&
-      sharedEndsMs > sharedStartsMs
-    ) {
-      sharedPct = Math.max(
-        0,
-        Math.min(100, ((now - sharedStartsMs) / (sharedEndsMs - sharedStartsMs)) * 100)
-      );
-    } else {
-      sharedPct = Math.max(
-        0,
-        Math.min(100, ((sharedTotalSeconds - sharedRemaining) / sharedTotalSeconds) * 100)
-      );
-    }
-  }
+  const sharedTiming = sharedActive ? getSharedTiming(sharedActive, now) : null;
+  const sharedRemaining = sharedTiming?.remaining ?? 0;
+  const sharedPct = sharedTiming?.pct ?? 0;
   const sharedModeLabel = sharedActive?.mode === "wager" ? "Wager" : "Friendly";
   const sharedModeBadge = sharedActive
     ? sharedActive.mode === "wager"
@@ -931,7 +1068,6 @@ function MiniTimerView({
     setEndedSharedId(sharedActive.id);
     setConfirmForfeit(false);
     onModeChange("pomodoro");
-    setNow(Date.now());
   }
 
   if (effectiveMode === "shared" && sharedActive) {
@@ -957,6 +1093,7 @@ function MiniTimerView({
 
         <div className="mf-mini-shared-clock-wrap">
           <div
+            ref={sharedClockRef}
             className="mf-mini-clock mf-mini-shared-clock"
             aria-live="off"
             aria-label={`Shared session timer ${formatClock(sharedRemaining)}`}
@@ -964,6 +1101,7 @@ function MiniTimerView({
             {formatClock(sharedRemaining)}
           </div>
           <div
+            ref={sharedProgressRef}
             className="mf-mini-progress"
             role="progressbar"
             aria-label="Shared session progress"
@@ -972,6 +1110,7 @@ function MiniTimerView({
             aria-valuenow={Math.round(sharedPct)}
           >
             <div
+              ref={sharedProgressFillRef}
               className="mf-mini-progress-fill"
               style={{ transform: `scaleX(${Math.max(0, Math.min(1, sharedPct / 100))})` }}
             />
@@ -979,8 +1118,14 @@ function MiniTimerView({
           <div className="mf-mini-shared-meta">{sharedMeta}</div>
         </div>
 
-        {sharedRemaining <= 0 && !confirmForfeit ? (
-          <div className="mf-mini-shared-meta">Time&apos;s up — finishing…</div>
+        {!confirmForfeit ? (
+          <div
+            ref={sharedDoneRef}
+            className="mf-mini-shared-meta"
+            hidden={sharedRemaining > 0}
+          >
+            Time&apos;s up — finishing…
+          </div>
         ) : null}
 
         {confirmForfeit ? (
@@ -1143,12 +1288,10 @@ function MiniTimerView({
     }
     void unlockAlarmAudio();
     startTimer();
-    setNow(Date.now());
   }
 
   function handleReset() {
     resetTimer();
-    setNow(Date.now());
   }
 
   function handleSubtaskToggle() {
@@ -1169,7 +1312,6 @@ function MiniTimerView({
       const pausedAt = new Date().toISOString();
       void persistTiming("subtask", activeTask.id, { timer_paused_at: pausedAt });
     }
-    setNow(Date.now());
   }
 
   return (
@@ -1203,10 +1345,17 @@ function MiniTimerView({
       {renderTabs()}
 
       <div className="mf-mini-clock-wrap">
-        <div className="mf-mini-clock" aria-live="off" aria-label={`${fullPhaseLabel} timer ${clock}`}>
+        <div
+          ref={clockRef}
+          className="mf-mini-clock"
+          aria-live="off"
+          aria-label={`${fullPhaseLabel} timer ${clock}`}
+        >
           {clock}
         </div>
-        <div className="mf-mini-substatus">{subStatus}</div>
+        <div ref={subStatusRef} className="mf-mini-substatus">
+          {subStatus}
+        </div>
       </div>
 
       <div className="mf-mini-controls">
@@ -1234,7 +1383,9 @@ function MiniTimerView({
             className={`mf-mini-dot ${taskPaused ? "is-paused" : "is-running"}`}
             aria-hidden="true"
           />
-          <span className="mf-mini-task-time">{formatElapsedClock(taskElapsed)}</span>
+          <span ref={taskTimeRef} className="mf-mini-task-time">
+            {formatElapsedClock(taskElapsed)}
+          </span>
           <span className="mf-mini-task-title" title={taskTitle}>
             {taskTitle}
           </span>
@@ -1253,7 +1404,9 @@ function MiniTimerView({
 
       {sharedActive ? (
         <div className="mf-mini-row mf-mini-shared" title={sharedActive.title ?? undefined}>
-          <span className="mf-mini-shared-time">Shared {formatClock(sharedRemaining)}</span>
+          <span ref={sharedRowTimeRef} className="mf-mini-shared-time">
+            Shared {formatClock(sharedRemaining)}
+          </span>
           <span className="mf-mini-shared-dot" aria-hidden="true">
             ·
           </span>
@@ -1288,22 +1441,10 @@ export function MiniTimerProvider({ children }: { children: ReactNode }) {
 
     win.addEventListener("pagehide", onClose);
     win.addEventListener("beforeunload", onClose);
-    const observer = new MutationObserver(() => {
-      try {
-        syncMiniTheme(win);
-      } catch {
-        /* Window closing */
-      }
-    });
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme", "class"],
-    });
 
     cleanupRef.current = () => {
       win.removeEventListener("pagehide", onClose);
       win.removeEventListener("beforeunload", onClose);
-      observer.disconnect();
     };
     targetRef.current = { win, kind };
     setTarget({ win, kind });
