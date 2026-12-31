@@ -61,18 +61,57 @@ export default function StudyEngine() {
       try { pump(); } catch { /* localStorage unavailable or corrupt — no-op */ }
       syncFocusPresence();
     };
+
+    let stopped = false;
+    let tickTimer: number | null = null;
+
+    const cancelTick = () => {
+      if (tickTimer !== null) {
+        window.clearTimeout(tickTimer);
+        tickTimer = null;
+      }
+    };
+
+    const ensureLoop = () => {
+      if (stopped) return;
+      try {
+        if (loadState().timer.status !== "running") {
+          cancelTick();
+          return;
+        }
+      } catch {
+        cancelTick();
+        return;
+      }
+      if (tickTimer !== null) return;
+      const delay = 1000 - (Date.now() % 1000) + 25;
+      tickTimer = window.setTimeout(() => {
+        tickTimer = null;
+        if (stopped) return;
+        tick();
+        ensureLoop();
+      }, Math.max(50, delay));
+    };
+
+    const onStudyChange = () => {
+      syncFocusPresence();
+      ensureLoop();
+    };
+
     tick();
-    const unsubStudy = subscribe(syncFocusPresence);
-    const id = window.setInterval(tick, 500);
+    const unsubStudy = subscribe(onStudyChange);
+    ensureLoop();
     const onVis = () => {
       if (document.visibilityState === "visible") {
         tick();
+        ensureLoop();
         try { stopAlarm(); } catch { /* alarm already stopped */ }
       }
     };
     document.addEventListener("visibilitychange", onVis);
     return () => {
-      window.clearInterval(id);
+      stopped = true;
+      cancelTick();
       unsubStudy();
       document.removeEventListener("visibilitychange", onVis);
       try { stopAlarm(); } catch { /* alarm already stopped */ }

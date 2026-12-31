@@ -203,7 +203,7 @@ export default function PrivatePairActions({
 
       {coinDialogOpen && (
         <div
-          className="fixed inset-0 z-[85] flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm"
+          className="fixed inset-0 z-[85] flex items-center justify-center bg-black/75 p-3"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !coinBusy) setCoinDialogOpen(false);

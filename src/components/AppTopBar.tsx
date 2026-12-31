@@ -47,7 +47,7 @@ export default function AppTopBar() {
 
   return (
     <>
-      <header className="sticky top-0 z-20 border-b border-white/5 bg-bg/80 backdrop-blur-xl">
+      <header className="sticky top-0 z-20 border-b border-white/5 bg-bg/95">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-4 py-2.5 md:px-8">
           <div className="flex min-w-0 items-center gap-2">
             <BrandMark size="mobile" pairOnly className="md:hidden" />

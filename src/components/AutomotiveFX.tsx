@@ -336,10 +336,8 @@ function AutomotiveFXLayerImpl() {
 
     syncTurbo();
     const unsub = subscribeStudy(syncTurbo);
-    const id = window.setInterval(syncTurbo, 1000);
     return () => {
       unsub();
-      window.clearInterval(id);
       setTurboActive(false, false);
     };
   }, []);

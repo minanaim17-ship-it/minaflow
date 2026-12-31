@@ -35,7 +35,7 @@ type PlaybackProgressProps = {
   children?: ReactNode;
 };
 
-function PlaybackProgress({
+const PlaybackProgress = memo(function PlaybackProgress({
   active,
   isPlaying,
   trackKey,
@@ -148,7 +148,7 @@ function PlaybackProgress({
       )}
     </div>
   );
-}
+});
 
 type TrackRowProps = {
   track: MusicTrack;
@@ -257,7 +257,7 @@ const TrackRow = memo(function TrackRow({
   );
 });
 
-export function FocusMusicPanel({
+export const FocusMusicPanel = memo(function FocusMusicPanel({
   scope,
   defaultOpen,
   partnerName,
@@ -772,4 +772,4 @@ export function FocusMusicPanel({
       )}
     </section>
   );
-}
+});

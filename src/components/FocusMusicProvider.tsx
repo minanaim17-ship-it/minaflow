@@ -140,6 +140,7 @@ const YouTubePlayerHost = memo(function YouTubePlayerHost({
       style={{
         contain: "strict",
         transform: "translateZ(0)",
+        willChange: "transform",
       }}
       className="pointer-events-none fixed bottom-0 right-0 -z-10 h-[68px] w-[120px] overflow-hidden opacity-[0.01]"
     />

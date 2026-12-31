@@ -656,7 +656,7 @@ export default function ProfileModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !saving && !resetting && !privacyBusy && !confirmReset)
           closeProfileModal();
@@ -1476,7 +1476,7 @@ export default function ProfileModal() {
 
       {confirmReset && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget && !resetting) setConfirmReset(false);
           }}

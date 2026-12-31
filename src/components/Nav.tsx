@@ -49,7 +49,7 @@ export default function Nav() {
   return (
     <>
       {/* Desktop Sidebar */}
-      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col justify-between border-r border-white/5 bg-surface/90 p-5 backdrop-blur-xl md:flex z-30">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col justify-between border-r border-white/5 bg-surface/95 p-5 md:flex z-30">
         <div className="space-y-6">
           {/* Brand */}
           <Link href="/" className="flex items-center gap-3 px-2 group">
@@ -139,7 +139,7 @@ export default function Nav() {
       </aside>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-white/10 bg-surface/95 backdrop-blur-sm px-2 py-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-white/10 bg-surface/95 px-2 py-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
         {items.map((item) => {
           const active = pathname === item.href;
           const Icon = item.icon;

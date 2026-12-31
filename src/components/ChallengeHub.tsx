@@ -1,6 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   awardTrackedPoints,
   showNoticeToast,
@@ -98,6 +108,204 @@ function formatClock(seconds: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+type SharedClockValue = {
+  remaining: number;
+  pct: number;
+};
+
+function getSharedClockValue(
+  endsAt: string | null,
+  durationMinutes: number,
+  now: number
+): SharedClockValue {
+  const total = Math.max(1, (durationMinutes || 0) * 60);
+  const ends = endsAt ? Date.parse(endsAt) : NaN;
+  const remaining = Number.isFinite(ends)
+    ? Math.max(0, Math.ceil((ends - now) / 1000))
+    : total;
+  const pct = Math.max(0, Math.min(100, ((total - remaining) / total) * 100));
+  return { remaining, pct };
+}
+
+const SharedSessionClockContext = createContext<SharedClockValue>({
+  remaining: 0,
+  pct: 0,
+});
+
+function useSharedSessionClock(): SharedClockValue {
+  return useContext(SharedSessionClockContext);
+}
+
+function SharedSessionClockProvider({
+  endsAt,
+  durationMinutes,
+  children,
+}: {
+  endsAt: string | null;
+  durationMinutes: number;
+  children: ReactNode;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const ends = endsAt ? Date.parse(endsAt) : NaN;
+    setNow(Date.now());
+    if (!Number.isFinite(ends)) return;
+
+    let stopped = false;
+    let timer: number | null = null;
+
+    const stop = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    };
+
+    const update = () => {
+      if (stopped) return;
+      const current = Date.now();
+      setNow(current);
+      if (current >= ends) stop();
+    };
+
+    const start = () => {
+      if (stopped || timer !== null || document.hidden) return;
+      update();
+      if (Date.now() >= ends) return;
+      timer = window.setInterval(update, 1000);
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") start();
+      else stop();
+    };
+
+    start();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      stopped = true;
+      stop();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [endsAt, durationMinutes]);
+
+  const value = useMemo(
+    () => getSharedClockValue(endsAt, durationMinutes, now),
+    [endsAt, durationMinutes, now]
+  );
+
+  return (
+    <SharedSessionClockContext.Provider value={value}>
+      {children}
+    </SharedSessionClockContext.Provider>
+  );
+}
+
+const SharedSessionTimerCard = memo(function SharedSessionTimerCard({
+  durationMinutes,
+  mode,
+  stake,
+}: {
+  durationMinutes: number;
+  mode: ChallengeMode;
+  stake: number;
+}) {
+  const { remaining, pct } = useSharedSessionClock();
+  return (
+    <div className="mf-challenge-timer-card rounded-3xl border border-indigo-400/25 bg-gradient-to-b from-indigo-500/15 to-transparent p-4 text-center">
+      <div className="mf-challenge-eyebrow text-[10px] font-semibold uppercase tracking-[0.18em] text-indigo-200/90">
+        Synced shared timer
+      </div>
+      <div
+        className="mf-challenge-clock mt-2 text-5xl font-extrabold tabular-nums tracking-tight text-white sm:text-6xl"
+        aria-live="off"
+      >
+        {formatClock(remaining)}
+      </div>
+      <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface">
+        <div
+          className="h-full origin-left rounded-full bg-gradient-to-r from-indigo-400 to-fuchsia-400 transition-transform duration-500 ease-linear"
+          style={{ transform: `scaleX(${pct / 100})` }}
+        />
+      </div>
+      <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-[11px] text-mute">
+        <span>{durationMinutes} min</span>
+        <span aria-hidden="true">·</span>
+        <span>{modeLabel(mode)}</span>
+        {mode === "wager" && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span className="font-semibold tabular-nums text-yellow-200">
+              {stake} coins escrowed each
+            </span>
+          </>
+        )}
+      </div>
+    </div>
+  );
+});
+
+const SharedSessionExpiredNotice = memo(function SharedSessionExpiredNotice() {
+  const { remaining } = useSharedSessionClock();
+  if (remaining > 0) return null;
+  return (
+    <div className="rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-center text-[11px] font-medium text-emerald-200">
+      Time&apos;s up — finishing your shared session…
+    </div>
+  );
+});
+
+const SharedSessionForfeitButton = memo(function SharedSessionForfeitButton({
+  busy,
+  onRequest,
+}: {
+  busy: boolean;
+  onRequest: () => void;
+}) {
+  const { remaining } = useSharedSessionClock();
+  return (
+    <button
+      type="button"
+      onClick={onRequest}
+      disabled={busy || remaining <= 0}
+      className="rounded-full border border-rose-400/35 bg-rose-400/10 px-3 py-1.5 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-400/20 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      Stop / Forfeit
+    </button>
+  );
+});
+
+const SharedSessionPillButton = memo(function SharedSessionPillButton({
+  otherName,
+  onReopen,
+}: {
+  otherName: string;
+  onReopen: () => void;
+}) {
+  const { remaining } = useSharedSessionClock();
+  return (
+    <button
+      type="button"
+      onClick={onReopen}
+      className="pointer-events-auto inline-flex min-w-0 items-center gap-2 rounded-full px-2.5 py-1.5 text-left transition active:scale-95 hover:bg-white/5"
+      aria-label={`Reopen shared focus session with ${otherName}, ${formatClock(remaining)} remaining`}
+      title="Reopen Shared Focus Session"
+    >
+      <span
+        className="mf-challenge-pulse-dot h-2 w-2 shrink-0 rounded-full bg-accent"
+        aria-hidden="true"
+      />
+      <span className="min-w-0 truncate text-[11px] font-semibold text-accentLight">
+        Shared Focus · {otherName}
+      </span>
+      <span className="shrink-0 tabular-nums text-xs font-bold text-slate-100">
+        {formatClock(remaining)}
+      </span>
+    </button>
+  );
+});
+
 function parseMinutes(value: string): number | null {
   const n = Math.floor(Number(value));
   return Number.isFinite(n) && n >= 1 && n <= 240 ? n : null;
@@ -190,7 +398,7 @@ export default function ChallengeHub() {
   const [error, setError] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const [resultClockTick, setResultClockTick] = useState(0);
   const [dismissedInviteIds, setDismissedInviteIds] = useState<Set<string>>(new Set());
   const [dismissedResults, setDismissedResults] = useState<Set<string>>(() =>
     readDismissedResultIds()
@@ -434,13 +642,6 @@ export default function ChallengeHub() {
     };
   }, [uid, pairMember, refreshChallenges, upsertRow]);
 
-  // Timer tick for live countdown and recent-result expiry.
-  useEffect(() => {
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 500);
-    return () => window.clearInterval(timer);
-  }, []);
-
   useEffect(() => {
     return () => {
       if (rollTimerRef.current !== null) window.clearTimeout(rollTimerRef.current);
@@ -511,19 +712,35 @@ export default function ChallengeHub() {
       : undefined;
 
   const recentResult = useMemo(() => {
+    const currentTime = Date.now();
     return sortedRows.find((row) => {
       if (!TERMINAL_STATUSES.includes(row.status) || !row.finished_at) return false;
       if (dismissedResults.has(row.id)) return false;
       const finished = Date.parse(row.finished_at);
       if (!Number.isFinite(finished)) return false;
-      const age = now - finished;
+      const age = currentTime - finished;
       if (age < 0) return false;
       if (row.status === "completed" || row.status === "forfeited") {
         return age < 30 * 60 * 1000;
       }
       return age < 2 * 60 * 1000;
     });
-  }, [sortedRows, now, dismissedResults]);
+  }, [sortedRows, dismissedResults, resultClockTick]);
+
+  useEffect(() => {
+    if (!recentResult?.finished_at) return;
+    const finished = Date.parse(recentResult.finished_at);
+    if (!Number.isFinite(finished)) return;
+    const ttl =
+      recentResult.status === "completed" || recentResult.status === "forfeited"
+        ? 30 * 60 * 1000
+        : 2 * 60 * 1000;
+    const delay = Math.max(0, finished + ttl - Date.now()) + 100;
+    const timer = window.setTimeout(() => {
+      setResultClockTick((value) => value + 1);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [recentResult, resultClockTick]);
 
   const autoResult =
     recentResult &&
@@ -578,24 +795,57 @@ export default function ChallengeHub() {
   useEffect(() => {
     if (!uid || !active || !active.ends_at) return;
     const ends = Date.parse(active.ends_at);
-    if (!Number.isFinite(ends) || now < ends) return;
-    const lastAttempt = completeAttemptRef.current.get(active.id) ?? 0;
-    if (now - lastAttempt < 1500) return;
-    completeAttemptRef.current.set(active.id, now);
-    void completeSharedChallenge(active.id).then((res) => {
-      if (res.challenge) upsertRow(res.challenge);
-      if (!res.ok && res.error) setError(res.error);
-    });
-  }, [now, active, uid, upsertRow]);
+    if (!Number.isFinite(ends)) return;
+
+    let cancelled = false;
+    let retryTimer: number | null = null;
+
+    const attempt = () => {
+      retryTimer = null;
+      if (cancelled) return;
+      const current = Date.now();
+      const lastAttempt = completeAttemptRef.current.get(active.id) ?? 0;
+      if (current - lastAttempt < 1500) {
+        retryTimer = window.setTimeout(attempt, 1500 - (current - lastAttempt));
+        return;
+      }
+      completeAttemptRef.current.set(active.id, current);
+      void completeSharedChallenge(active.id)
+        .then((res) => {
+          if (cancelled) return;
+          if (res.challenge) upsertRow(res.challenge);
+          if (!res.ok && res.error) setError(res.error);
+          retryTimer = window.setTimeout(attempt, 1500);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setError(err instanceof Error ? err.message : "Could not finish shared session.");
+          retryTimer = window.setTimeout(attempt, 1500);
+        });
+    };
+
+    retryTimer = window.setTimeout(attempt, Math.max(0, ends - Date.now()));
+    return () => {
+      cancelled = true;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+    };
+  }, [active, uid, upsertRow]);
 
   // Award normal Pomodoro focus reward once per user/device when both finish.
   useEffect(() => {
     if (!uid) return;
+    const currentTime = Date.now();
+    let nextFutureFinish: number | null = null;
     for (const row of rows) {
       if (row.status !== "completed" || !row.finished_at) continue;
       const finished = Date.parse(row.finished_at);
-      const age = now - finished;
       const observed = observedActiveRef.current.has(row.id);
+      if (!observed && Number.isFinite(finished) && finished > currentTime) {
+        nextFutureFinish =
+          nextFutureFinish === null ? finished : Math.min(nextFutureFinish, finished);
+        continue;
+      }
+      const age = currentTime - finished;
       const recent = Number.isFinite(finished) && age >= 0 && age < 15 * 60 * 1000;
       if (!observed && !recent) continue;
       if (rewardingRef.current.has(row.id)) continue;
@@ -613,7 +863,12 @@ export default function ChallengeHub() {
         }
       })();
     }
-  }, [rows, uid, now]);
+    if (nextFutureFinish === null) return;
+    const timer = window.setTimeout(() => {
+      setResultClockTick((value) => value + 1);
+    }, Math.max(0, nextFutureFinish - currentTime) + 100);
+    return () => window.clearTimeout(timer);
+  }, [rows, uid, resultClockTick]);
 
   const dismissResult = useCallback((id: string) => {
     setDismissedResults((prev) => {
@@ -795,17 +1050,6 @@ export default function ChallengeHub() {
   }
 
   // Floating pill when an active session is minimized.
-  const activeClock = (() => {
-    if (!active?.ends_at) return { remaining: (active?.duration_minutes ?? 0) * 60, pct: 0 };
-    const ends = Date.parse(active.ends_at);
-    const total = Math.max(1, active.duration_minutes * 60);
-    const remaining = Number.isFinite(ends)
-      ? Math.max(0, Math.ceil((ends - now) / 1000))
-      : total;
-    const pct = Math.max(0, Math.min(100, ((total - remaining) / total) * 100));
-    return { remaining, pct };
-  })();
-
   const modalChallenge = displayRow;
   const isIncomingInvite =
     modalChallenge?.status === "pending" &&
@@ -869,22 +1113,16 @@ export default function ChallengeHub() {
   return (
     <>
       {!showModal && active && (
-        <div className="pointer-events-none fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-3 z-[60] flex max-w-[calc(100vw-1.5rem)] items-center gap-1 rounded-full border border-accent/40 bg-card/95 p-1 text-[11px] font-semibold text-slate-100 shadow-glow backdrop-blur-md sm:right-6 md:bottom-6">
-          <button
-            type="button"
-            onClick={handleReopenActiveSession}
-            className="pointer-events-auto inline-flex min-w-0 items-center gap-2 rounded-full px-2.5 py-1.5 text-left transition active:scale-95 hover:bg-white/5"
-            aria-label={`Reopen shared focus session with ${activeOtherName}, ${formatClock(activeClock.remaining)} remaining`}
-            title="Reopen Shared Focus Session"
+        <div className="pointer-events-none fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-3 z-[60] flex max-w-[calc(100vw-1.5rem)] items-center gap-1 rounded-full border border-accent/40 bg-card p-1 text-[11px] font-semibold text-slate-100 shadow-glow sm:right-6 md:bottom-6">
+          <SharedSessionClockProvider
+            endsAt={active.ends_at}
+            durationMinutes={active.duration_minutes}
           >
-            <span className="mf-challenge-pulse-dot h-2 w-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />
-            <span className="min-w-0 truncate text-[11px] font-semibold text-accentLight">
-              Shared Focus · {activeOtherName}
-            </span>
-            <span className="shrink-0 tabular-nums text-xs font-bold text-slate-100">
-              {formatClock(activeClock.remaining)}
-            </span>
-          </button>
+            <SharedSessionPillButton
+              otherName={activeOtherName}
+              onReopen={handleReopenActiveSession}
+            />
+          </SharedSessionClockProvider>
           {music.currentTrack && (
             <div
               className="pointer-events-auto flex shrink-0 items-center gap-0.5 border-l border-white/10 pl-1"
@@ -915,7 +1153,7 @@ export default function ChallengeHub() {
 
       {showModal && (
         <div
-          className="fixed inset-0 z-[85] flex items-center justify-center overflow-y-auto bg-black/65 p-3 backdrop-blur-sm"
+          className="fixed inset-0 z-[85] flex items-center justify-center overflow-y-auto bg-black/75 p-3"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !busy) handleCloseModal();
@@ -1074,42 +1312,21 @@ export default function ChallengeHub() {
             )}
 
             {isActiveView && modalChallenge && uid && (
+              <SharedSessionClockProvider
+                endsAt={modalChallenge.ends_at}
+                durationMinutes={modalChallenge.duration_minutes}
+              >
               <div className="mt-4 space-y-4">
                 {modalChallenge.title && (
                   <div className="text-center text-sm font-bold text-white">
                     {modalChallenge.title}
                   </div>
                 )}
-                <div className="mf-challenge-timer-card rounded-3xl border border-indigo-400/25 bg-gradient-to-b from-indigo-500/15 to-transparent p-4 text-center">
-                  <div className="mf-challenge-eyebrow text-[10px] font-semibold uppercase tracking-[0.18em] text-indigo-200/90">
-                    Synced shared timer
-                  </div>
-                  <div
-                    className="mf-challenge-clock mt-2 text-5xl font-extrabold tabular-nums tracking-tight text-white sm:text-6xl"
-                    aria-live="off"
-                  >
-                    {formatClock(activeClock.remaining)}
-                  </div>
-                  <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface">
-                    <div
-                      className="h-full origin-left rounded-full bg-gradient-to-r from-indigo-400 to-fuchsia-400 transition-transform duration-500 ease-linear"
-                      style={{ transform: `scaleX(${activeClock.pct / 100})` }}
-                    />
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-[11px] text-mute">
-                    <span>{modalChallenge.duration_minutes} min</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{modeLabel(modalChallenge.mode)}</span>
-                    {modalChallenge.mode === "wager" && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-semibold tabular-nums text-yellow-200">
-                          {modalChallenge.stake} coins escrowed each
-                        </span>
-                      </>
-                    )}
-                  </div>
-                </div>
+                <SharedSessionTimerCard
+                  durationMinutes={modalChallenge.duration_minutes}
+                  mode={modalChallenge.mode}
+                  stake={modalChallenge.stake}
+                />
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="rounded-2xl border border-white/10 bg-surface/70 p-3">
@@ -1146,11 +1363,7 @@ export default function ChallengeHub() {
                   </div>
                 </div>
 
-                {activeClock.remaining <= 0 && (
-                  <div className="rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-center text-[11px] font-medium text-emerald-200">
-                    Time&apos;s up — finishing your shared session…
-                  </div>
-                )}
+                <SharedSessionExpiredNotice />
 
                 <FocusMusicPanel scope="shared" partnerName={otherName} />
 
@@ -1192,17 +1405,14 @@ export default function ChallengeHub() {
                     <p className="text-[10px] leading-relaxed text-mute">
                       Closing this view won&apos;t forfeit — the timer runs on the server until it ends.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => setForfeitConfirmId(modalChallenge.id)}
-                      disabled={busy === "forfeit" || activeClock.remaining <= 0}
-                      className="rounded-full border border-rose-400/35 bg-rose-400/10 px-3 py-1.5 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-400/20 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Stop / Forfeit
-                    </button>
+                    <SharedSessionForfeitButton
+                      busy={busy === "forfeit"}
+                      onRequest={() => setForfeitConfirmId(modalChallenge.id)}
+                    />
                   </div>
                 )}
               </div>
+              </SharedSessionClockProvider>
             )}
 
             {isTerminalView && modalChallenge && uid && (

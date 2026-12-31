@@ -45,6 +45,7 @@ export default function FocusChip() {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const alarm = usePomodoroAlarm();
+  const hasTaskTimers = taskTimers.length > 0;
 
   useEffect(() => {
     const read = () => {
@@ -64,15 +65,19 @@ export default function FocusChip() {
       setNow(Date.now());
     };
     refresh();
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
     window.addEventListener(TASK_TIMING_CHANGE_EVENT, refresh);
     window.addEventListener("storage", refresh);
     return () => {
-      window.clearInterval(id);
       window.removeEventListener(TASK_TIMING_CHANGE_EVENT, refresh);
       window.removeEventListener("storage", refresh);
     };
   }, []);
+
+  useEffect(() => {
+    if (!hasTaskTimers) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [hasTaskTimers]);
 
   const studyTimer = state?.timer ?? null;
   const studyActive = Boolean(
