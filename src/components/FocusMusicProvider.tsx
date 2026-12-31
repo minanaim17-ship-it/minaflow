@@ -19,7 +19,6 @@ import {
   subscribeActiveSharedChallenge,
   type ActiveSharedChallengeSnapshot,
 } from "@/lib/activeSharedChallenge";
-import { showNoticeToast } from "@/lib/gamification";
 import {
   deleteMusicTrack as deleteMusicTrackRow,
   extractYouTubeMedia,
@@ -43,15 +42,6 @@ import {
 } from "@/lib/youtubeIframe";
 
 export type PlaybackMode = "solo" | "together";
-
-export type MusicTogetherRequest = {
-  requestId: string;
-  fromUserId: string;
-  fromName: string;
-  youtubeId: string;
-  title: string;
-  playlistIndex?: number;
-};
 
 export type MusicSyncPayload = {
   type: "music_sync";
@@ -117,13 +107,10 @@ type FocusMusicContextValue = {
   playerError: string | null;
   needsUserGesture: boolean;
   playbackMode: PlaybackMode;
-  incomingRequest: MusicTogetherRequest | null;
-  outgoingRequest: MusicTogetherRequest | null;
   playTrack: (track: MusicTrack, scope: MusicScope) => void;
-  requestTogether: (track: MusicTrack) => void;
-  acceptRequest: () => void;
-  declineRequest: () => void;
+  playTogether: (track: MusicTrack) => void;
   leaveTogether: () => void;
+  rejoinTogether: () => void;
   togglePlay: () => void;
   playPrev: () => void;
   playNext: () => void;
@@ -161,17 +148,6 @@ export function useFocusMusic(): FocusMusicContextValue {
     throw new Error("useFocusMusic must be used inside FocusMusicProvider.");
   }
   return context;
-}
-
-function createRequestId(): string {
-  try {
-    if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-      return crypto.randomUUID();
-    }
-  } catch {
-    // Fall back to a timestamp-based id when crypto is unavailable.
-  }
-  return `mf-music-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
 function normalizeSyncPayload(raw: unknown): MusicSyncPayload | null {
@@ -300,10 +276,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [needsUserGesture, setNeedsUserGesture] = useState(false);
   const [playbackMode, setPlaybackMode] = useState<PlaybackMode>("solo");
-  const [incomingRequest, setIncomingRequest] =
-    useState<MusicTogetherRequest | null>(null);
-  const [outgoingRequest, setOutgoingRequest] =
-    useState<MusicTogetherRequest | null>(null);
 
   const uidRef = useRef<string | null>(uid);
   const previousUidRef = useRef<string | null>(uid);
@@ -311,7 +283,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   const sessionId = activeShared?.id ?? null;
   const sessionIdRef = useRef<string | null>(sessionId);
   const partnerName = activeShared?.partnerName ?? "";
-  const partnerNameRef = useRef(partnerName);
   const tracksRef = useRef(tracksByScope);
   const loadedRef = useRef<Record<MusicScope, boolean>>({
     shared: false,
@@ -333,7 +304,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   const shuffleRef = useRef(shuffle);
   const loopModeRef = useRef(loopMode);
   const playbackModeRef = useRef<PlaybackMode>(playbackMode);
-  const outgoingRef = useRef<MusicTogetherRequest | null>(outgoingRequest);
   const desiredPlayingRef = useRef(false);
   const pendingSyncRef = useRef<MusicSyncPayload | null>(null);
   const resyncAfterGestureRef = useRef<{
@@ -374,7 +344,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   uidRef.current = uid;
   ownNameRef.current = ownName;
   sessionIdRef.current = sessionId;
-  partnerNameRef.current = partnerName;
   tracksRef.current = tracksByScope;
   activeScopeRef.current = activeScope;
   currentTrackRef.current = currentTrack;
@@ -384,7 +353,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   shuffleRef.current = shuffle;
   loopModeRef.current = loopMode;
   playbackModeRef.current = playbackMode;
-  outgoingRef.current = outgoingRequest;
 
   const queue = useMemo(() => {
     const list = activeScope ? tracksByScope[activeScope] : [];
@@ -527,9 +495,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     setTracksByScope({ shared: [], personal: [] });
     setErrorByScope({ shared: null, personal: null });
     setLoadingByScope({ shared: false, personal: false });
-    setIncomingRequest(null);
-    setOutgoingRequest(null);
-    outgoingRef.current = null;
     playbackModeRef.current = "solo";
     setPlaybackMode("solo");
     pendingSyncRef.current = null;
@@ -544,11 +509,10 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     sessionIdRef.current = sessionId;
-    setIncomingRequest(null);
-    setOutgoingRequest(null);
-    outgoingRef.current = null;
-    playbackModeRef.current = "solo";
-    setPlaybackMode("solo");
+    const nextMode: PlaybackMode =
+      sessionId && uidRef.current ? "together" : "solo";
+    playbackModeRef.current = nextMode;
+    setPlaybackMode(nextMode);
     pendingSyncRef.current = null;
     syncHostIdRef.current = null;
     playlistIndexRef.current = 0;
@@ -1564,17 +1528,10 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
 
   function applySyncPayload(payload: MusicSyncPayload) {
     if (!sessionIdRef.current) return;
-    const canFollow =
-      playbackModeRef.current === "together" ||
-      Boolean(outgoingRef.current);
-    if (!canFollow) return;
+    if (playbackModeRef.current !== "together") return;
     if (isStaleOrDuplicateSync(payload)) return;
     recordAppliedSync(payload);
 
-    if (outgoingRef.current) {
-      outgoingRef.current = null;
-      setOutgoingRequest(null);
-    }
     let queueModeChanged = false;
     if (payload.queueMode) {
       const nextLoop = payload.queueMode.loop;
@@ -1593,7 +1550,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
 
     playbackModeRef.current = "together";
     setPlaybackMode("together");
-    setIncomingRequest(null);
 
     const existing = tracksRef.current.shared.find(
       (track) => track.youtube_id === payload.youtubeId
@@ -1729,24 +1685,8 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   }
 
   function playTrack(track: MusicTrack, scope: MusicScope) {
-    if (playbackModeRef.current === "together") {
-      broadcastEvent("music_leave", {
-        type: "music_leave",
-        fromUserId: uidRef.current ?? "",
-      });
-    }
-    if (outgoingRef.current) {
-      broadcastEvent("music_decline", {
-        type: "music_decline",
-        requestId: outgoingRef.current.requestId,
-        fromUserId: uidRef.current ?? "",
-      });
-    }
     playbackModeRef.current = "solo";
     setPlaybackMode("solo");
-    outgoingRef.current = null;
-    setOutgoingRequest(null);
-    setIncomingRequest(null);
     pendingSyncRef.current = null;
     syncHostIdRef.current = null;
     activeScopeRef.current = scope;
@@ -1756,94 +1696,37 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     startTrack(track);
   }
 
-  function requestTogether(track: MusicTrack) {
+  function playTogether(track: MusicTrack) {
     if (!sessionIdRef.current || !uidRef.current) return;
-    if (playbackModeRef.current === "together") {
-      activeScopeRef.current = "shared";
-      setActiveScope("shared");
-      startTrack(track, { broadcast: true });
-      return;
-    }
-    const isPlaylist = isPlaylistStorageId(track.youtube_id);
-    const request: MusicTogetherRequest = {
-      requestId: createRequestId(),
-      fromUserId: uidRef.current,
-      fromName: ownNameRef.current || "Your partner",
-      youtubeId: track.youtube_id,
-      title: track.title || getYouTubeFallbackTitle(track.youtube_id),
-      ...(isPlaylist ? { playlistIndex: 0 } : {}),
-    };
-    outgoingRef.current = request;
-    setOutgoingRequest(request);
-    broadcastEvent("music_request", {
-      type: "music_request",
-      ...request,
-    });
-  }
-
-  function acceptRequest() {
-    const request = incomingRequest;
-    if (!request || !uidRef.current || !sessionIdRef.current) return;
-    setIncomingRequest(null);
-    const isPlaylist = isPlaylistStorageId(request.youtubeId);
-    const payload: MusicSyncPayload = {
-      type: "music_sync",
-      isPlaying: true,
-      youtubeId: request.youtubeId,
-      title: request.title || getYouTubeFallbackTitle(request.youtubeId),
-      startedAt: Date.now(),
-      positionSec: 0,
-      hostId: uidRef.current,
-      sequence: nextSyncSequence(),
-      ...(isPlaylist
-        ? { playlistIndex: Math.max(0, Math.floor(request.playlistIndex ?? 0)) }
-        : {}),
-      queueMode: {
-        loop: loopModeRef.current,
-        shuffle: shuffleRef.current,
-      },
-    };
     playbackModeRef.current = "together";
     setPlaybackMode("together");
-    outgoingRef.current = null;
-    setOutgoingRequest(null);
-    applySyncPayload(payload);
-    broadcastEvent("music_sync", payload);
-  }
-
-  function declineRequest() {
-    const request = incomingRequest;
-    if (!request) return;
-    setIncomingRequest(null);
-    broadcastEvent("music_decline", {
-      type: "music_decline",
-      requestId: request.requestId,
-    });
+    pendingSyncRef.current = null;
+    activeScopeRef.current = "shared";
+    setActiveScope("shared");
+    startTrack(track, { broadcast: true });
   }
 
   function leaveTogether() {
-    if (playbackModeRef.current === "together") {
-      broadcastEvent("music_leave", {
-        type: "music_leave",
-        fromUserId: uidRef.current ?? "",
-      });
-    }
-    if (outgoingRef.current) {
-      broadcastEvent("music_decline", {
-        type: "music_decline",
-        requestId: outgoingRef.current.requestId,
-        fromUserId: uidRef.current ?? "",
-      });
-    }
     playbackModeRef.current = "solo";
     setPlaybackMode("solo");
-    outgoingRef.current = null;
-    setOutgoingRequest(null);
-    setIncomingRequest(null);
     pendingSyncRef.current = null;
     syncHostIdRef.current = null;
     suppressPlaylistBroadcastRef.current = false;
     pendingPlaylistNavRef.current = false;
+  }
+
+  function rejoinTogether() {
+    if (!sessionIdRef.current || !uidRef.current) return;
+    playbackModeRef.current = "together";
+    setPlaybackMode("together");
+    pendingSyncRef.current = null;
+    syncHostIdRef.current = null;
+    suppressPlaylistBroadcastRef.current = false;
+    pendingPlaylistNavRef.current = false;
+    broadcastEvent("music_resync_request", {
+      type: "music_resync_request",
+      fromUserId: uidRef.current,
+    });
   }
 
   function togglePlay() {
@@ -2449,75 +2332,21 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     channelRef.current = channel;
 
     channel
-      .on("broadcast", { event: "music_request" }, (message) => {
-        const payload = message.payload as Partial<MusicTogetherRequest> | null;
-        if (!payload || payload.fromUserId === uidRef.current) return;
-        const parsedMedia =
-          typeof payload.youtubeId === "string"
-            ? parseStoredYouTubeId(payload.youtubeId)
-            : null;
-        if (typeof payload.requestId !== "string" || !parsedMedia) return;
-        const youtubeId = payload.youtubeId as string;
-        setIncomingRequest({
-          requestId: payload.requestId,
-          fromUserId:
-            typeof payload.fromUserId === "string" ? payload.fromUserId : "",
-          fromName:
-            typeof payload.fromName === "string" && payload.fromName.trim()
-              ? payload.fromName.trim()
-              : "Your partner",
-          youtubeId,
-          title:
-            typeof payload.title === "string" && payload.title.trim()
-              ? payload.title.trim()
-              : getYouTubeFallbackTitle(youtubeId),
-          ...(parsedMedia.kind === "playlist"
-            ? {
-                playlistIndex:
-                  typeof payload.playlistIndex === "number" &&
-                  Number.isFinite(payload.playlistIndex)
-                    ? Math.max(0, Math.floor(payload.playlistIndex))
-                    : 0,
-              }
-            : {}),
-        });
-      })
-      .on("broadcast", { event: "music_decline" }, (message) => {
-        const payload = message.payload as { requestId?: unknown } | null;
-        const requestId =
-          typeof payload?.requestId === "string" ? payload.requestId : null;
-        if (!requestId) return;
-        setIncomingRequest((current) =>
-          current && current.requestId === requestId ? null : current
-        );
-        if (outgoingRef.current?.requestId === requestId) {
-          outgoingRef.current = null;
-          setOutgoingRequest(null);
-          showNoticeToast("Listen-together request was declined.", "Music");
-        }
-      })
       .on("broadcast", { event: "music_sync" }, (message) => {
         const payload = normalizeSyncPayload(message.payload);
         if (!payload) return;
         applySyncPayloadRef.current(payload);
       })
-      .on("broadcast", { event: "music_leave" }, (message) => {
+      .on("broadcast", { event: "music_resync_request" }, (message) => {
         const payload = message.payload as { fromUserId?: unknown } | null;
-        if (payload?.fromUserId === uidRef.current) return;
-        if (playbackModeRef.current === "together" || outgoingRef.current) {
-          playbackModeRef.current = "solo";
-          setPlaybackMode("solo");
-          outgoingRef.current = null;
-          setOutgoingRequest(null);
-          pendingSyncRef.current = null;
-          syncHostIdRef.current = null;
-          suppressPlaylistBroadcastRef.current = false;
-          pendingPlaylistNavRef.current = false;
-          showNoticeToast(
-            `${partnerNameRef.current || "Your partner"} left listen-together mode.`,
-            "Music"
-          );
+        if (!payload || payload.fromUserId === uidRef.current) return;
+        if (
+          playbackModeRef.current !== "together" ||
+          !currentTrackRef.current
+        ) {
+          return;
         }
+        broadcastSyncNow({});
       })
       .subscribe();
 
@@ -2559,13 +2388,10 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     playerError,
     needsUserGesture,
     playbackMode,
-    incomingRequest,
-    outgoingRequest,
     playTrack,
-    requestTogether,
-    acceptRequest,
-    declineRequest,
+    playTogether,
     leaveTogether,
+    rejoinTogether,
     togglePlay,
     playPrev,
     playNext,
@@ -2580,36 +2406,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     <FocusMusicContext.Provider value={value}>
       {children}
       <YouTubePlayerHost hostRef={playerHostRef} />
-      {incomingRequest && (
-        <div className="pointer-events-none fixed left-1/2 top-[calc(0.75rem+env(safe-area-inset-top))] z-[110] w-[min(92vw,27rem)] -translate-x-1/2">
-          <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-accent/40 bg-card/95 px-3 py-2 text-[11px] text-slate-200 shadow-glow backdrop-blur-md">
-            <span className="min-w-0 flex-1 leading-snug">
-              <span className="font-semibold text-slate-100">
-                {incomingRequest.fromName}
-              </span>{" "}
-              wants to listen to{" "}
-              <span className="font-semibold text-accentLight">
-                {incomingRequest.title}
-              </span>{" "}
-              together
-            </span>
-            <button
-              type="button"
-              onClick={acceptRequest}
-              className="shrink-0 rounded-full bg-accent px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-accentHover active:scale-95"
-            >
-              Accept
-            </button>
-            <button
-              type="button"
-              onClick={declineRequest}
-              className="shrink-0 rounded-full border border-white/15 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:border-accent/50 hover:text-white active:scale-95"
-            >
-              Decline
-            </button>
-          </div>
-        </div>
-      )}
     </FocusMusicContext.Provider>
   );
 }

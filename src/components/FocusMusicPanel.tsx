@@ -158,9 +158,8 @@ type TrackRowProps = {
   liveVideoTitle: string | null;
   canDelete: boolean;
   deleting: boolean;
-  isTogether: boolean;
   onPlay: (track: MusicTrack) => void;
-  onRequestTogether: (track: MusicTrack) => void;
+  onPlayTogether: (track: MusicTrack) => void;
   onDelete: (track: MusicTrack) => void;
 };
 
@@ -172,9 +171,8 @@ const TrackRow = memo(function TrackRow({
   liveVideoTitle,
   canDelete,
   deleting,
-  isTogether,
   onPlay,
-  onRequestTogether,
+  onPlayTogether,
   onDelete,
 }: TrackRowProps) {
   const isPlaylist = isPlaylistStorageId(track.youtube_id);
@@ -234,18 +232,12 @@ const TrackRow = memo(function TrackRow({
         {scope === "shared" && (
           <button
             type="button"
-            onClick={() => onRequestTogether(track)}
-            title={
-              isTogether ? "Play together" : "Listen Together / Request"
-            }
-            aria-label={
-              isTogether
-                ? `Play ${track.title} together`
-                : `Request to listen to ${track.title} together`
-            }
+            onClick={() => onPlayTogether(track)}
+            title="Play together"
+            aria-label={`Play ${track.title} together`}
             className="rounded-full border border-accent/40 bg-accent/15 px-2 py-1 text-[10px] font-semibold text-accentLight transition hover:bg-accent/25 active:scale-95"
           >
-            {isTogether ? "Play Together" : "Listen Together"}
+            Play Together
           </button>
         )}
         {canDelete && (
@@ -290,8 +282,8 @@ export function FocusMusicPanel({
   ensureTracksRef.current = music.ensureTracks;
   const playTrackRef = useRef(music.playTrack);
   playTrackRef.current = music.playTrack;
-  const requestTogetherRef = useRef(music.requestTogether);
-  requestTogetherRef.current = music.requestTogether;
+  const playTogetherRef = useRef(music.playTogether);
+  playTogetherRef.current = music.playTogether;
   const deleteTrackRef = useRef(music.deleteTrack);
   deleteTrackRef.current = music.deleteTrack;
   const deletingIdRef = useRef<string | null>(null);
@@ -303,8 +295,8 @@ export function FocusMusicPanel({
     [scope]
   );
 
-  const handleRequestTogether = useCallback((track: MusicTrack) => {
-    requestTogetherRef.current(track);
+  const handlePlayTogether = useCallback((track: MusicTrack) => {
+    playTogetherRef.current(track);
   }, []);
 
   const handleDelete = useCallback(
@@ -485,18 +477,21 @@ export function FocusMusicPanel({
                   </button>
                 </>
               ) : (
-                <span className="text-slate-400">
-                  Solo mode — your playback stays local and won&apos;t
-                  interrupt {partner}.
-                </span>
+                <>
+                  <span className="text-slate-400">
+                    Solo mode — your playback stays local and won&apos;t
+                    interrupt {partner}.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={music.rejoinTogether}
+                    className="rounded-full border border-accent/40 bg-accent/15 px-2.5 py-1 text-[10px] font-semibold text-accentLight transition hover:bg-accent/25 active:scale-95"
+                  >
+                    Rejoin Listen Together
+                  </button>
+                </>
               )}
             </div>
-          )}
-
-          {scope === "shared" && music.outgoingRequest && !isTogether && (
-            <p className="rounded-xl border border-accent/25 bg-accent/10 px-2.5 py-1.5 text-[11px] text-accentLight">
-              Waiting for {partner} to accept “{music.outgoingRequest.title}”…
-            </p>
           )}
 
           {hasNowPlaying && currentTrack && (
@@ -669,7 +664,7 @@ export function FocusMusicPanel({
             </button>
             {scope === "shared" && !isTogether && (
               <span className="text-[10px] text-mute">
-                Solo by default · Request to sync
+                Solo mode · playback stays local
               </span>
             )}
           </div>
@@ -765,9 +760,8 @@ export function FocusMusicPanel({
                     liveVideoTitle={isCurrent ? music.liveVideoTitle : null}
                     canDelete={canDelete}
                     deleting={deletingId === track.id}
-                    isTogether={isTogether}
                     onPlay={handlePlay}
-                    onRequestTogether={handleRequestTogether}
+                    onPlayTogether={handlePlayTogether}
                     onDelete={handleDelete}
                   />
                 );
