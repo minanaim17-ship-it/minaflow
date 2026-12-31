@@ -1544,13 +1544,13 @@ export function FocusMusicProvider({ children }: { children: ReactNode }) {
       />
       {incomingRequest && (
         <div className="pointer-events-none fixed left-1/2 top-[calc(0.75rem+env(safe-area-inset-top))] z-[110] w-[min(92vw,27rem)] -translate-x-1/2">
-          <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-indigo-400/40 bg-[#111827]/95 px-3 py-2 text-[11px] text-indigo-50 shadow-glow backdrop-blur-md">
+          <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-accent/40 bg-card/95 px-3 py-2 text-[11px] text-slate-200 shadow-glow backdrop-blur-md">
             <span className="min-w-0 flex-1 leading-snug">
-              <span className="font-semibold text-white">
+              <span className="font-semibold text-slate-100">
                 {incomingRequest.fromName}
               </span>{" "}
               wants to listen to{" "}
-              <span className="font-semibold text-indigo-200">
+              <span className="font-semibold text-accentLight">
                 {incomingRequest.title}
               </span>{" "}
               together
@@ -1558,14 +1558,14 @@ export function FocusMusicProvider({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={acceptRequest}
-              className="shrink-0 rounded-full bg-indigo-500 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-indigo-400 active:scale-95"
+              className="shrink-0 rounded-full bg-accent px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-accentHover active:scale-95"
             >
               Accept
             </button>
             <button
               type="button"
               onClick={declineRequest}
-              className="shrink-0 rounded-full border border-white/15 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:border-white/30 hover:text-white active:scale-95"
+              className="shrink-0 rounded-full border border-white/15 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:border-accent/50 hover:text-white active:scale-95"
             >
               Decline
             </button>

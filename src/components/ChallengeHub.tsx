@@ -840,7 +840,7 @@ export default function ChallengeHub() {
   return (
     <>
       {!showModal && active && (
-        <div className="pointer-events-none fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-3 z-[60] flex max-w-[calc(100vw-1.5rem)] items-center gap-1 rounded-full border border-indigo-400/40 bg-[#111827]/95 p-1 text-[11px] font-semibold text-indigo-100 shadow-glow backdrop-blur-md sm:right-6 md:bottom-6">
+        <div className="pointer-events-none fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-3 z-[60] flex max-w-[calc(100vw-1.5rem)] items-center gap-1 rounded-full border border-accent/40 bg-card/95 p-1 text-[11px] font-semibold text-slate-100 shadow-glow backdrop-blur-md sm:right-6 md:bottom-6">
           <button
             type="button"
             onClick={handleReopenActiveSession}
@@ -848,11 +848,11 @@ export default function ChallengeHub() {
             aria-label={`Reopen shared focus session with ${activeOtherName}, ${formatClock(activeClock.remaining)} remaining`}
             title="Reopen Shared Focus Session"
           >
-            <span className="mf-challenge-pulse-dot h-2 w-2 shrink-0 rounded-full bg-indigo-300" aria-hidden="true" />
-            <span className="min-w-0 truncate text-[11px] font-semibold text-indigo-100">
+            <span className="mf-challenge-pulse-dot h-2 w-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+            <span className="min-w-0 truncate text-[11px] font-semibold text-accentLight">
               Shared Focus · {activeOtherName}
             </span>
-            <span className="shrink-0 tabular-nums text-xs font-bold text-white">
+            <span className="shrink-0 tabular-nums text-xs font-bold text-slate-100">
               {formatClock(activeClock.remaining)}
             </span>
           </button>
@@ -866,7 +866,7 @@ export default function ChallengeHub() {
                 onClick={music.togglePlay}
                 aria-label={music.isPlaying ? "Pause focus music" : "Play focus music"}
                 title={music.isPlaying ? "Pause music" : "Play music"}
-                className="rounded-full px-1.5 py-1 text-[11px] text-indigo-100 transition hover:bg-white/10 active:scale-95"
+                className="rounded-full px-1.5 py-1 text-[11px] text-accentLight transition hover:bg-white/10 hover:text-white active:scale-95"
               >
                 {music.isPlaying ? "❚❚" : "▶"}
               </button>
@@ -875,7 +875,7 @@ export default function ChallengeHub() {
                 onClick={music.playNext}
                 aria-label="Next focus track"
                 title="Next track"
-                className="rounded-full px-1.5 py-1 text-[11px] text-indigo-100 transition hover:bg-white/10 active:scale-95"
+                className="rounded-full px-1.5 py-1 text-[11px] text-accentLight transition hover:bg-white/10 hover:text-white active:scale-95"
               >
                 ⏭
               </button>

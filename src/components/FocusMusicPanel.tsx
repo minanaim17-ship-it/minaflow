@@ -106,7 +106,7 @@ export function FocusMusicPanel({
 
   return (
     <section
-      className={`rounded-2xl border border-white/10 bg-[#0B0F19]/70 ${className}`}
+      className={`rounded-2xl border border-white/10 bg-card/80 ${className}`}
     >
       <div className="flex items-center gap-2 px-3 py-2.5">
         <button
@@ -115,18 +115,18 @@ export function FocusMusicPanel({
           aria-expanded={open}
           className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
-          <span className="text-sm" aria-hidden="true">
+          <span className="text-sm text-accent" aria-hidden="true">
             ♪
           </span>
-          <span className="truncate text-[11px] font-semibold uppercase tracking-[0.16em] text-indigo-100">
+          <span className="truncate text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-100">
             Focus Music
           </span>
           {scope === "shared" && (
             <span
               className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
                 isTogether
-                  ? "border-emerald-400/40 bg-emerald-500/10 text-emerald-200"
-                  : "border-indigo-400/30 bg-indigo-500/10 text-indigo-200"
+                  ? "border-ok/30 bg-ok/10 text-ok"
+                  : "border-accent/30 bg-accent/10 text-accentLight"
               }`}
             >
               {isTogether ? "Listen Together" : "Solo"}
@@ -138,7 +138,7 @@ export function FocusMusicPanel({
             </span>
           )}
         </button>
-        <span className="shrink-0 text-[10px] tabular-nums text-slate-500">
+        <span className="shrink-0 text-[10px] tabular-nums text-mute">
           {tracks.length} {tracks.length === 1 ? "track" : "tracks"}
         </span>
         <button
@@ -156,20 +156,20 @@ export function FocusMusicPanel({
       </div>
 
       {open && (
-        <div className="space-y-2.5 border-t border-white/[0.06] px-3 pb-3 pt-2.5">
+        <div className="space-y-2.5 border-t border-white/5 px-3 pb-3 pt-2.5">
           {scope === "shared" && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-2.5 py-2 text-[11px]">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-2.5 py-2 text-[11px]">
               {isTogether ? (
                 <>
-                  <span className="text-indigo-200">
+                  <span className="text-slate-200">
                     Listening together with{" "}
-                    <strong className="text-white">{partner}</strong>. Timer
+                    <strong className="text-slate-100">{partner}</strong>. Timer
                     stays unaffected.
                   </span>
                   <button
                     type="button"
                     onClick={music.leaveTogether}
-                    className="rounded-full border border-white/15 px-2.5 py-1 text-[10px] font-semibold text-slate-200 transition hover:border-white/30 hover:text-white active:scale-95"
+                    className="rounded-full border border-white/15 px-2.5 py-1 text-[10px] font-semibold text-slate-200 transition hover:border-accent/50 hover:text-white active:scale-95"
                   >
                     Leave Sync (Back to Solo)
                   </button>
@@ -184,19 +184,19 @@ export function FocusMusicPanel({
           )}
 
           {scope === "shared" && music.outgoingRequest && !isTogether && (
-            <p className="rounded-xl border border-indigo-400/25 bg-indigo-500/10 px-2.5 py-1.5 text-[11px] text-indigo-200">
+            <p className="rounded-xl border border-accent/25 bg-accent/10 px-2.5 py-1.5 text-[11px] text-accentLight">
               Waiting for {partner} to accept “{music.outgoingRequest.title}”…
             </p>
           )}
 
           {hasNowPlaying && music.currentTrack && (
-            <div className="rounded-xl border border-[#8B5CF6]/25 bg-[#8B5CF6]/[0.07] p-2.5">
+            <div className="rounded-xl border border-accent/25 bg-accent/10 p-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="truncate text-xs font-semibold text-white">
+                  <div className="truncate text-xs font-semibold text-slate-100">
                     {music.currentTrack.title}
                   </div>
-                  <div className="text-[10px] text-slate-400">
+                  <div className="text-[10px] text-mute">
                     {music.isPlaying
                       ? "Playing"
                       : music.needsUserGesture
@@ -217,7 +217,7 @@ export function FocusMusicPanel({
                     onClick={music.playPrev}
                     aria-label="Previous track"
                     title="Previous"
-                    className="rounded-full border border-white/10 px-2 py-1 text-[11px] text-slate-200 transition hover:border-white/30 hover:text-white active:scale-95"
+                    className="rounded-full border border-white/10 px-2 py-1 text-[11px] text-slate-200 transition hover:border-accent/50 hover:text-white active:scale-95"
                   >
                     |&lt;
                   </button>
@@ -226,7 +226,7 @@ export function FocusMusicPanel({
                     onClick={music.togglePlay}
                     aria-label={music.isPlaying ? "Pause" : "Play"}
                     title={music.isPlaying ? "Pause" : "Play"}
-                    className="rounded-full bg-[#8B5CF6] px-3 py-1 text-[11px] font-bold text-white transition hover:bg-[#7C4DFF] active:scale-95"
+                    className="rounded-full bg-accent px-3 py-1 text-[11px] font-bold text-white transition hover:bg-accentHover active:scale-95"
                   >
                     {music.isPlaying ? "❚❚" : "▶"}
                   </button>
@@ -235,7 +235,7 @@ export function FocusMusicPanel({
                     onClick={music.playNext}
                     aria-label="Next track"
                     title="Next"
-                    className="rounded-full border border-white/10 px-2 py-1 text-[11px] text-slate-200 transition hover:border-white/30 hover:text-white active:scale-95"
+                    className="rounded-full border border-white/10 px-2 py-1 text-[11px] text-slate-200 transition hover:border-accent/50 hover:text-white active:scale-95"
                   >
                     &gt;|
                   </button>
@@ -243,7 +243,7 @@ export function FocusMusicPanel({
               </div>
 
               {showFallback && (
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400/30 bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-100">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warn/30 bg-warn/10 px-2 py-1.5 text-[11px] text-warn">
                   <span className="min-w-0 flex-1">
                     {music.playerError ||
                       "Autoplay was blocked by your browser. Tap to continue in sync."}
@@ -269,7 +269,7 @@ export function FocusMusicPanel({
                     music.seekTo(Number(event.target.value))
                   }
                   aria-label="Seek"
-                  className="mt-2 h-1 w-full cursor-pointer accent-[#8B5CF6]"
+                  className="mt-2 h-1 w-full cursor-pointer accent-accent"
                 />
               )}
 
@@ -280,8 +280,8 @@ export function FocusMusicPanel({
                   aria-pressed={music.shuffle}
                   className={`rounded-full border px-2 py-1 text-[10px] font-semibold transition active:scale-95 ${
                     music.shuffle
-                      ? "border-[#8B5CF6]/60 bg-[#8B5CF6]/20 text-indigo-100"
-                      : "border-white/10 text-slate-300 hover:border-white/25"
+                      ? "border-accent/60 bg-accent/20 text-slate-100"
+                      : "border-white/10 text-slate-300 hover:border-accent/50 hover:text-white"
                   }`}
                 >
                   Shuffle {music.shuffle ? "On" : "Off"}
@@ -291,13 +291,13 @@ export function FocusMusicPanel({
                   onClick={music.cycleLoop}
                   className={`rounded-full border px-2 py-1 text-[10px] font-semibold transition active:scale-95 ${
                     music.loopMode !== "off"
-                      ? "border-[#8B5CF6]/60 bg-[#8B5CF6]/20 text-indigo-100"
-                      : "border-white/10 text-slate-300 hover:border-white/25"
+                      ? "border-accent/60 bg-accent/20 text-slate-100"
+                      : "border-white/10 text-slate-300 hover:border-accent/50 hover:text-white"
                   }`}
                 >
                   {loopText}
                 </button>
-                <label className="ml-auto flex items-center gap-1.5 text-[10px] text-slate-400">
+                <label className="ml-auto flex items-center gap-1.5 text-[10px] text-mute">
                   <span>Vol</span>
                   <input
                     type="range"
@@ -309,7 +309,7 @@ export function FocusMusicPanel({
                       music.setVolume(Number(event.target.value))
                     }
                     aria-label="Volume"
-                    className="h-1 w-20 cursor-pointer accent-[#8B5CF6]"
+                    className="h-1 w-20 cursor-pointer accent-accent"
                   />
                 </label>
               </div>
@@ -321,26 +321,26 @@ export function FocusMusicPanel({
               type="button"
               onClick={() => setShowImporter((value) => !value)}
               aria-expanded={showImporter}
-              className="rounded-full border border-white/10 px-2.5 py-1 text-[10px] font-semibold text-indigo-200 transition hover:border-indigo-400/40 hover:text-white"
+              className="rounded-full border border-white/10 px-2.5 py-1 text-[10px] font-semibold text-accentLight transition hover:border-accent/50 hover:text-white"
             >
               {showImporter ? "− Hide import" : "+ Add YouTube links"}
             </button>
             {scope === "shared" && !isTogether && (
-              <span className="text-[10px] text-slate-500">
+              <span className="text-[10px] text-mute">
                 Solo by default · Request to sync
               </span>
             )}
           </div>
 
           {showImporter && (
-            <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.02] p-2.5">
+            <div className="space-y-2 rounded-xl border border-white/10 bg-white/5 p-2.5">
               <textarea
                 value={linksText}
                 onChange={(event) => setLinksText(event.target.value)}
                 rows={3}
                 placeholder="Paste one or more YouTube links — one per line, space, or comma separated"
                 aria-label="YouTube links"
-                className="w-full resize-y rounded-lg border border-white/10 bg-[#0B0F19] px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#8B5CF6]/60 focus:outline-none"
+                className="input w-full resize-y rounded-lg bg-bg px-2.5 py-2 text-xs"
               />
               <div className="flex flex-wrap items-center gap-2">
                 <input
@@ -349,7 +349,7 @@ export function FocusMusicPanel({
                   onChange={(event) => setSingleTitle(event.target.value)}
                   placeholder="Optional title for a single link"
                   aria-label="Optional title for a single link"
-                  className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#0B0F19] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#8B5CF6]/60 focus:outline-none"
+                  className="input min-w-0 flex-1 rounded-lg bg-bg px-2.5 py-1.5 text-xs"
                 />
                 <button
                   type="button"
@@ -357,12 +357,12 @@ export function FocusMusicPanel({
                     void handleImport();
                   }}
                   disabled={importing || !linksText.trim()}
-                  className="shrink-0 rounded-full bg-[#8B5CF6] px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#7C4DFF] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="shrink-0 rounded-full bg-accent px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-accentHover active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {importing ? "Adding…" : `Add to ${scopeLabel}`}
                 </button>
               </div>
-              <p className="text-[10px] text-slate-500">
+              <p className="text-[10px] text-mute">
                 Links only — audio streams from YouTube. Titles auto-fetch when
                 no title is provided.
               </p>
@@ -374,8 +374,8 @@ export function FocusMusicPanel({
               role="status"
               className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${
                 errorFeedback
-                  ? "border-rose-400/30 bg-rose-500/10 text-rose-200"
-                  : "border-emerald-400/30 bg-emerald-500/10 text-emerald-200"
+                  ? "border-bad/30 bg-bad/10 text-rose-200"
+                  : "border-ok/30 bg-ok/10 text-emerald-200"
               }`}
             >
               {errorFeedback || feedback}
@@ -383,14 +383,14 @@ export function FocusMusicPanel({
           )}
 
           {loadError && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-400/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-bad/30 bg-bad/10 px-2.5 py-1.5 text-[11px] text-rose-200">
               <span>{loadError}</span>
               <button
                 type="button"
                 onClick={() => {
                   void music.refreshTracks(scope);
                 }}
-                className="rounded-full border border-rose-300/30 px-2 py-0.5 text-[10px] font-semibold"
+                className="rounded-full border border-bad/40 bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-rose-200 transition hover:bg-bad/20 active:scale-95"
               >
                 Retry
               </button>
@@ -398,11 +398,11 @@ export function FocusMusicPanel({
           )}
 
           {loading && !tracks.length ? (
-            <p className="px-1 py-3 text-center text-[11px] text-slate-500">
+            <p className="px-1 py-3 text-center text-[11px] text-mute">
               Loading playlist…
             </p>
           ) : tracks.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-white/10 px-3 py-4 text-center text-[11px] text-slate-500">
+            <p className="rounded-xl border border-dashed border-white/10 px-3 py-4 text-center text-[11px] text-mute">
               No tracks yet. Paste YouTube links to build your{" "}
               {scope === "shared" ? "shared" : "personal"} playlist.
             </p>
@@ -419,18 +419,18 @@ export function FocusMusicPanel({
                     key={track.id}
                     className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 ${
                       isCurrent
-                        ? "border-[#8B5CF6]/60 bg-[#8B5CF6]/10"
-                        : "border-white/10 bg-white/[0.02]"
+                        ? "border-accent/60 bg-accent/10"
+                        : "border-white/10 bg-white/5"
                     }`}
                   >
-                    <span className="w-4 shrink-0 text-right text-[10px] tabular-nums text-slate-500">
+                    <span className="w-4 shrink-0 text-right text-[10px] tabular-nums text-mute">
                       {index + 1}
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-xs font-medium text-slate-100">
                         {track.title}
                       </div>
-                      <div className="truncate text-[10px] text-slate-500">
+                      <div className="truncate text-[10px] text-mute">
                         {track.added_by_name
                           ? `Added by ${track.added_by_name}`
                           : "YouTube"}{" "}
@@ -443,7 +443,7 @@ export function FocusMusicPanel({
                         onClick={() => music.playTrack(track, scope)}
                         title="Play solo"
                         aria-label={`Play ${track.title} solo`}
-                        className="rounded-full border border-white/10 px-2 py-1 text-[10px] font-semibold text-slate-200 transition hover:border-[#8B5CF6]/60 hover:text-white active:scale-95"
+                        className="rounded-full border border-white/10 px-2 py-1 text-[10px] font-semibold text-slate-200 transition hover:border-accent/50 hover:text-white active:scale-95"
                       >
                         {scope === "shared" ? "Play (Solo)" : "Play"}
                       </button>
@@ -461,7 +461,7 @@ export function FocusMusicPanel({
                               ? `Play ${track.title} together`
                               : `Request to listen to ${track.title} together`
                           }
-                          className="rounded-full border border-[#8B5CF6]/45 bg-[#8B5CF6]/15 px-2 py-1 text-[10px] font-semibold text-indigo-100 transition hover:bg-[#8B5CF6]/30 active:scale-95"
+                          className="rounded-full border border-accent/40 bg-accent/15 px-2 py-1 text-[10px] font-semibold text-accentLight transition hover:bg-accent/25 active:scale-95"
                         >
                           {isTogether ? "Play Together" : "Listen Together"}
                         </button>
@@ -475,7 +475,7 @@ export function FocusMusicPanel({
                           disabled={deletingId === track.id}
                           title="Delete track"
                           aria-label={`Delete ${track.title}`}
-                          className="rounded-full border border-white/10 px-2 py-1 text-[10px] text-slate-400 transition hover:border-rose-400/40 hover:text-rose-200 active:scale-95 disabled:opacity-40"
+                          className="rounded-full border border-white/10 px-2 py-1 text-[10px] text-mute transition hover:border-bad/40 hover:text-rose-200 active:scale-95 disabled:opacity-40"
                         >
                           🗑
                         </button>
