@@ -1993,8 +1993,8 @@ html .card.mf-eng-meter.is-redline .mf-eng-status-chip {
   position: absolute;
   inset: 0;
   background: rgb(var(--mf-overlay-rgb) / 0.42);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
   animation: mf-slot-fade 0.28s ease both;
 }
 .mf-slot-card {
@@ -3582,7 +3582,7 @@ html[data-theme="mech_blossom"] {
   justify-content: center;
   padding: 20px;
   background: rgb(var(--mf-overlay-rgb) / 0.72);
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(2px);
   opacity: 1;
   cursor: pointer;
   animation: mf-intro-enter 0.14s ease-out both;

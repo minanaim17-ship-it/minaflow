@@ -1264,7 +1264,7 @@ export default function Tasks() {
       {/* Edit / New Task Modal */}
       {draft && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm md:items-center p-0 md:p-4 animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-[2px] md:items-center p-0 md:p-4 animate-in fade-in duration-150"
           onClick={() => setDraft(null)}
         >
           <form

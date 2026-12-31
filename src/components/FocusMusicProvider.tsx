@@ -353,6 +353,12 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   const applyingRemoteSyncRef = useRef(false);
   const applyingRemoteSyncTimerRef = useRef<number | null>(null);
   const loadedSourceRef = useRef<string | null>(null);
+  const currentLoadedVideoIdRef = useRef<string | null>(null);
+  const startVideoInFlightRef = useRef<{
+    sourceId: string;
+    token: number;
+  } | null>(null);
+  const startVideoTokenRef = useRef(0);
   const shufflePlayedRef = useRef<Set<string>>(new Set());
   const shuffleHistoryRef = useRef<string[]>([]);
   const handlingEndedRef = useRef(false);
@@ -503,7 +509,8 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
           // Ignore pause errors while signing out.
         }
       }
-      loadedSourceRef.current = null;
+      clearLoadedSource();
+      startVideoTokenRef.current += 1;
       desiredPlayingRef.current = false;
       isPlayingRef.current = false;
       setIsPlaying(false);
@@ -621,7 +628,8 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       }
       playerRef.current = null;
       playerInitPromiseRef.current = null;
-      loadedSourceRef.current = null;
+      clearLoadedSource();
+      startVideoTokenRef.current += 1;
       try {
         playerHostRef.current?.replaceChildren();
       } catch {
@@ -888,12 +896,81 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     player.seekTo(target, true);
   }
 
+  function canonicalSourceIdFor(sourceId: string): string {
+    const parsed = parseStoredYouTubeId(sourceId);
+    return parsed ? toYouTubeStorageId(parsed) : sourceId;
+  }
+
+  function markSourceLoaded(sourceId: string) {
+    const canonicalSourceId = canonicalSourceIdFor(sourceId);
+    loadedSourceRef.current = canonicalSourceId;
+    currentLoadedVideoIdRef.current = canonicalSourceId;
+  }
+
+  function clearLoadedSource() {
+    loadedSourceRef.current = null;
+    currentLoadedVideoIdRef.current = null;
+    startVideoInFlightRef.current = null;
+  }
+
+  function isSameVideoLoadedInPlayer(
+    player: YTPlayerLike | null,
+    sourceId: string
+  ): boolean {
+    if (!player) return false;
+    const parsedMedia = parseStoredYouTubeId(sourceId);
+    if (parsedMedia?.kind !== "video") return false;
+    try {
+      const videoData = player.getVideoData?.();
+      return Boolean(
+        videoData?.video_id && videoData.video_id === parsedMedia.id
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function resumeLoadedPlayerIfPaused(
+    player: YTPlayerLike | null,
+    shouldPlay: boolean
+  ) {
+    if (!player) return;
+    try {
+      const state = readPlayerState(player);
+      if (shouldPlay) {
+        if (state !== 1 && state !== 3) {
+          player.playVideo();
+          scheduleAutoplayCheck();
+        }
+      } else if (state === 1 || state === 3) {
+        player.pauseVideo();
+      }
+    } catch {
+      // Keep the loaded source intact; a later state change will recover.
+    }
+  }
+
   function loadVideoByIdWithLog(
     player: YTPlayerLike,
     youtubeId: string,
     startSeconds: number,
-    reason: string
-  ) {
+    reason: string,
+    options: { forceReplay?: boolean; shouldPlay?: boolean } = {}
+  ): boolean {
+    const canonicalSourceId = canonicalSourceIdFor(youtubeId);
+    const trackedDuplicate =
+      loadedSourceRef.current === canonicalSourceId ||
+      currentLoadedVideoIdRef.current === canonicalSourceId;
+    const playerDuplicate = isSameVideoLoadedInPlayer(player, youtubeId);
+    if (!options.forceReplay && (trackedDuplicate || playerDuplicate)) {
+      console.warn("[MusicSync] blocked duplicate startVideo", {
+        youtubeId,
+        reason,
+      });
+      markSourceLoaded(canonicalSourceId);
+      resumeLoadedPlayerIfPaused(player, options.shouldPlay !== false);
+      return false;
+    }
     const target = Number.isFinite(startSeconds)
       ? Math.max(0, startSeconds)
       : 0;
@@ -903,6 +980,8 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       startSec: Math.round(target * 100) / 100,
     });
     player.loadVideoById(youtubeId, target);
+    markSourceLoaded(canonicalSourceId);
+    return true;
   }
 
   function readPlayerCurrentTime(player: YTPlayerLike | null): number | null {
@@ -984,27 +1063,22 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   }
 
   function normalizeSourceId(sourceId: string): string {
-    const parsed = parseStoredYouTubeId(sourceId);
-    return parsed ? toYouTubeStorageId(parsed) : sourceId;
+    return canonicalSourceIdFor(sourceId);
   }
 
   function isSourceLoadedInPlayer(sourceId: string): boolean {
     const player = playerRef.current;
     if (!player) return false;
     const canonicalSourceId = normalizeSourceId(sourceId);
-    if (loadedSourceRef.current === canonicalSourceId) return true;
-    const parsedMedia = parseStoredYouTubeId(sourceId);
-    if (parsedMedia?.kind === "video") {
-      try {
-        const videoData = player.getVideoData?.();
-        const currentVideoId = videoData?.video_id;
-        if (currentVideoId === parsedMedia.id) {
-          loadedSourceRef.current = canonicalSourceId;
-          return true;
-        }
-      } catch {
-        // Fall back to the tracked loaded source id.
-      }
+    if (
+      loadedSourceRef.current === canonicalSourceId ||
+      currentLoadedVideoIdRef.current === canonicalSourceId
+    ) {
+      return true;
+    }
+    if (isSameVideoLoadedInPlayer(player, sourceId)) {
+      markSourceLoaded(canonicalSourceId);
+      return true;
     }
     return false;
   }
@@ -1078,8 +1152,48 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       playlistIndex?: number;
       suppressPlaylistBroadcast?: boolean;
       applyingRemoteSync?: boolean;
+      forceReplay?: boolean;
+      reason?: string;
     } = {}
   ) {
+    const reason = options.reason ?? "startVideo";
+    const parsedMedia = parseStoredYouTubeId(sourceId);
+    const playlist = parsedMedia?.kind === "playlist" ? parsedMedia : null;
+    const canonicalSourceId = canonicalSourceIdFor(sourceId);
+    const playlistIndex = playlist
+      ? Math.max(0, Math.floor(options.playlistIndex ?? 0))
+      : 0;
+    const samePlaylistIndex =
+      !playlist || playlistIndexRef.current === playlistIndex;
+    const existingPlayer = playerRef.current;
+    const trackedDuplicate =
+      loadedSourceRef.current === canonicalSourceId ||
+      currentLoadedVideoIdRef.current === canonicalSourceId;
+    const playerDuplicate = isSameVideoLoadedInPlayer(existingPlayer, sourceId);
+    const inFlightDuplicate =
+      startVideoInFlightRef.current?.sourceId === canonicalSourceId;
+
+    if (
+      !options.forceReplay &&
+      samePlaylistIndex &&
+      (trackedDuplicate || playerDuplicate || inFlightDuplicate)
+    ) {
+      console.warn("[MusicSync] blocked duplicate startVideo", {
+        youtubeId: sourceId,
+        reason,
+      });
+      if (options.applyingRemoteSync) beginApplyingRemoteSync();
+      if (trackedDuplicate || playerDuplicate) {
+        markSourceLoaded(canonicalSourceId);
+        resumeLoadedPlayerIfPaused(existingPlayer, shouldPlay);
+      } else if (inFlightDuplicate) {
+        desiredPlayingRef.current = shouldPlay;
+        isPlayingRef.current = shouldPlay;
+        setIsPlaying(shouldPlay);
+      }
+      return;
+    }
+
     clearAutoplayCheck();
     clearPlaylistNavTimer();
     clearPlaylistEndTimer();
@@ -1088,18 +1202,13 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     const applyingRemote = Boolean(options.applyingRemoteSync);
     if (applyingRemote) beginApplyingRemoteSync();
 
-    const parsedMedia = parseStoredYouTubeId(sourceId);
-    const playlist = parsedMedia?.kind === "playlist" ? parsedMedia : null;
-    const canonicalSourceId = parsedMedia
-      ? toYouTubeStorageId(parsedMedia)
-      : sourceId;
-    if (loadedSourceRef.current !== canonicalSourceId) {
+    if (
+      loadedSourceRef.current !== canonicalSourceId &&
+      currentLoadedVideoIdRef.current !== canonicalSourceId
+    ) {
       clearLiveVideoTitle();
       clearLivePlaylistPosition();
     }
-    const playlistIndex = playlist
-      ? Math.max(0, Math.floor(options.playlistIndex ?? 0))
-      : 0;
     playlistIndexRef.current = playlistIndex;
     suppressPlaylistBroadcastRef.current = Boolean(
       playlist && options.suppressPlaylistBroadcast
@@ -1113,16 +1222,23 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       ? Math.max(0, startSeconds)
       : 0;
     positionSecRef.current = safeStart;
+    const requestToken = ++startVideoTokenRef.current;
+    startVideoInFlightRef.current = {
+      sourceId: canonicalSourceId,
+      token: requestToken,
+    };
 
     try {
       const player = await ensurePlayer();
+      if (startVideoInFlightRef.current?.token !== requestToken) return;
       if (applyingRemote) beginApplyingRemoteSync();
       try {
         player.setVolume?.(volumeRef.current);
       } catch {
         // Ignore volume failures on a freshly created player.
       }
-      if (loadedSourceRef.current === canonicalSourceId) {
+      if (isSourceLoadedInPlayer(sourceId)) {
+        const forceReplay = Boolean(options.forceReplay);
         let playlistIndexChanged = false;
         if (playlist) {
           const currentIndex = readPlaylistIndex(player, playlistIndex);
@@ -1139,6 +1255,12 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
                 // Navigating the playlist already loads from the start.
               }
             }
+          } else if (forceReplay) {
+            try {
+              seekPlayerTo(player, safeStart, "startVideo-replay");
+            } catch {
+              // Keep the current position if seeking is unavailable.
+            }
           } else if (shouldSeekSyncedTarget(player, safeStart)) {
             try {
               seekPlayerTo(
@@ -1151,6 +1273,12 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
             }
           }
           applyPlaylistModes(player);
+        } else if (forceReplay) {
+          try {
+            seekPlayerTo(player, safeStart, "startVideo-replay");
+          } catch {
+            // Keep the current position if seeking is unavailable.
+          }
         } else if (shouldSeekSyncedTarget(player, safeStart)) {
           try {
             seekPlayerTo(player, safeStart, "startVideo-same-source");
@@ -1196,9 +1324,19 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
             // Cueing is enough; pause is a best effort for remote paused sync.
           }
         }
+        markSourceLoaded(canonicalSourceId);
       } else if (shouldPlay) {
-        loadVideoByIdWithLog(player, sourceId, safeStart, "startVideo");
-        scheduleAutoplayCheck();
+        const loaded = loadVideoByIdWithLog(
+          player,
+          sourceId,
+          safeStart,
+          reason,
+          {
+            forceReplay: options.forceReplay,
+            shouldPlay,
+          }
+        );
+        if (loaded) scheduleAutoplayCheck();
       } else {
         player.cueVideoById(sourceId, safeStart);
         try {
@@ -1206,10 +1344,11 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
         } catch {
           // Cueing is enough; pause is a best effort for remote paused sync.
         }
+        markSourceLoaded(canonicalSourceId);
       }
-      loadedSourceRef.current = canonicalSourceId;
     } catch {
       clearApplyingRemoteSync();
+      clearLoadedSource();
       suppressPlaylistBroadcastRef.current = false;
       setPlayerReady(false);
       desiredPlayingRef.current = false;
@@ -1219,6 +1358,10 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       setPlayerError(
         "Couldn't start YouTube playback. Tap Play / Sync & Play to retry."
       );
+    } finally {
+      if (startVideoInFlightRef.current?.token === requestToken) {
+        startVideoInFlightRef.current = null;
+      }
     }
   }
 
@@ -1425,7 +1568,8 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     clearPlaylistEndTimer();
     pendingPlaylistNavRef.current = false;
     suppressPlaylistBroadcastRef.current = false;
-    loadedSourceRef.current = null;
+    clearLoadedSource();
+    startVideoTokenRef.current += 1;
     clearLiveVideoTitle();
     clearLivePlaylistPosition();
     desiredPlayingRef.current = false;
@@ -1485,6 +1629,8 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       positionSec?: number;
       broadcast?: boolean;
       playlistIndex?: number;
+      forceReplay?: boolean;
+      reason?: string;
     } = {}
   ) {
     const start = options.positionSec ?? 0;
@@ -1502,6 +1648,8 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     void startVideo(track.youtube_id, start, true, {
       playlistIndex,
       suppressPlaylistBroadcast: Boolean(options.broadcast),
+      forceReplay: options.forceReplay,
+      reason: options.reason ?? "startTrack",
     });
     if (options.broadcast) {
       broadcastSyncNow({
@@ -1592,12 +1740,18 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
           positionSec: 0,
           playlistIndex: restartIndex,
           broadcast: together,
+          forceReplay: true,
+          reason: "playlist-loop-replay",
         });
         return;
       }
       const next = pickNextTrack(list, track, true);
       if (next) {
-        startTrack(next, { broadcast: together });
+        startTrack(next, {
+          broadcast: together,
+          forceReplay: true,
+          reason: "playlist-auto-next",
+        });
         return;
       }
       desiredPlayingRef.current = false;
@@ -1630,10 +1784,16 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
           seekPlayerTo(player, 0, "track-ended-loop-one");
           player.playVideo();
         } else {
-          void startVideo(track.youtube_id, 0, true);
+          void startVideo(track.youtube_id, 0, true, {
+            forceReplay: true,
+            reason: "loop-one-replay",
+          });
         }
       } catch {
-        void startVideo(track.youtube_id, 0, true);
+        void startVideo(track.youtube_id, 0, true, {
+          forceReplay: true,
+          reason: "loop-one-replay-fallback",
+        });
       }
       if (together) {
         broadcastSyncNow({
@@ -1649,7 +1809,11 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
 
     const next = pickNextTrack(list, track, true);
     if (next) {
-      startTrack(next, { broadcast: together });
+      startTrack(next, {
+        broadcast: together,
+        forceReplay: true,
+        reason: "auto-next",
+      });
       return;
     }
 
@@ -1828,6 +1992,7 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       playlistIndex,
       suppressPlaylistBroadcast: true,
       applyingRemoteSync: true,
+      reason: "remote-sync",
     });
   }
 
@@ -1891,6 +2056,7 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       pendingSyncRef.current = null;
       void startVideo(track.youtube_id, start, true, {
         playlistIndex: playlistIndexRef.current,
+        reason: "togglePlay-init",
       });
       if (together) {
         broadcastSyncNow({
@@ -1939,6 +2105,7 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     } catch {
       void startVideo(track.youtube_id, pos, true, {
         playlistIndex: playlistIndexRef.current,
+        reason: "togglePlay-fallback",
       });
     }
     if (together) {
@@ -2224,10 +2391,8 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
           // Ignore volume errors.
         }
         applyLowBandwidthQuality(player);
-        const canonicalSourceId = parsedMedia
-          ? toYouTubeStorageId(parsedMedia)
-          : youtubeId;
-        if (loadedSourceRef.current === canonicalSourceId) {
+        const canonicalSourceId = canonicalSourceIdFor(youtubeId);
+        if (isSourceLoadedInPlayer(youtubeId)) {
           let playlistIndexChanged = false;
           if (parsedMedia?.kind === "playlist") {
             const currentIndex = readPlaylistIndex(player, playlistIndex);
@@ -2278,10 +2443,20 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
             startSeconds: target,
           });
           applyPlaylistModes(player);
+          markSourceLoaded(canonicalSourceId);
         } else {
-          loadVideoByIdWithLog(player, youtubeId, target, "resumeAfterGesture");
+          const loaded = loadVideoByIdWithLog(
+            player,
+            youtubeId,
+            target,
+            "resumeAfterGesture",
+            { shouldPlay: true }
+          );
+          if (!loaded) {
+            scheduleAutoplayCheck();
+            return;
+          }
         }
-        loadedSourceRef.current = canonicalSourceId;
         player.playVideo();
         scheduleAutoplayCheck();
       } catch {

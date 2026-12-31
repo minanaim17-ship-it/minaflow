@@ -751,7 +751,7 @@ export default function TodayDashboard() {
     <div className="space-y-6">
       {/* ── One-time username prompt modal ─────────────────────────────────── */}
       {showNameModal && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-[2px] p-4">
           <form
             onSubmit={saveNameModal}
             className="w-full max-w-sm space-y-5 rounded-3xl border border-white/10 bg-card p-7 shadow-2xl"
@@ -1349,7 +1349,7 @@ export default function TodayDashboard() {
       {/* ADD TIME BLOCK MODAL */}
       {showBlockModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[2px] p-4 animate-in fade-in duration-150"
           onClick={() => setShowBlockModal(false)}
         >
           <form

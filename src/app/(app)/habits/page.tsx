@@ -1400,7 +1400,7 @@ export default function HabitsPage() {
       {/* ── Add / Edit Habit Modal ── */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
           onClick={closeModal}
         >
           <form
@@ -1506,7 +1506,7 @@ export default function HabitsPage() {
       {/* ── Delete Confirmation Modal ── */}
       {deleteTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
           onClick={() => {
             if (!deleting) setDeleteTarget(null);
           }}

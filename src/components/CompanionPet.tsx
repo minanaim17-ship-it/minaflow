@@ -816,7 +816,9 @@ export default function FloatingCompanion() {
     };
     syncFocus();
     const unsub = subscribeStudy(syncFocus);
-    const id = window.setInterval(syncFocus, 1500);
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") syncFocus();
+    }, 1500);
     const onVisibility = () => {
       if (document.visibilityState === "visible") syncFocus();
     };
