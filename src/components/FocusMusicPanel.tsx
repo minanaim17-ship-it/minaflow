@@ -66,6 +66,36 @@ export function FocusMusicPanel({
   const duration = Math.floor(music.durationSec);
   const position = Math.floor(music.positionSec);
   const showFallback = Boolean(music.playerError || music.needsUserGesture);
+  const currentTrack = music.currentTrack;
+  const queue = music.queue;
+  const currentQueueIndex = currentTrack
+    ? queue.findIndex(
+        (track) =>
+          track.id === currentTrack.id ||
+          track.youtube_id === currentTrack.youtube_id
+      )
+    : -1;
+  const previousTrack =
+    queue.length > 1 && currentQueueIndex >= 0
+      ? queue[currentQueueIndex > 0 ? currentQueueIndex - 1 : queue.length - 1]
+      : null;
+  const nextTrack =
+    queue.length > 1 && currentQueueIndex >= 0
+      ? queue[(currentQueueIndex + 1) % queue.length]
+      : null;
+  const currentIsLegacyPlaylist = Boolean(
+    currentTrack && isPlaylistStorageId(currentTrack.youtube_id)
+  );
+  const displayTitle = currentTrack
+    ? currentIsLegacyPlaylist && music.liveVideoTitle
+      ? music.liveVideoTitle
+      : currentTrack.title
+    : null;
+  const showQueuePreview =
+    !currentIsLegacyPlaylist && queue.length > 1 && currentQueueIndex >= 0;
+  const legacyPlaylistPosition = currentIsLegacyPlaylist
+    ? music.livePlaylistPosition
+    : null;
 
   async function handleImport() {
     if (importing) return;
@@ -80,11 +110,22 @@ export function FocusMusicPanel({
       }
       const trackWord = result.added === 1 ? "track" : "tracks";
       const duplicateWord = result.skipped === 1 ? "duplicate" : "duplicates";
-      setFeedback(
-        result.skipped > 0
-          ? `Added ${result.added} ${trackWord} (${result.skipped} ${duplicateWord} skipped)`
-          : `Added ${result.added} ${trackWord}`
-      );
+      if (result.fromPlaylists) {
+        const playlistWord =
+          (result.playlistCount ?? 1) === 1 ? "playlist" : "playlists";
+        const base = `Imported ${result.added} ${trackWord} from ${playlistWord}`;
+        setFeedback(
+          result.skipped > 0
+            ? `${base} (${result.skipped} ${duplicateWord} skipped)`
+            : base
+        );
+      } else {
+        setFeedback(
+          result.skipped > 0
+            ? `Added ${result.added} ${trackWord} (${result.skipped} ${duplicateWord} skipped)`
+            : `Added ${result.added} ${trackWord}`
+        );
+      }
       if (result.added > 0) {
         setLinksText("");
         setSingleTitle("");
@@ -138,9 +179,9 @@ export function FocusMusicPanel({
               {isTogether ? "Listen Together" : "Solo"}
             </span>
           )}
-          {hasNowPlaying && (
+          {hasNowPlaying && displayTitle && (
             <span className="hidden min-w-0 truncate text-[11px] text-slate-400 sm:inline">
-              · {music.currentTrack?.title}
+              · {displayTitle}
             </span>
           )}
         </button>
@@ -195,12 +236,19 @@ export function FocusMusicPanel({
             </p>
           )}
 
-          {hasNowPlaying && music.currentTrack && (
+          {hasNowPlaying && currentTrack && (
             <div className="rounded-xl border border-accent/25 bg-accent/10 p-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="truncate text-xs font-semibold text-slate-100">
-                    {music.currentTrack.title}
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <div className="min-w-0 truncate text-xs font-semibold text-slate-100">
+                      {displayTitle ?? currentTrack.title}
+                    </div>
+                    {currentIsLegacyPlaylist && (
+                      <span className="shrink-0 rounded-full border border-accent/40 bg-accent/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-accentLight">
+                        Playlist
+                      </span>
+                    )}
                   </div>
                   <div className="text-[10px] text-mute">
                     {music.isPlaying
@@ -216,6 +264,44 @@ export function FocusMusicPanel({
                       ? " · synced"
                       : ""}
                   </div>
+                  {(showQueuePreview || legacyPlaylistPosition) && (
+                    <div className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-[10px] text-mute">
+                      {showQueuePreview ? (
+                        <>
+                          <span className="shrink-0 tabular-nums">
+                            Track{" "}
+                            {Math.min(currentQueueIndex + 1, queue.length)} /{" "}
+                            {queue.length}
+                          </span>
+                          {previousTrack && (
+                            <span
+                              className="min-w-0 truncate"
+                              title={`Previous: ${previousTrack.title}`}
+                            >
+                              · Prev: {previousTrack.title}
+                            </span>
+                          )}
+                          {nextTrack && (
+                            <span
+                              className="min-w-0 truncate"
+                              title={`Next: ${nextTrack.title}`}
+                            >
+                              · Next: {nextTrack.title}
+                            </span>
+                          )}
+                        </>
+                      ) : legacyPlaylistPosition ? (
+                        <span className="shrink-0 tabular-nums">
+                          Playlist track{" "}
+                          {Math.min(
+                            legacyPlaylistPosition.index + 1,
+                            legacyPlaylistPosition.total
+                          )}{" "}
+                          / {legacyPlaylistPosition.total}
+                        </span>
+                      ) : null}
+                    </div>
+                  )}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   <button
@@ -369,8 +455,8 @@ export function FocusMusicPanel({
                 </button>
               </div>
               <p className="text-[10px] text-mute">
-                Video &amp; playlist links — audio streams from YouTube. Titles
-                auto-fetch when no title is provided.
+                Video &amp; playlist links — playlists import every video as its
+                own track. Audio streams from YouTube and titles auto-fetch.
               </p>
             </div>
           )}
@@ -415,9 +501,12 @@ export function FocusMusicPanel({
           ) : (
             <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
               {tracks.map((track, index) => {
-                const isCurrent =
-                  music.currentTrack?.youtube_id === track.youtube_id;
+                const isCurrent = currentTrack?.youtube_id === track.youtube_id;
                 const isPlaylist = isPlaylistStorageId(track.youtube_id);
+                const rowTitle =
+                  isCurrent && isPlaylist && music.liveVideoTitle
+                    ? music.liveVideoTitle
+                    : track.title;
                 const displayId =
                   parseStoredYouTubeId(track.youtube_id)?.id ??
                   track.youtube_id;
@@ -427,20 +516,32 @@ export function FocusMusicPanel({
                 return (
                   <div
                     key={track.id}
+                    aria-current={isCurrent ? "true" : undefined}
                     className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 ${
                       isCurrent
-                        ? "border-accent/60 bg-accent/10"
+                        ? "border-accent/70 bg-accent/15"
                         : "border-white/10 bg-white/5"
                     }`}
                   >
-                    <span className="w-4 shrink-0 text-right text-[10px] tabular-nums text-mute">
+                    <span
+                      className={`w-4 shrink-0 text-right text-[10px] tabular-nums ${
+                        isCurrent
+                          ? "font-semibold text-accentLight"
+                          : "text-mute"
+                      }`}
+                    >
                       {index + 1}
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex min-w-0 items-center gap-1.5">
                         <span className="min-w-0 truncate text-xs font-medium text-slate-100">
-                          {track.title}
+                          {rowTitle}
                         </span>
+                        {isCurrent && (
+                          <span className="shrink-0 rounded-full border border-accent/40 bg-accent/20 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-accentLight">
+                            Now playing
+                          </span>
+                        )}
                         {isPlaylist && (
                           <span className="shrink-0 rounded-full border border-accent/40 bg-accent/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-accentLight">
                             Playlist

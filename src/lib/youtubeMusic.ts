@@ -21,6 +21,16 @@ export type ParsedYouTubeMedia = {
   id: string;
 };
 
+export type ExpandedPlaylistTrack = {
+  youtubeId: string;
+  title: string;
+};
+
+export type ExpandedPlaylist = {
+  playlistTitle: string;
+  tracks: ExpandedPlaylistTrack[];
+};
+
 export const YOUTUBE_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
 export const YOUTUBE_FALLBACK_TITLE = "YouTube Track";
 export const YOUTUBE_PLAYLIST_PREFIX = "playlist:";
@@ -232,6 +242,82 @@ export async function fetchYouTubeTitles(
     })
   );
   return Object.fromEntries(entries);
+}
+
+export async function fetchYouTubePlaylistTracks(
+  listId: string
+): Promise<{ playlist: ExpandedPlaylist | null; error: string | null }> {
+  const id = normalizePlaylistId(listId);
+  if (!id) {
+    return { playlist: null, error: "Invalid YouTube playlist link." };
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(
+      `/api/youtube/playlist?list=${encodeURIComponent(id)}`,
+      {
+        method: "GET",
+        credentials: "same-origin",
+        signal: controller.signal,
+      }
+    );
+    const data: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+      const message =
+        data &&
+        typeof data === "object" &&
+        "error" in data &&
+        typeof (data as { error?: unknown }).error === "string"
+          ? (data as { error: string }).error
+          : "Could not load the videos in that playlist.";
+      return { playlist: null, error: message };
+    }
+
+    const record =
+      data && typeof data === "object"
+        ? (data as Record<string, unknown>)
+        : null;
+    const playlistTitle =
+      record &&
+      typeof record.playlistTitle === "string" &&
+      record.playlistTitle.trim()
+        ? record.playlistTitle.trim()
+        : YOUTUBE_PLAYLIST_FALLBACK_TITLE;
+    const rawTracks =
+      record && Array.isArray(record.tracks) ? record.tracks : [];
+    const tracks: ExpandedPlaylistTrack[] = [];
+    for (const rawTrack of rawTracks) {
+      if (!rawTrack || typeof rawTrack !== "object") continue;
+      const entry = rawTrack as Record<string, unknown>;
+      const youtubeId =
+        typeof entry.youtubeId === "string" ? entry.youtubeId.trim() : "";
+      if (!YOUTUBE_ID_PATTERN.test(youtubeId)) continue;
+      const title =
+        typeof entry.title === "string" && entry.title.trim()
+          ? entry.title.trim()
+          : YOUTUBE_FALLBACK_TITLE;
+      tracks.push({ youtubeId, title });
+    }
+
+    return {
+      playlist: { playlistTitle, tracks },
+      error: null,
+    };
+  } catch (error) {
+    const timedOut =
+      error instanceof Error &&
+      (error.name === "AbortError" || error.name === "TimeoutError");
+    return {
+      playlist: null,
+      error: timedOut
+        ? "Timed out loading playlist tracks. Try again."
+        : "Could not load playlist tracks. Check your connection and try again.",
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 function parseTrackRow(row: unknown): MusicTrack | null {

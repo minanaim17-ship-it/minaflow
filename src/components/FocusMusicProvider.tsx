@@ -24,6 +24,7 @@ import {
   deleteMusicTrack as deleteMusicTrackRow,
   extractYouTubeMedia,
   fetchMusicTracks,
+  fetchYouTubePlaylistTracks,
   fetchYouTubeTitles,
   getYouTubeFallbackTitle,
   insertMusicTracks,
@@ -71,6 +72,8 @@ type ImportTracksResult = {
   added: number;
   skipped: number;
   error: string | null;
+  fromPlaylists?: boolean;
+  playlistCount?: number;
 };
 
 type DeleteTrackResult = {
@@ -101,6 +104,8 @@ type FocusMusicContextValue = {
   ) => Promise<DeleteTrackResult>;
   activeScope: MusicScope | null;
   currentTrack: MusicTrack | null;
+  liveVideoTitle: string | null;
+  livePlaylistPosition: { index: number; total: number } | null;
   queue: MusicTrack[];
   isPlaying: boolean;
   positionSec: number;
@@ -278,6 +283,11 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
 
   const [activeScope, setActiveScope] = useState<MusicScope | null>(null);
   const [currentTrack, setCurrentTrack] = useState<MusicTrack | null>(null);
+  const [liveVideoTitle, setLiveVideoTitle] = useState<string | null>(null);
+  const [livePlaylistPosition, setLivePlaylistPosition] = useState<{
+    index: number;
+    total: number;
+  } | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [positionSec, setPositionSec] = useState(0);
   const [durationSec, setDurationSec] = useState(0);
@@ -315,6 +325,8 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   });
   const activeScopeRef = useRef<MusicScope | null>(activeScope);
   const currentTrackRef = useRef<MusicTrack | null>(currentTrack);
+  const liveVideoTitleRef = useRef<string | null>(liveVideoTitle);
+  const livePlaylistPositionKeyRef = useRef<string | null>(null);
   const queueRef = useRef<MusicTrack[]>([]);
   const isPlayingRef = useRef(isPlaying);
   const positionSecRef = useRef(positionSec);
@@ -368,6 +380,7 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   tracksRef.current = tracksByScope;
   activeScopeRef.current = activeScope;
   currentTrackRef.current = currentTrack;
+  liveVideoTitleRef.current = liveVideoTitle;
   isPlayingRef.current = isPlaying;
   positionSecRef.current = positionSec;
   durationSecRef.current = durationSec;
@@ -662,6 +675,8 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
             playlistIndexRef.current = Math.floor(index);
           }
         }
+        refreshLiveVideoTitle(player);
+        refreshLivePlaylistPosition(player);
       } catch {
         // Player may still be initializing.
       }
@@ -705,6 +720,65 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       // Fall back to the last polled position.
     }
     return positionSecRef.current;
+  }
+
+  function refreshLiveVideoTitle(player?: YTPlayerLike | null) {
+    const active = player ?? playerRef.current;
+    if (!active) return;
+    try {
+      const data = active.getVideoData?.();
+      const title =
+        data && typeof data.title === "string" ? data.title.trim() : "";
+      if (!title || title === liveVideoTitleRef.current) return;
+      liveVideoTitleRef.current = title;
+      setLiveVideoTitle(title);
+    } catch {
+      // Keep the last known live title while the player updates.
+    }
+  }
+
+  function clearLiveVideoTitle() {
+    if (liveVideoTitleRef.current === null) return;
+    liveVideoTitleRef.current = null;
+    setLiveVideoTitle(null);
+  }
+
+  function refreshLivePlaylistPosition(player?: YTPlayerLike | null) {
+    const active = player ?? playerRef.current;
+    const track = currentTrackRef.current;
+    if (!active || !track || !isPlaylistStorageId(track.youtube_id)) {
+      if (livePlaylistPositionKeyRef.current !== null) {
+        livePlaylistPositionKeyRef.current = null;
+        setLivePlaylistPosition(null);
+      }
+      return;
+    }
+    try {
+      const playlist = active.getPlaylist?.();
+      const index = active.getPlaylistIndex?.();
+      if (
+        !Array.isArray(playlist) ||
+        !playlist.length ||
+        typeof index !== "number" ||
+        !Number.isFinite(index) ||
+        index < 0
+      ) {
+        return;
+      }
+      const next = { index: Math.floor(index), total: playlist.length };
+      const key = `${next.index}/${next.total}`;
+      if (livePlaylistPositionKeyRef.current === key) return;
+      livePlaylistPositionKeyRef.current = key;
+      setLivePlaylistPosition(next);
+    } catch {
+      // Keep the last known playlist position while the player updates.
+    }
+  }
+
+  function clearLivePlaylistPosition() {
+    if (livePlaylistPositionKeyRef.current === null) return;
+    livePlaylistPositionKeyRef.current = null;
+    setLivePlaylistPosition(null);
   }
 
   function applyLowBandwidthQuality(player: YTPlayerLike) {
@@ -859,6 +933,10 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     const canonicalSourceId = parsedMedia
       ? toYouTubeStorageId(parsedMedia)
       : sourceId;
+    if (loadedSourceRef.current !== canonicalSourceId) {
+      clearLiveVideoTitle();
+      clearLivePlaylistPosition();
+    }
     const playlistIndex = playlist
       ? Math.max(0, Math.floor(options.playlistIndex ?? 0))
       : 0;
@@ -1048,6 +1126,8 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       clearAutoplayCheck();
       if (playerRef.current) {
         applyLowBandwidthQuality(playerRef.current);
+        refreshLiveVideoTitle(playerRef.current);
+        refreshLivePlaylistPosition(playerRef.current);
       }
       isPlayingRef.current = true;
       setIsPlaying(true);
@@ -1163,6 +1243,8 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     pendingPlaylistNavRef.current = false;
     suppressPlaylistBroadcastRef.current = false;
     loadedSourceRef.current = null;
+    clearLiveVideoTitle();
+    clearLivePlaylistPosition();
     desiredPlayingRef.current = false;
     isPlayingRef.current = false;
     setIsPlaying(false);
@@ -2131,36 +2213,85 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     const existing = tracksRef.current[scope];
     const existingIds = new Set(existing.map((track) => track.youtube_id));
     const batchSeen = new Set<string>();
-    const newSources: string[] = [];
+    const entries: { youtube_id: string; title: string }[] = [];
+    const pendingSingleSources: string[] = [];
     let skipped = 0;
+    let fromPlaylists = false;
+    let playlistCount = 0;
+
     for (const media of parsedMedia) {
-      const sourceId = toYouTubeStorageId(media);
+      if (media.kind === "playlist") {
+        const { playlist, error: playlistError } =
+          await fetchYouTubePlaylistTracks(media.id);
+        if (playlistError || !playlist) {
+          return {
+            added: 0,
+            skipped,
+            error:
+              playlistError ||
+              "Could not load the videos in that YouTube playlist.",
+          };
+        }
+        if (!playlist.tracks.length) {
+          return {
+            added: 0,
+            skipped,
+            error: "That YouTube playlist has no playable videos.",
+          };
+        }
+        fromPlaylists = true;
+        playlistCount += 1;
+        for (const playlistTrack of playlist.tracks) {
+          const videoId = playlistTrack.youtubeId;
+          if (existingIds.has(videoId) || batchSeen.has(videoId)) {
+            skipped += 1;
+            continue;
+          }
+          batchSeen.add(videoId);
+          entries.push({
+            youtube_id: videoId,
+            title:
+              playlistTrack.title.trim() ||
+              getYouTubeFallbackTitle(videoId),
+          });
+        }
+        continue;
+      }
+
+      const sourceId = media.id;
       if (existingIds.has(sourceId) || batchSeen.has(sourceId)) {
         skipped += 1;
         continue;
       }
       batchSeen.add(sourceId);
-      newSources.push(sourceId);
+      entries.push({ youtube_id: sourceId, title: "" });
+      pendingSingleSources.push(sourceId);
     }
 
-    if (!newSources.length) {
-      return { added: 0, skipped, error: null };
+    if (!entries.length) {
+      return {
+        added: 0,
+        skipped,
+        error: null,
+        fromPlaylists,
+        playlistCount,
+      };
     }
 
-    let titles: Record<string, string> = {};
     const trimmedTitle = (singleTitle ?? "").trim();
-    if (newSources.length === 1 && trimmedTitle) {
-      titles[newSources[0]] = trimmedTitle;
-    } else {
-      titles = await fetchYouTubeTitles(newSources);
+    if (!fromPlaylists && entries.length === 1 && trimmedTitle) {
+      entries[0].title = trimmedTitle;
+    } else if (pendingSingleSources.length) {
+      const titles = await fetchYouTubeTitles(pendingSingleSources);
+      for (const entry of entries) {
+        if (!entry.title) {
+          entry.title =
+            (titles[entry.youtube_id] ?? "").trim() ||
+            getYouTubeFallbackTitle(entry.youtube_id);
+        }
+      }
     }
 
-    const entries = newSources.map((sourceId) => ({
-      youtube_id: sourceId,
-      title:
-        (titles[sourceId] ?? "").trim() ||
-        getYouTubeFallbackTitle(sourceId),
-    }));
     const nextSortOrder =
       existing.reduce(
         (max, track) => Math.max(max, track.sort_order),
@@ -2175,7 +2306,13 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       nextSortOrder
     );
     if (error) {
-      return { added: 0, skipped, error };
+      return {
+        added: 0,
+        skipped,
+        error,
+        fromPlaylists,
+        playlistCount,
+      };
     }
 
     if (inserted.length) {
@@ -2191,7 +2328,13 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       setErrorByScope((prev) => ({ ...prev, [scope]: null }));
     }
 
-    return { added: inserted.length, skipped, error: null };
+    return {
+      added: inserted.length,
+      skipped,
+      error: null,
+      fromPlaylists,
+      playlistCount,
+    };
   }
 
   async function deleteTrack(
@@ -2324,6 +2467,8 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     deleteTrack,
     activeScope,
     currentTrack,
+    liveVideoTitle,
+    livePlaylistPosition,
     queue,
     isPlaying,
     positionSec,
