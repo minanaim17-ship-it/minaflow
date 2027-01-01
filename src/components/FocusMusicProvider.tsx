@@ -23,6 +23,10 @@ import {
 } from "@/lib/pairSocial";
 import { isPrivatePairEmail } from "@/lib/privatePairConfig";
 import {
+  fireSharedSessionCompletion,
+  installSharedCompletionAudioUnlock,
+} from "@/lib/sharedSessionCompletion";
+import {
   deleteMusicTrack as deleteMusicTrackRow,
   extractYouTubeMedia,
   fetchMusicTracks,
@@ -329,6 +333,7 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [needsUserGesture, setNeedsUserGesture] = useState(false);
   const [playbackMode, setPlaybackMode] = useState<PlaybackMode>("solo");
+  const [syncSessionId, setSyncSessionId] = useState<string | null>(null);
 
   const uidRef = useRef<string | null>(uid);
   const previousUidRef = useRef<string | null>(uid);
@@ -760,33 +765,24 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     previousSessionIdRef.current = sessionId;
     sessionIdRef.current = sessionId;
     if (previousSessionId && !sessionId) {
-      if (activeScopeRef.current === "shared") {
-        const wasPlaying =
-          desiredPlayingRef.current || isPlayingRef.current;
-        logMusicLifecycle("shared-session-ended-pause", {
-          previousSessionId,
-          wasPlaying,
-        });
-        if (wasPlaying) {
-          const pos = getCurrentPosition();
-          positionSecRef.current = pos;
-          desiredPlayingRef.current = false;
-          isPlayingRef.current = false;
-          setIsPlaying(false);
-          try {
-            playerRef.current?.pauseVideo();
-          } catch {
-            // Session is over; a failed pause should not break cleanup.
-          }
-        }
-      }
+      // Never pause playback just because the session snapshot cleared.
+      // Music stops only on explicit Pause / Leave Sync / Stop / Logout.
+      logMusicLifecycle("shared-session-ended-keep-playing", {
+        previousSessionId,
+        wasPlaying: desiredPlayingRef.current || isPlayingRef.current,
+        playbackMode: playbackModeRef.current,
+      });
     }
     const nextMode: PlaybackMode =
-      sessionId && uidRef.current ? "together" : "solo";
+      sessionId && uidRef.current
+        ? "together"
+        : previousSessionId
+          ? playbackModeRef.current
+          : "solo";
     if (playbackModeRef.current !== nextMode) {
       if (playbackModeRef.current === "together" && nextMode === "solo") {
         logMusicLifecycle("switch-shared-to-solo", {
-          reason: previousSessionId && !sessionId ? "session-ended" : "session-changed",
+          reason: "session-changed",
           previousSessionId,
           sessionId,
         });
@@ -2925,13 +2921,23 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   applySyncPayloadRef.current = applySyncPayload;
 
   useEffect(() => {
-    if (!uid || !sessionId) return;
+    if (!uid) {
+      setSyncSessionId(null);
+      return;
+    }
+    if (sessionId) {
+      setSyncSessionId((prev) => (prev === sessionId ? prev : sessionId));
+    }
+  }, [uid, sessionId]);
+
+  useEffect(() => {
+    if (!uid || !syncSessionId) return;
     const sb = supabaseBrowser();
-    const channel = sb.channel(`shared-focus-music:${sessionId}`, {
+    const channel = sb.channel(`shared-focus-music:${syncSessionId}`, {
       config: { broadcast: { self: false } },
     });
     channelRef.current = channel;
-    logMusicLifecycle("music-sync-channel-connect", { sessionId });
+    logMusicLifecycle("music-sync-channel-connect", { sessionId: syncSessionId });
 
     channel
       .on("broadcast", { event: "music_sync" }, (message) => {
@@ -2955,13 +2961,59 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
 
     return () => {
       logMusicLifecycle("music-sync-channel-teardown", {
-        sessionId,
-        reason: "session-or-uid-change-unmount",
+        sessionId: syncSessionId,
+        reason: "uid-or-session-id-change",
       });
       if (channelRef.current === channel) channelRef.current = null;
       void sb.removeChannel(channel);
     };
-  }, [uid, sessionId]);
+  }, [uid, syncSessionId]);
+
+  useEffect(() => {
+    installSharedCompletionAudioUnlock();
+  }, []);
+
+  useEffect(() => {
+    if (!uid) return;
+    const sb = supabaseBrowser();
+    const channel = sb
+      .channel(`shared-focus-complete:${uid}`, {
+        config: { broadcast: { self: false } },
+      })
+      .on("broadcast", { event: "shared_complete" }, (message) => {
+        const payload = message.payload as
+          | {
+              challengeId?: unknown;
+              fromUserId?: unknown;
+              fromName?: unknown;
+              durationMinutes?: unknown;
+            }
+          | null;
+        const challengeId =
+          payload && typeof payload.challengeId === "string"
+            ? payload.challengeId
+            : "";
+        if (!challengeId) return;
+        if (payload?.fromUserId === uidRef.current) return;
+        fireSharedSessionCompletion({
+          challengeId,
+          durationMinutes:
+            payload && typeof payload.durationMinutes === "number"
+              ? payload.durationMinutes
+              : 0,
+          partnerName:
+            payload && typeof payload.fromName === "string" && payload.fromName.trim()
+              ? payload.fromName.trim()
+              : "Your friend",
+          selfName: ownNameRef.current,
+          notifyPartner: false,
+        });
+      })
+      .subscribe();
+    return () => {
+      void sb.removeChannel(channel);
+    };
+  }, [uid]);
 
   const sharedTracks = tracksByScope.shared;
   const personalTracks = tracksByScope.personal;

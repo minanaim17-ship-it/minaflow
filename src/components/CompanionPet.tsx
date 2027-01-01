@@ -19,6 +19,7 @@ import { loadState, subscribe as subscribeStudy } from "@/lib/study";
 import { subscribeCompanionReactions } from "@/lib/companion";
 import { COMPANION_BOOST_EVENT } from "@/lib/automotiveFx";
 import { playPetClickSound } from "@/lib/petSound";
+import { useLiteMotion } from "@/lib/motionPerf";
 
 export type PetOption = {
   id: string;
@@ -215,6 +216,8 @@ export function PetAvatar({
           src={imageUrl}
           alt={alt || `${pet.label} companion`}
           draggable={false}
+          loading="lazy"
+          decoding="async"
           className="h-full w-full object-cover"
         />
       </span>
@@ -248,6 +251,8 @@ export function PetAvatar({
         src={DOG_POSE_URLS.idle}
         alt={alt || `${pet.label} companion`}
         draggable={false}
+        loading="lazy"
+        decoding="async"
         style={{ width: size, height: size }}
         className={`inline-block shrink-0 object-contain drop-shadow-[0_5px_6px_rgba(0,0,0,0.45)] ${className}`}
       />
@@ -557,6 +562,8 @@ type EdgeAlign = "left" | "center" | "right";
 
 export default function FloatingCompanion() {
   const state = useGamification();
+  const liteMotion = useLiteMotion();
+  const [lowPower, setLowPower] = useState(false);
   const [mode, setMode] = useState<RoamMode>("idle");
   const [facing, setFacing] = useState<1 | -1>(1);
   const [focusing, setFocusing] = useState(false);
@@ -601,6 +608,23 @@ export default function FloatingCompanion() {
     : mode === "walk"
     ? "walking"
     : "idle";
+  const simplifyMotion = liteMotion || lowPower;
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mobile = window.matchMedia("(max-width: 768px), (pointer: coarse)");
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setLowPower(mobile.matches || reduced.matches);
+    sync();
+    mobile.addEventListener("change", sync);
+    reduced.addEventListener("change", sync);
+    return () => {
+      mobile.removeEventListener("change", sync);
+      reduced.removeEventListener("change", sync);
+    };
+  }, []);
 
   const applyX = useCallback((nextX: number) => {
     xRef.current = nextX;
@@ -761,7 +785,7 @@ export default function FloatingCompanion() {
 
   useEffect(() => {
     if (!usePixelDog || !state.loaded) return;
-    if (visualState !== "walking") {
+    if (simplifyMotion || visualState !== "walking") {
       setPixelWalkFrame(0);
       return;
     }
@@ -769,11 +793,11 @@ export default function FloatingCompanion() {
       setPixelWalkFrame((frame) => (frame === 0 ? 1 : 0));
     }, 250);
     return () => window.clearInterval(id);
-  }, [usePixelDog, state.loaded, visualState]);
+  }, [usePixelDog, state.loaded, visualState, simplifyMotion]);
 
   useEffect(() => {
     if (!usePixelDog || !state.loaded) return;
-    if (visualState !== "idle") {
+    if (simplifyMotion || visualState !== "idle") {
       setPixelIdleFrame(0);
       return;
     }
@@ -784,7 +808,7 @@ export default function FloatingCompanion() {
       setPixelIdleFrame(step as 0 | 1 | 2);
     }, 3200);
     return () => window.clearInterval(id);
-  }, [usePixelDog, state.loaded, visualState]);
+  }, [usePixelDog, state.loaded, visualState, simplifyMotion]);
 
   useEffect(() => {
     const timers = particleTimers.current;
@@ -884,6 +908,7 @@ export default function FloatingCompanion() {
     xRef.current = currentX;
     applyX(currentX);
     setMode("idle");
+    if (simplifyMotion) return;
 
     const pickTarget = () => {
       const b = measure();
@@ -940,6 +965,7 @@ export default function FloatingCompanion() {
     useCustomPhoto,
     applyX,
     setFacingDirection,
+    simplifyMotion,
   ]);
 
   useEffect(() => {
@@ -1179,6 +1205,7 @@ export default function FloatingCompanion() {
                     src={DOG_POSE_URLS[visualState]}
                     alt={petName}
                     draggable={false}
+                    decoding="async"
                     className="mf-pet-dog-pose"
                   />
                 ) : useCustomPhoto ? (
@@ -1187,6 +1214,7 @@ export default function FloatingCompanion() {
                     src={state.petImageUrl!}
                     alt={petName}
                     draggable={false}
+                    decoding="async"
                     className="mf-pet-custom-photo h-[54px] w-[54px] rounded-2xl object-cover md:h-[78px] md:w-[78px]"
                   />
                 ) : (

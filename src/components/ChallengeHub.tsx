@@ -20,7 +20,9 @@ import { getFocusRewardForMinutes } from "@/lib/rewardsPolicy";
 import { logSharedFocusSession } from "@/lib/study";
 import { MiniTimerButton } from "@/components/MiniTimer";
 import { FocusMusicPanel } from "@/components/FocusMusicPanel";
+import { SharedCompletionSoundSettings } from "@/components/SharedCompletionSoundSettings";
 import { useFocusMusic } from "@/components/FocusMusicProvider";
+import { fireSharedSessionCompletion } from "@/lib/sharedSessionCompletion";
 import { isPrivatePairEmail } from "@/lib/privatePairConfig";
 import { useAuthUser } from "@/lib/useAuthUser";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -393,6 +395,7 @@ export default function ChallengeHub() {
   const pairMember = auth.ready && isPrivatePairEmail(auth.email);
   const game = useGamification();
   const music = useFocusMusic();
+  const ownName = music.ownName;
   const [rows, setRows] = useState<SharedChallengeRecord[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -781,6 +784,30 @@ export default function ChallengeHub() {
   useEffect(() => {
     if (active) observedActiveRef.current.add(active.id);
   }, [active]);
+
+  // One-time alert + default completion sound for cleanly finished sessions.
+  useEffect(() => {
+    if (!uid) return;
+    const now = Date.now();
+    for (const row of rows) {
+      if (row.status !== "completed" || !row.finished_at) continue;
+      const finished = Date.parse(row.finished_at);
+      if (!Number.isFinite(finished)) continue;
+      const age = now - finished;
+      if (age < -10000 || age > 5 * 60 * 1000) continue;
+      const partnerId = otherChallengeParticipant(row, uid);
+      fireSharedSessionCompletion({
+        challengeId: row.id,
+        durationMinutes: row.duration_minutes,
+        title: row.title,
+        partnerId,
+        partnerName: names[partnerId] || "Your friend",
+        selfName: ownName,
+        selfUserId: uid,
+        notifyPartner: true,
+      });
+    }
+  }, [rows, uid, names, ownName]);
 
   // Reconcile the local balance whenever a challenge escrows, refunds, or pays
   // out — including on the player who did not trigger the RPC.
@@ -1373,6 +1400,8 @@ export default function ChallengeHub() {
                 <SharedSessionExpiredNotice />
 
                 <FocusMusicPanel scope="shared" partnerName={otherName} />
+
+                <SharedCompletionSoundSettings />
 
                 {forfeitConfirmId === modalChallenge.id ? (
                   <div className="rounded-2xl border border-rose-400/35 bg-rose-400/10 p-3.5">

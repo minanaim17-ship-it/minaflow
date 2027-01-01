@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   addSubject,
   clearSessions,
@@ -193,13 +193,123 @@ function ProgressRing({
           strokeLinecap="round"
           strokeDasharray={circ}
           strokeDashoffset={offset}
-          className="transition-all duration-500 ease-out"
+          className="mf-progress-ring transition-all duration-500 ease-out"
           style={{ filter: `drop-shadow(0 0 8px ${color}80)` }}
         />
       </svg>
       <div className="absolute inset-0 flex items-center justify-center">{children}</div>
     </div>
   );
+}
+
+const StudyPomodoroDial = memo(function StudyPomodoroDial({
+  running,
+  mode,
+  endsAt,
+  fallbackRemaining,
+  plannedSecs,
+  ringColor,
+  modeLabel,
+  subjectName,
+}: {
+  running: boolean;
+  mode: Mode;
+  endsAt: number | null;
+  fallbackRemaining: number;
+  plannedSecs: number;
+  ringColor: string;
+  modeLabel: string;
+  subjectName: string;
+}) {
+  const [remaining, setRemaining] = useState(() =>
+    Math.max(0, Math.ceil(fallbackRemaining))
+  );
+  const [visible, setVisible] = useState(() =>
+    typeof document === "undefined" ? true : document.visibilityState !== "hidden"
+  );
+  const fallbackRef = useRef(fallbackRemaining);
+  fallbackRef.current = fallbackRemaining;
+
+  useEffect(() => {
+    const sync = () => setVisible(document.visibilityState !== "hidden");
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, []);
+
+  useEffect(() => {
+    if (!running) {
+      const next = Math.max(0, Math.ceil(fallbackRemaining));
+      setRemaining((prev) => (prev === next ? prev : next));
+    }
+  }, [running, fallbackRemaining]);
+
+  useEffect(() => {
+    if (!running || !endsAt || !Number.isFinite(endsAt)) {
+      const next = Math.max(0, Math.ceil(fallbackRef.current));
+      setRemaining((prev) => (prev === next ? prev : next));
+      return;
+    }
+    let stopped = false;
+    const update = () => {
+      if (stopped) return;
+      const left = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+      setRemaining((prev) => (prev === left ? prev : left));
+    };
+    update();
+    if (!visible) {
+      return () => {
+        stopped = true;
+      };
+    }
+    const id = window.setInterval(update, 1000);
+    return () => {
+      stopped = true;
+      window.clearInterval(id);
+    };
+  }, [running, endsAt, visible, mode]);
+
+  const progress =
+    plannedSecs > 0
+      ? Math.min(100, Math.round(((plannedSecs - remaining) / plannedSecs) * 100))
+      : 0;
+
+  return (
+    <ProgressRing progress={progress} color={ringColor} size={212}>
+      <div className="text-center px-2">
+        <div className="font-mono text-5xl font-bold tabular-nums text-white leading-none">
+          {formatClock(remaining)}
+        </div>
+        <div className="mt-2 text-xs font-medium" style={{ color: ringColor }}>
+          {modeLabel}
+        </div>
+        <div className="mt-0.5 text-[11px] text-mute truncate max-w-[140px]">
+          {subjectName}
+        </div>
+      </div>
+    </ProgressRing>
+  );
+});
+
+function studyUiSignature(state: StudyState): string {
+  const planned = (Number(state.durations?.[state.timer.mode]) || 25) * 60;
+  const remaining = Number.isFinite(state.timer.remaining)
+    ? state.timer.remaining
+    : planned;
+  const progress =
+    planned > 0
+      ? Math.min(100, Math.round(((planned - remaining) / planned) * 100))
+      : 0;
+  return JSON.stringify({
+    subjects: state.subjects,
+    sessions: state.sessions,
+    durations: state.durations,
+    cumulativeFocusMinutes: state.cumulativeFocusMinutes,
+    coinsAlreadyAwardedInStreak: state.coinsAlreadyAwardedInStreak,
+    lastFourRoundBonus: state.lastFourRoundBonus,
+    timer: { ...state.timer, remaining: 0 },
+    progress,
+  });
 }
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
@@ -256,8 +366,11 @@ export default function StudyPage() {
   }, [pendingDelete, deletingId]);
 
   useEffect(() => {
+    let lastSignature = "";
     try {
-      setState(loadState());
+      const initial = loadState();
+      lastSignature = studyUiSignature(initial);
+      setState(initial);
     } catch (e) {
       setInitError(String(e));
     }
@@ -266,7 +379,13 @@ export default function StudyPage() {
       try { setNotify(Notification.permission); } catch { /* denied at API level */ }
     }
     return subscribe(() => {
-      try { setState(loadState()); } catch { /* ignore mid-update errors */ }
+      try {
+        const next = loadState();
+        const signature = studyUiSignature(next);
+        if (signature === lastSignature) return;
+        lastSignature = signature;
+        setState(next);
+      } catch { /* ignore mid-update errors */ }
     });
   }, []);
 
@@ -540,19 +659,16 @@ export default function StudyPage() {
 
             {/* Circular timer */}
             <div className="flex flex-col items-center gap-3 py-2">
-              <ProgressRing progress={progress} color={ringColor} size={212}>
-                <div className="text-center px-2">
-                  <div className="font-mono text-5xl font-bold tabular-nums text-white leading-none">
-                    {formatClock(remaining)}
-                  </div>
-                  <div className="mt-2 text-xs font-medium" style={{ color: ringColor }}>
-                    {modeLabel}
-                  </div>
-                  <div className="mt-0.5 text-[11px] text-mute truncate max-w-[140px]">
-                    {subject?.name ?? "Free study"}
-                  </div>
-                </div>
-              </ProgressRing>
+              <StudyPomodoroDial
+                running={timer.status === "running"}
+                mode={timer.mode}
+                endsAt={timer.endsAt}
+                fallbackRemaining={remaining}
+                plannedSecs={plannedSecs}
+                ringColor={ringColor}
+                modeLabel={modeLabel}
+                subjectName={subject?.name ?? "Free study"}
+              />
 
               <p className="text-xs text-mute text-center">
                 {timer.status === "running"

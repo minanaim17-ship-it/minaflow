@@ -716,3 +716,85 @@ button, [role="button"] {
     scroll-behavior: auto !important;
   }
 }
+
+/* ─── Mobile / touch performance overrides ──────────────────────────────── */
+/* Lighten compositing-heavy effects on phones without changing the layout. */
+@media (max-width: 768px), (pointer: coarse) {
+  body {
+    background-attachment: scroll !important;
+  }
+
+  [class*="backdrop-blur"] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .blur-md, .blur-lg, .blur-xl, .blur-2xl, .blur-3xl,
+  .sm\:blur-xl, .md\:blur-xl, .lg\:blur-2xl,
+  [class*="backdrop-blur"]::before,
+  [class*="backdrop-blur"]::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    filter: none !important;
+  }
+
+  .card,
+  .mf-island,
+  .mf-challenge-timer-card,
+  .mf-reaction-toast,
+  .mf-reaction-card,
+  .mf-toast,
+  [class*="shadow-card"],
+  [class*="shadow-glow"],
+  [class*="shadow-2xl"] {
+    box-shadow: 0 4px 14px rgba(2, 6, 23, 0.28) !important;
+  }
+
+  button, a, [role="button"] {
+    will-change: auto !important;
+  }
+
+  .mf-pet-dog-pose,
+  .mf-pet-custom-photo,
+  .mf-pet-pixel-sprite,
+  .mf-pet-zzz,
+  .mf-progress-ring {
+    filter: none !important;
+  }
+
+  .mf-pet-focus-aura,
+  .mf-pet-zzz,
+  .mf-alarm-pulse,
+  .mf-pet-particle,
+  .mf-confetti-piece,
+  .mf-coffee-steam,
+  .mf-coffee-sparkle,
+  .mf-challenge-shuffle-deck,
+  .mf-challenge-spin,
+  .mf-challenge-pulse-dot,
+  .mf-celebrate-pop {
+    animation: none !important;
+  }
+  .mf-pet-particle,
+  .mf-confetti-piece,
+  .mf-challenge-shuffle-deck,
+  .mf-pet-focus-aura,
+  .mf-pet-zzz {
+    display: none !important;
+  }
+
+  .overflow-y-auto,
+  .overflow-x-auto,
+  .overflow-auto {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+@media (max-width: 768px) and (prefers-reduced-motion: reduce), (pointer: coarse) and (prefers-reduced-motion: reduce) {
+  .mf-pet-particle,
+  .mf-confetti-piece,
+  .mf-coffee-steam,
+  .mf-coffee-sparkle,
+  .mf-challenge-shuffle-deck {
+    display: none !important;
+  }
+}
