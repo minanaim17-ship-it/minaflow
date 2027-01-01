@@ -2,7 +2,13 @@
 
 import { showNoticeToast } from "@/lib/gamification";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { pickDuoCompletionPose, triggerAvatarEvent } from "@/lib/avatarEvents";
+import {
+  createAvatarSoundBridge,
+  pickDuoCompletionPose,
+  triggerAvatarEvent,
+  type AvatarEvent,
+  type AvatarSoundBridge,
+} from "@/lib/avatarEvents";
 
 export type SharedCompletionSoundId =
   | "default"
@@ -143,13 +149,13 @@ function markAvatarCompletionFired(challengeId: string): void {
   }
 }
 
-function triggerSharedCompletionAvatar(challengeId: string): void {
+function triggerSharedCompletionAvatar(challengeId: string): AvatarEvent | null {
   const id = challengeId.trim();
-  if (!id || avatarFiredInMemory.has(id)) return;
+  if (!id || avatarFiredInMemory.has(id)) return null;
   const map = readAvatarFiredMap();
   if (map[id]) {
     avatarFiredInMemory.add(id);
-    return;
+    return null;
   }
   const event = triggerAvatarEvent({
     actor: "duo",
@@ -157,8 +163,10 @@ function triggerSharedCompletionAvatar(challengeId: string): void {
     motion: "bounce",
     caption: "Shared focus complete!",
     broadcast: false,
+    soundSync: true,
   });
   if (event) markAvatarCompletionFired(id);
+  return event ?? null;
 }
 
 function claimCompletionFire(challengeId: string): boolean {
@@ -189,6 +197,8 @@ let audioCtx: AudioContext | null = null;
 let unlockInstalled = false;
 let preloadStarted = false;
 let activeAudioEl: HTMLAudioElement | null = null;
+let activeAudioAbort: AbortController | null = null;
+let activeSharedBridge: AvatarSoundBridge | null = null;
 let activeSources: AudioScheduledSourceNode[] = [];
 const bufferCache = new Map<string, Promise<AudioBuffer | null>>();
 
@@ -209,6 +219,15 @@ function getAudioContext(): AudioContext | null {
 }
 
 function stopActiveSound(): void {
+  if (activeSharedBridge) {
+    const bridge = activeSharedBridge;
+    activeSharedBridge = null;
+    bridge.finish("error");
+  }
+  if (activeAudioAbort) {
+    activeAudioAbort.abort();
+    activeAudioAbort = null;
+  }
   for (const source of activeSources.splice(0)) {
     try {
       source.stop();
@@ -319,7 +338,10 @@ function playTone(ctx: AudioContext, id: Exclude<SharedCompletionSoundId, "defau
   scheduleNote(ctx, 293.66, 0.02, 0.9, "triangle", 0.16);
 }
 
-async function playDefaultFile(ctx: AudioContext | null): Promise<void> {
+async function playDefaultFile(
+  ctx: AudioContext | null,
+  bridge: AvatarSoundBridge | null
+): Promise<void> {
   if (ctx) {
     try {
       if (ctx.state === "suspended") await ctx.resume();
@@ -327,6 +349,9 @@ async function playDefaultFile(ctx: AudioContext | null): Promise<void> {
         const buffer = await loadDefaultBuffer(ctx);
         if (buffer) {
           stopActiveSound();
+          bridge?.onStart();
+          if (bridge) activeSharedBridge = bridge;
+          bridge?.onDuration(buffer.duration * 1000);
           const source = ctx.createBufferSource();
           source.buffer = buffer;
           const gain = ctx.createGain();
@@ -337,8 +362,18 @@ async function playDefaultFile(ctx: AudioContext | null): Promise<void> {
           source.onended = () => {
             const index = activeSources.indexOf(source);
             if (index >= 0) activeSources.splice(index, 1);
+            if (activeSharedBridge === bridge) activeSharedBridge = null;
+            bridge?.onEnded();
           };
-          source.start();
+          try {
+            source.start();
+          } catch (startError) {
+            const index = activeSources.indexOf(source);
+            if (index >= 0) activeSources.splice(index, 1);
+            if (activeSharedBridge === bridge) activeSharedBridge = null;
+            bridge?.onError();
+            throw startError;
+          }
           return;
         }
       }
@@ -346,26 +381,75 @@ async function playDefaultFile(ctx: AudioContext | null): Promise<void> {
       // Fall through to the HTMLAudio fallback.
     }
   }
+  let controller: AbortController | null = null;
+  let audio: HTMLAudioElement | null = null;
+  const cleanup = () => {
+    if (controller && activeAudioAbort === controller) activeAudioAbort = null;
+    if (audio && activeAudioEl === audio) activeAudioEl = null;
+    controller?.abort();
+  };
   try {
     stopActiveSound();
-    const audio = new Audio(SHARED_COMPLETION_DEFAULT_URL);
+    controller = new AbortController();
+    const { signal } = controller;
+    activeAudioAbort = controller;
+    audio = new Audio(SHARED_COMPLETION_DEFAULT_URL);
     audio.preload = "auto";
     audio.volume = 0.9;
     activeAudioEl = audio;
+    let durationReported = false;
+    const reportDuration = () => {
+      if (durationReported || !audio) return;
+      const seconds = audio.duration;
+      if (Number.isFinite(seconds) && seconds > 0) {
+        durationReported = true;
+        bridge?.onDuration(seconds * 1000);
+      }
+    };
+    audio.addEventListener("loadedmetadata", reportDuration, { signal });
+    audio.addEventListener("durationchange", reportDuration, { signal });
+    audio.addEventListener(
+      "ended",
+      () => {
+        cleanup();
+        if (activeSharedBridge === bridge) activeSharedBridge = null;
+        bridge?.onEnded();
+      },
+      { once: true, signal }
+    );
+    audio.addEventListener(
+      "error",
+      () => {
+        cleanup();
+        if (activeSharedBridge === bridge) activeSharedBridge = null;
+        bridge?.onError();
+      },
+      { once: true, signal }
+    );
+    bridge?.onStart();
+    if (bridge) activeSharedBridge = bridge;
     await audio.play();
   } catch (error) {
+    cleanup();
+    if (activeSharedBridge === bridge) activeSharedBridge = null;
+    bridge?.onError();
     console.warn("[SharedCompletion] Default sound playback failed:", error);
   }
 }
 
 export async function playSharedCompletionSound(
-  sound: SharedCompletionSoundId = getSharedCompletionSound()
+  sound: SharedCompletionSoundId = getSharedCompletionSound(),
+  options?: { eventId?: string | null; syncAvatar?: boolean }
 ): Promise<void> {
   const id = isSoundId(sound) ? sound : "default";
+  const bridge =
+    options?.syncAvatar === false
+      ? null
+      : createAvatarSoundBridge({ eventId: options?.eventId ?? null });
   void unlockSharedCompletionAudio();
   const ctx = getAudioContext();
   if (id === "default" || !ctx) {
-    await playDefaultFile(ctx);
+    await playDefaultFile(ctx, bridge);
     return;
   }
   try {
@@ -377,13 +461,13 @@ export async function playSharedCompletionSound(
   } catch {
     // Fall back to the bundled default sound when Web Audio is unavailable.
   }
-  await playDefaultFile(ctx);
+  await playDefaultFile(ctx, bridge);
 }
 
 export function previewSharedCompletionSound(
   sound: SharedCompletionSoundId = getSharedCompletionSound()
 ): void {
-  void playSharedCompletionSound(sound);
+  void playSharedCompletionSound(sound, { syncAvatar: false });
 }
 
 // ── Partner completion event (Supabase Realtime broadcast) ─────────────────────
@@ -451,7 +535,7 @@ export type SharedCompletionInput = {
 };
 
 export function fireSharedSessionCompletion(input: SharedCompletionInput): boolean {
-  triggerSharedCompletionAvatar(input.challengeId);
+  const avatarEvent = triggerSharedCompletionAvatar(input.challengeId);
   if (!claimCompletionFire(input.challengeId)) return false;
 
   const minutes = Math.max(0, Math.round(input.durationMinutes || 0));
@@ -479,7 +563,9 @@ export function fireSharedSessionCompletion(input: SharedCompletionInput): boole
     }
   }
 
-  void playSharedCompletionSound();
+  void playSharedCompletionSound(undefined, {
+    eventId: avatarEvent?.id ?? null,
+  });
 
   if (input.notifyPartner !== false && input.partnerId) {
     void sendCompletionBroadcast(input.partnerId, {

@@ -2,6 +2,10 @@
 
 import { useEffect, useState } from "react";
 import {
+  createAvatarSoundBridge,
+  type AvatarSoundBridge,
+} from "@/lib/avatarEvents";
+import {
   installNudgeAudioUnlock,
   parseNudgeComment,
   playCelebrateSound,
@@ -563,6 +567,8 @@ export async function resetSocialNotificationSound(): Promise<string | null> {
 
 let socialAudioCtx: AudioContext | null = null;
 let activeCustomAudio: HTMLAudioElement | null = null;
+let activeCustomAbort: AbortController | null = null;
+let activeSocialBridge: AvatarSoundBridge | null = null;
 let audioUnlockInstalled = false;
 
 function getSocialAudioContext(): AudioContext | null {
@@ -601,6 +607,15 @@ function installSocialAudioUnlock() {
 }
 
 function stopSocialSound() {
+  if (activeSocialBridge) {
+    const bridge = activeSocialBridge;
+    activeSocialBridge = null;
+    bridge.finish("error");
+  }
+  if (activeCustomAbort) {
+    activeCustomAbort.abort();
+    activeCustomAbort = null;
+  }
   if (activeCustomAudio) {
     try {
       activeCustomAudio.pause();
@@ -612,16 +627,65 @@ function stopSocialSound() {
   }
 }
 
-async function playCustomSoundUrl(url: string): Promise<boolean> {
+async function playCustomSoundUrl(
+  url: string,
+  bridge?: AvatarSoundBridge | null
+): Promise<boolean> {
+  let controller: AbortController | null = null;
+  let audio: HTMLAudioElement | null = null;
+  const cleanup = () => {
+    if (controller && activeCustomAbort === controller) activeCustomAbort = null;
+    if (audio && activeCustomAudio === audio) activeCustomAudio = null;
+    controller?.abort();
+  };
   try {
     stopSocialSound();
-    const audio = new Audio(url);
+    audio = new Audio(url);
     audio.preload = "auto";
     audio.volume = 0.8;
     activeCustomAudio = audio;
+    controller = new AbortController();
+    const { signal } = controller;
+    activeCustomAbort = controller;
+    let durationReported = false;
+    const reportDuration = () => {
+      if (durationReported || !audio) return;
+      const seconds = audio.duration;
+      if (Number.isFinite(seconds) && seconds > 0) {
+        durationReported = true;
+        bridge?.onDuration(seconds * 1000);
+      }
+    };
+    audio.addEventListener("loadedmetadata", reportDuration, { signal });
+    audio.addEventListener("durationchange", reportDuration, { signal });
+    audio.addEventListener(
+      "ended",
+      () => {
+        cleanup();
+        if (activeSocialBridge === bridge) activeSocialBridge = null;
+        bridge?.onEnded();
+      },
+      { once: true, signal }
+    );
+    audio.addEventListener(
+      "error",
+      () => {
+        cleanup();
+        if (activeSocialBridge === bridge) activeSocialBridge = null;
+        bridge?.onError();
+      },
+      { once: true, signal }
+    );
+    if (bridge) {
+      activeSocialBridge = bridge;
+      bridge.onStart();
+    }
     await audio.play();
     return true;
   } catch (error) {
+    cleanup();
+    if (activeSocialBridge === bridge) activeSocialBridge = null;
+    bridge?.onError();
     console.warn("[SocialNotifications] Custom sound playback failed; using chime:", error);
     return false;
   }
@@ -657,11 +721,17 @@ function playBuiltInChime() {
   }
 }
 
-export async function playSocialNotificationSound(options?: { force?: boolean }): Promise<void> {
+export async function playSocialNotificationSound(options?: {
+  force?: boolean;
+  syncAvatar?: boolean;
+}): Promise<void> {
   if (!options?.force && !state.enabled) return;
   const url = state.soundUrl;
   if (url) {
-    const played = await playCustomSoundUrl(url);
+    const bridge = options?.syncAvatar
+      ? createAvatarSoundBridge()
+      : null;
+    const played = await playCustomSoundUrl(url, bridge);
     if (played) return;
   }
   playBuiltInChime();
@@ -967,7 +1037,9 @@ function addNotification(notification: SocialNotification, live: boolean) {
           console.warn("[Cry] Incoming reaction sound failed:", error);
         });
       } else {
-        void playSocialNotificationSound();
+        void playSocialNotificationSound({
+          syncAvatar: notification.kind === "reaction",
+        });
       }
     }
     notifySocialUpdated();

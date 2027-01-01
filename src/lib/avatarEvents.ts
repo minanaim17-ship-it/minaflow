@@ -81,6 +81,7 @@ export type AvatarEventInput =
       motion?: AvatarMotion;
       caption?: string;
       broadcast?: boolean;
+      soundSync?: boolean;
     }
   | {
       actor: "clara";
@@ -88,6 +89,7 @@ export type AvatarEventInput =
       motion?: AvatarMotion;
       caption?: string;
       broadcast?: boolean;
+      soundSync?: boolean;
     }
   | {
       actor: "duo";
@@ -95,6 +97,7 @@ export type AvatarEventInput =
       motion?: AvatarMotion;
       caption?: string;
       broadcast?: boolean;
+      soundSync?: boolean;
     };
 
 export type MyAvatarEventInput = {
@@ -102,6 +105,7 @@ export type MyAvatarEventInput = {
   motion?: AvatarMotion;
   caption?: string;
   broadcast?: boolean;
+  soundSync?: boolean;
 };
 
 export type AvatarEvent = {
@@ -110,10 +114,130 @@ export type AvatarEvent = {
   pose: AvatarPose;
   motion: AvatarMotion;
   caption?: string;
+  soundSync?: boolean;
   senderId: string;
   senderEmail: string;
   createdAt: number;
 };
+
+export type AvatarSoundSyncUpdate = {
+  phase: "start" | "duration" | "ended" | "error";
+  soundId: string;
+  eventId: string | null;
+  durationMs?: number;
+  timestamp: number;
+};
+
+export type AvatarSoundHandle = {
+  soundId: string;
+  eventId: string | null;
+  readonly finished: boolean;
+  updateDuration: (durationMs: number) => void;
+  finish: (reason?: "ended" | "error") => void;
+};
+
+export type AvatarSoundBridge = {
+  readonly handle: AvatarSoundHandle | null;
+  onStart: () => void;
+  onDuration: (durationMs: number) => void;
+  onEnded: () => void;
+  onError: () => void;
+  finish: (reason?: "ended" | "error") => void;
+};
+
+const soundSyncListeners = new Set<(update: AvatarSoundSyncUpdate) => void>();
+let soundSequence = 0;
+
+export function subscribeAvatarSoundSync(
+  listener: (update: AvatarSoundSyncUpdate) => void
+): () => void {
+  soundSyncListeners.add(listener);
+  return () => {
+    soundSyncListeners.delete(listener);
+  };
+}
+
+function emitAvatarSoundSync(update: AvatarSoundSyncUpdate): void {
+  for (const listener of soundSyncListeners) {
+    try {
+      listener(update);
+    } catch {
+      // A broken sound-sync listener must never break audio playback.
+    }
+  }
+}
+
+export function startAvatarSoundSync(eventId?: string | null): AvatarSoundHandle {
+  const cleanEventId = typeof eventId === "string" && eventId.trim() ? eventId.trim() : null;
+  const soundId = `avs-${Date.now().toString(36)}-${++soundSequence}`;
+  let finished = false;
+  const handle: AvatarSoundHandle = {
+    soundId,
+    eventId: cleanEventId,
+    get finished() {
+      return finished;
+    },
+    updateDuration(durationMs: number) {
+      if (finished || !Number.isFinite(durationMs) || durationMs <= 0) return;
+      emitAvatarSoundSync({
+        phase: "duration",
+        soundId,
+        eventId: cleanEventId,
+        durationMs,
+        timestamp: Date.now(),
+      });
+    },
+    finish(reason: "ended" | "error" = "ended") {
+      if (finished) return;
+      finished = true;
+      emitAvatarSoundSync({
+        phase: reason === "error" ? "error" : "ended",
+        soundId,
+        eventId: cleanEventId,
+        timestamp: Date.now(),
+      });
+    },
+  };
+  emitAvatarSoundSync({
+    phase: "start",
+    soundId,
+    eventId: cleanEventId,
+    timestamp: Date.now(),
+  });
+  return handle;
+}
+
+export function createAvatarSoundBridge(options?: {
+  eventId?: string | null;
+}): AvatarSoundBridge {
+  const eventId =
+    typeof options?.eventId === "string" && options.eventId.trim()
+      ? options.eventId.trim()
+      : null;
+  let handle: AvatarSoundHandle | null = null;
+  return {
+    get handle() {
+      return handle;
+    },
+    onStart() {
+      if (!handle || handle.finished) {
+        handle = startAvatarSoundSync(eventId);
+      }
+    },
+    onDuration(durationMs: number) {
+      if (handle && !handle.finished) handle.updateDuration(durationMs);
+    },
+    onEnded() {
+      if (handle && !handle.finished) handle.finish("ended");
+    },
+    onError() {
+      if (handle && !handle.finished) handle.finish("error");
+    },
+    finish(reason: "ended" | "error" = "error") {
+      if (handle && !handle.finished) handle.finish(reason);
+    },
+  };
+}
 
 const AVATAR_CHANNEL_NAME = "minaflow-avatar-events:v1";
 const AVATAR_BROADCAST_EVENT = "avatar_event";
@@ -454,6 +578,7 @@ function validatePayload(raw: unknown): AvatarEvent | null {
     pose,
     motion,
     ...(caption ? { caption } : {}),
+    ...(payload.soundSync === true ? { soundSync: true } : {}),
     senderId,
     senderEmail,
     createdAt,
@@ -687,6 +812,7 @@ export function triggerAvatarEvent(input: AvatarEventInput): AvatarEvent | null 
     pose: input.pose,
     motion: resolveAvatarMotion(input.actor, input.pose, input.motion),
     ...(caption ? { caption } : {}),
+    ...(input.soundSync === true ? { soundSync: true } : {}),
     senderId: identity.uid,
     senderEmail: identity.email,
     createdAt: Date.now(),
@@ -708,6 +834,7 @@ export function triggerMyAvatarEvent(input: MyAvatarEventInput): AvatarEvent | n
     motion: input.motion,
     caption: input.caption,
     broadcast: input.broadcast,
+    soundSync: input.soundSync,
   } as AvatarEventInput);
 }
 
@@ -730,11 +857,16 @@ const REACTION_AVATARS: Record<string, { pose: AvatarPose; motion: AvatarMotion;
 export function triggerAvatarReaction(emoji: string): AvatarEvent | null {
   const trimmed = emoji.trim();
   if (trimmed === "😭") {
-    return triggerAvatarEvent({ actor: "duo", pose: "cry", motion: "float" });
+    return triggerAvatarEvent({
+      actor: "duo",
+      pose: "cry",
+      motion: "float",
+      soundSync: true,
+    });
   }
   const mapped = REACTION_AVATARS[trimmed];
   if (!mapped) return null;
-  return triggerMyAvatarEvent(mapped);
+  return triggerMyAvatarEvent({ ...mapped, soundSync: true });
 }
 
 const NUDGE_AVATARS: Record<string, { pose: AvatarPose; motion: AvatarMotion; caption: string }> = {
@@ -746,7 +878,7 @@ const NUDGE_AVATARS: Record<string, { pose: AvatarPose; motion: AvatarMotion; ca
 export function triggerAvatarNudge(message: string): AvatarEvent | null {
   const mapped = NUDGE_AVATARS[message.trim()];
   if (!mapped) return null;
-  return triggerMyAvatarEvent(mapped);
+  return triggerMyAvatarEvent({ ...mapped, soundSync: true });
 }
 
 export function triggerPrivatePairAvatar(action: PrivatePairAction): AvatarEvent | null {
@@ -756,15 +888,23 @@ export function triggerPrivatePairAvatar(action: PrivatePairAction): AvatarEvent
       pose: actor === "clara" ? "angry" : "point",
       motion: "shake",
       caption: "Scream!",
+      soundSync: true,
     });
   }
   if (action === "coffee") {
-    return triggerAvatarEvent({ actor: "duo", pose: "coffee", motion: "slide", caption: "Coffee break!" });
+    return triggerAvatarEvent({
+      actor: "duo",
+      pose: "coffee",
+      motion: "slide",
+      caption: "Coffee break!",
+      soundSync: true,
+    });
   }
   return triggerAvatarEvent({
     actor: "duo",
     pose: "birthday",
     motion: "bounce",
     caption: "Celebration time!",
+    soundSync: true,
   });
 }

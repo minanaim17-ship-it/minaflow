@@ -1137,6 +1137,42 @@ button, [role="button"] {
   will-change: transform, opacity;
 }
 
+/* Sound-synced events: entrance stays fixed, JS controls exit fade to match audio duration */
+@keyframes mf-avatar-synced-pop-in {
+  0% { opacity: 0; transform: translate3d(0, 26px, 0) scale(0.58); }
+  12% { opacity: 1; transform: translate3d(0, -8px, 0) scale(1.07); }
+  24% { transform: translate3d(0, 2px, 0) scale(0.96); }
+  36% { transform: translate3d(0, -1px, 0) scale(1.025); }
+  48%, 100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes mf-avatar-synced-slide-in {
+  0% { opacity: 0; transform: translate3d(0, 52px, 0); }
+  22% { opacity: 1; transform: translate3d(0, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes mf-avatar-synced-scene-in {
+  0% { opacity: 0; transform: translate3d(0, 14px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes mf-avatar-synced-exit {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.96); }
+}
+.mf-avatar-layer--center.mf-avatar-layer--sound-synced .mf-avatar-stage {
+  animation: mf-avatar-synced-pop-in 560ms cubic-bezier(0.33, 0.7, 0.4, 1) both;
+  will-change: transform, opacity;
+}
+.mf-avatar-layer--center.mf-avatar-layer--sound-synced.mf-avatar-motion--slide .mf-avatar-stage,
+.mf-avatar-layer--center.mf-avatar-layer--sound-synced.mf-avatar-motion--float .mf-avatar-stage {
+  animation-name: mf-avatar-synced-slide-in;
+}
+.mf-avatar-layer--center.mf-avatar-layer--animated.mf-avatar-layer--sound-synced .mf-avatar-stage {
+  animation: mf-avatar-synced-scene-in 420ms cubic-bezier(0.33, 0.7, 0.4, 1) both;
+}
+.mf-avatar-layer--center.mf-avatar-layer--sound-synced.mf-avatar-layer--exiting .mf-avatar-stage {
+  animation: mf-avatar-synced-exit 260ms ease-out both;
+}
+
 /* Static fallbacks for reduced motion and lite-motion */
 .lite-motion .mf-avatar-layer,
 .lite-motion .mf-avatar-layer .mf-avatar-stage,

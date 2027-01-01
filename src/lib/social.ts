@@ -1053,9 +1053,9 @@ export async function sendInteraction(input: {
       return friendlyTableError(error.message);
     }
     if (input.type === "reaction" && emoji) {
-      triggerAvatarReaction(emoji);
+      const avatarEvent = triggerAvatarReaction(emoji);
       if (emoji === "😭") {
-        void playCryReactionSound().catch((error) => {
+        void playCryReactionSound({ eventId: avatarEvent?.id ?? null }).catch((error) => {
           console.warn("[Cry] Reaction sound failed:", error);
         });
       }

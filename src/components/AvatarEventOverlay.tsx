@@ -10,7 +10,9 @@ import {
   pickDuoStudyPose,
   setAvatarIdentity,
   subscribeAvatarEvents,
+  subscribeAvatarSoundSync,
   type AvatarEvent,
+  type AvatarSoundSyncUpdate,
   type DuoAvatarPose,
 } from "@/lib/avatarEvents";
 import {
@@ -147,6 +149,73 @@ function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
+const AVATAR_EXIT_FADE_MS = 260;
+const SOUND_MIN_DURATION_MS = 3500;
+const SOUND_HARD_CAP_MS = 30_000;
+const PENDING_SOUND_MAX_AGE_MS = 8_000;
+const PENDING_EVENT_SOUND_MAX_AGE_MS = 30_000;
+
+type AttachedSoundState = {
+  soundId: string;
+  eventId: string | null;
+  startedAt: number;
+  durationMs: number | null;
+  finished: boolean;
+  finishedAt: number | null;
+  finishReason: "ended" | "error" | null;
+  attachedAt: number | null;
+};
+
+type ActiveTiming = {
+  event: AvatarEvent;
+  startedAt: number;
+  baseDurationMs: number;
+  soundSyncMode: boolean;
+};
+
+function pendingSoundMatchesEvent(
+  pending: AttachedSoundState,
+  event: AvatarEvent
+): boolean {
+  const age = Date.now() - pending.startedAt;
+  if (pending.eventId) {
+    return pending.eventId === event.id && age <= PENDING_EVENT_SOUND_MAX_AGE_MS;
+  }
+  return Boolean(event.soundSync) && age <= PENDING_SOUND_MAX_AGE_MS;
+}
+
+function computeSoundSyncExitStart(
+  timing: ActiveTiming,
+  sound: AttachedSoundState | null,
+  now: number
+): number {
+  const defaultExitStart =
+    timing.startedAt + timing.baseDurationMs - AVATAR_EXIT_FADE_MS;
+  if (!sound) return defaultExitStart;
+
+  const metadataMs = sound.durationMs;
+  if (sound.finished) {
+    const finishedAt = sound.finishedAt ?? now;
+    const elapsedMs = finishedAt - timing.startedAt;
+    const longSound =
+      (metadataMs !== null && metadataMs >= SOUND_MIN_DURATION_MS) ||
+      (metadataMs === null && elapsedMs >= SOUND_MIN_DURATION_MS);
+    if (!longSound) return defaultExitStart;
+    return Math.max(defaultExitStart, finishedAt);
+  }
+
+  if (metadataMs !== null && metadataMs < SOUND_MIN_DURATION_MS) {
+    return defaultExitStart;
+  }
+
+  const capMs =
+    metadataMs !== null
+      ? Math.min(metadataMs + 1000, SOUND_HARD_CAP_MS)
+      : SOUND_HARD_CAP_MS;
+  const safetyExitStart = sound.startedAt + capMs;
+  return Math.max(defaultExitStart, safetyExitStart);
+}
+
 export default function AvatarEventOverlay() {
   const { uid, email, ready } = useAuthUser();
   const allowed = ready && Boolean(uid) && isPrivatePairEmail(email);
@@ -154,6 +223,8 @@ export default function AvatarEventOverlay() {
   const pageVisible = usePageVisible();
   const liteMotion = useLiteMotion();
   const [active, setActive] = useState<AvatarEvent | null>(null);
+  const [exiting, setExiting] = useState(false);
+  const [soundSynced, setSoundSynced] = useState(false);
   const [sharedSession, setSharedSession] =
     useState<ActiveSharedChallengeSnapshot | null>(() => getActiveSharedChallenge());
   const [ambientSession, setAmbientSession] = useState<{
@@ -163,42 +234,164 @@ export default function AvatarEventOverlay() {
   const [ambientView, setAmbientView] = useState<AmbientView | null>(null);
 
   const activeRef = useRef<AvatarEvent | null>(null);
+  const activeTimingRef = useRef<ActiveTiming | null>(null);
+  const soundRef = useRef<AttachedSoundState | null>(null);
+  const pendingSoundRef = useRef<AttachedSoundState | null>(null);
+  const pendingSoundTimerRef = useRef<number | null>(null);
+  const exitTimerRef = useRef<number | null>(null);
+  const exitingRef = useRef(false);
+  const soundSyncedRef = useRef(false);
   const queueRef = useRef<AvatarEvent[]>([]);
   const timerRef = useRef<number | null>(null);
   const seenRef = useRef<Set<string>>(new Set());
   const startRef = useRef<(event: AvatarEvent) => void>(() => {});
+  const completeRef = useRef<(eventId: string) => void>(() => {});
+  const beginExitRef = useRef<(eventId: string) => void>(() => {});
+  const scheduleTimerRef = useRef<() => void>(() => {});
 
-  const startEvent = useCallback((event: AvatarEvent) => {
+  const clearEventTimers = useCallback(() => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    activeRef.current = event;
-    setActive(event);
-    const duration = getAvatarEventDurationMs(event);
-    timerRef.current = window.setTimeout(() => {
-      timerRef.current = null;
+    if (exitTimerRef.current !== null) {
+      window.clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+  }, []);
+
+  const clearPendingSound = useCallback(() => {
+    if (pendingSoundTimerRef.current !== null) {
+      window.clearTimeout(pendingSoundTimerRef.current);
+      pendingSoundTimerRef.current = null;
+    }
+    pendingSoundRef.current = null;
+  }, []);
+
+  const setSyncedState = useCallback((next: boolean) => {
+    if (soundSyncedRef.current === next) return;
+    soundSyncedRef.current = next;
+    setSoundSynced(next);
+  }, []);
+
+  const completeCurrentEvent = useCallback(
+    (eventId: string) => {
+      if (!activeRef.current || activeRef.current.id !== eventId) return;
+      clearEventTimers();
+      exitingRef.current = false;
+      setExiting(false);
+      setSyncedState(false);
+      activeRef.current = null;
+      activeTimingRef.current = null;
+      soundRef.current = null;
       const next = queueRef.current.shift();
       if (next) {
         startRef.current(next);
         return;
       }
-      activeRef.current = null;
       setActive(null);
-    }, duration + 100);
-  }, []);
-  startRef.current = startEvent;
+    },
+    [clearEventTimers, setSyncedState]
+  );
+  completeRef.current = completeCurrentEvent;
 
-  const resetOverlay = useCallback(() => {
+  const beginExit = useCallback(
+    (eventId: string) => {
+      if (exitingRef.current) return;
+      if (!activeRef.current || activeRef.current.id !== eventId) return;
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+      exitingRef.current = true;
+      setExiting(true);
+      exitTimerRef.current = window.setTimeout(() => {
+        exitTimerRef.current = null;
+        completeRef.current(eventId);
+      }, AVATAR_EXIT_FADE_MS);
+    },
+    []
+  );
+  beginExitRef.current = beginExit;
+
+  const scheduleActiveTimer = useCallback(() => {
+    if (exitingRef.current) return;
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    const event = activeRef.current;
+    const timing = activeTimingRef.current;
+    if (!event || !timing) return;
+    const now = Date.now();
+    if (!timing.soundSyncMode) {
+      const dueAt = timing.startedAt + timing.baseDurationMs + 100;
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        completeRef.current(event.id);
+      }, Math.max(0, dueAt - now));
+      return;
+    }
+    const exitStart = computeSoundSyncExitStart(
+      timing,
+      soundRef.current,
+      now
+    );
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      beginExitRef.current(event.id);
+    }, Math.max(0, exitStart - now));
+  }, []);
+  scheduleTimerRef.current = scheduleActiveTimer;
+
+  const startEvent = useCallback(
+    (event: AvatarEvent) => {
+      clearEventTimers();
+      exitingRef.current = false;
+      setExiting(false);
+      const now = Date.now();
+      const timing: ActiveTiming = {
+        event,
+        startedAt: now,
+        baseDurationMs: getAvatarEventDurationMs(event),
+        soundSyncMode: Boolean(event.soundSync),
+      };
+      activeRef.current = event;
+      activeTimingRef.current = timing;
+      soundRef.current = null;
+      setSyncedState(timing.soundSyncMode);
+      setActive(event);
+
+      const pending = pendingSoundRef.current;
+      if (pending && pendingSoundMatchesEvent(pending, event)) {
+        clearPendingSound();
+        soundRef.current = { ...pending, attachedAt: now };
+        timing.soundSyncMode = true;
+        setSyncedState(true);
+      }
+      scheduleTimerRef.current();
+    },
+    [clearEventTimers, clearPendingSound, setSyncedState]
+  );
+  startRef.current = startEvent;
+
+  const resetOverlay = useCallback(() => {
+    clearEventTimers();
+    clearPendingSound();
+    exitingRef.current = false;
+    setExiting(false);
+    setSyncedState(false);
     activeRef.current = null;
+    activeTimingRef.current = null;
+    soundRef.current = null;
     queueRef.current = [];
     seenRef.current = new Set();
     setActive(null);
-  }, []);
+  }, [clearEventTimers, clearPendingSound, setSyncedState]);
 
   const pushEvent = useCallback(
     (event: AvatarEvent) => {
@@ -219,6 +412,92 @@ export default function AvatarEventOverlay() {
     [startEvent]
   );
 
+  const handleSoundSync = useCallback(
+    (update: AvatarSoundSyncUpdate) => {
+      if (!allowed) return;
+      if (update.phase === "start") {
+        const sound: AttachedSoundState = {
+          soundId: update.soundId,
+          eventId: update.eventId,
+          startedAt: update.timestamp || Date.now(),
+          durationMs: null,
+          finished: false,
+          finishedAt: null,
+          finishReason: null,
+          attachedAt: null,
+        };
+        const event = activeRef.current;
+        const timing = activeTimingRef.current;
+        const matchesActive = Boolean(
+          event &&
+            timing &&
+            ((update.eventId && update.eventId === event.id) ||
+              (!update.eventId && timing.soundSyncMode))
+        );
+        if (matchesActive && event && timing) {
+          clearPendingSound();
+          sound.attachedAt = Date.now();
+          soundRef.current = sound;
+          timing.soundSyncMode = true;
+          setSyncedState(true);
+          scheduleTimerRef.current();
+          return;
+        }
+        pendingSoundRef.current = sound;
+        if (pendingSoundTimerRef.current !== null) {
+          window.clearTimeout(pendingSoundTimerRef.current);
+        }
+        const maxAge = sound.eventId
+          ? PENDING_EVENT_SOUND_MAX_AGE_MS
+          : PENDING_SOUND_MAX_AGE_MS;
+        pendingSoundTimerRef.current = window.setTimeout(() => {
+          pendingSoundTimerRef.current = null;
+          if (pendingSoundRef.current?.soundId === sound.soundId) {
+            pendingSoundRef.current = null;
+          }
+        }, maxAge);
+        return;
+      }
+
+      const activeSound = soundRef.current;
+      if (activeSound && activeSound.soundId === update.soundId) {
+        if (update.phase === "duration") {
+          if (
+            typeof update.durationMs === "number" &&
+            Number.isFinite(update.durationMs) &&
+            update.durationMs > 0
+          ) {
+            activeSound.durationMs = update.durationMs;
+          }
+        } else {
+          activeSound.finished = true;
+          activeSound.finishedAt = Date.now();
+          activeSound.finishReason = update.phase === "ended" ? "ended" : "error";
+        }
+        scheduleTimerRef.current();
+        return;
+      }
+
+      const pending = pendingSoundRef.current;
+      if (pending && pending.soundId === update.soundId) {
+        if (update.phase === "duration") {
+          if (
+            typeof update.durationMs === "number" &&
+            Number.isFinite(update.durationMs) &&
+            update.durationMs > 0
+          ) {
+            pending.durationMs = update.durationMs;
+          }
+        } else {
+          pending.finished = true;
+          pending.finishedAt = Date.now();
+          pending.finishReason = update.phase === "ended" ? "ended" : "error";
+        }
+      }
+    },
+    [allowed, clearPendingSound, setSyncedState]
+  );
+
   useEffect(() => {
     if (!ready) return;
     if (!allowed || !uid || !email) {
@@ -229,11 +508,23 @@ export default function AvatarEventOverlay() {
     setAvatarIdentity(uid, email);
     ensureAvatarRealtime(uid, email);
     const unsubscribe = subscribeAvatarEvents(pushEvent);
+    const unsubscribeSound = subscribeAvatarSoundSync(handleSoundSync);
     preloadAvatarSprites();
     return () => {
       unsubscribe();
+      unsubscribeSound();
     };
-  }, [allowed, email, pushEvent, ready, resetOverlay, uid]);
+  }, [allowed, email, handleSoundSync, pushEvent, ready, resetOverlay, uid]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      if (exitTimerRef.current !== null) window.clearTimeout(exitTimerRef.current);
+      if (pendingSoundTimerRef.current !== null) {
+        window.clearTimeout(pendingSoundTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const sync = () => setSharedSession(getActiveSharedChallenge());
@@ -351,6 +642,8 @@ export default function AvatarEventOverlay() {
       isDuo ? "mf-avatar-layer--duo" : "mf-avatar-layer--solo",
       active.pose === "coffee" ? "mf-avatar-layer--coffee" : "",
       isAnimated ? "mf-avatar-layer--animated" : "",
+      soundSynced && !isTravel ? "mf-avatar-layer--sound-synced" : "",
+      soundSynced && !isTravel && exiting ? "mf-avatar-layer--exiting" : "",
       reducedMotion ? "mf-avatar-layer--static" : "",
     ]
       .filter(Boolean)
