@@ -4,6 +4,7 @@ import {
   CELEBRATE_DEFAULT_URLS,
   COFFEE_DEFAULT_URL,
   COINS_DEFAULT_URL,
+  NUDGE_ALTERNATE_DEFAULT_URL,
   PRIVATE_NUDGE_DEFAULT_URL,
   SCREAM_DEFAULT_URL,
 } from "@/lib/privatePairConfig";
@@ -28,6 +29,7 @@ const NUDGE_DB_NAME = "minaflow-nudge-sound";
 const NUDGE_DB_VERSION = 1;
 const NUDGE_STORE = "sounds";
 const NUDGE_SOUND_KEY = "nudge";
+const NUDGE_ALTERNATE_INDEX_KEY = "minaflow.nudge.defaultAlternate.v1";
 
 const SLOT_KEYS: Record<FriendSoundSlot, string> = {
   nudge: NUDGE_SOUND_KEY,
@@ -329,9 +331,21 @@ export async function resetNudgeSound(): Promise<string | null> {
 // ── Nudge audio (independent from social & Pomodoro audio) ────────────────────
 
 let nudgeAudioCtx: AudioContext | null = null;
+let reusableNudgeAudio: HTMLAudioElement | null = null;
 let activeNudgeAudio: HTMLAudioElement | null = null;
+let activeNudgeAbort: AbortController | null = null;
 let activeNudgeObjectUrl: string | null = null;
 let nudgeUnlockInstalled = false;
+
+function getReusableNudgeAudio(): HTMLAudioElement | null {
+  if (typeof window === "undefined") return null;
+  if (!reusableNudgeAudio) {
+    reusableNudgeAudio = new Audio();
+    reusableNudgeAudio.preload = "auto";
+    reusableNudgeAudio.volume = 0.85;
+  }
+  return reusableNudgeAudio;
+}
 
 function getNudgeAudioContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -349,6 +363,7 @@ function getNudgeAudioContext(): AudioContext | null {
 }
 
 export async function unlockNudgeAudio(): Promise<void> {
+  getReusableNudgeAudio();
   const ctx = getNudgeAudioContext();
   if (!ctx) return;
   if (ctx.state === "suspended") {
@@ -365,10 +380,15 @@ export function installNudgeAudioUnlock(): void {
   nudgeUnlockInstalled = true;
   const unlock = () => void unlockNudgeAudio();
   window.addEventListener("pointerdown", unlock, { passive: true });
+  window.addEventListener("touchend", unlock, { passive: true });
   window.addEventListener("keydown", unlock);
 }
 
 export function stopNudgeSound(): void {
+  if (activeNudgeAbort) {
+    activeNudgeAbort.abort();
+    activeNudgeAbort = null;
+  }
   if (activeNudgeAudio) {
     try {
       activeNudgeAudio.pause();
@@ -430,18 +450,31 @@ type AudioPlaybackHooks = {
   onError?: () => void;
 };
 
-async function playStoredNudgeSound(blob: Blob, hooks?: AudioPlaybackHooks): Promise<boolean> {
-  let url: string | null = null;
+async function playNudgeSource(
+  source: Blob | string,
+  hooks: AudioPlaybackHooks | undefined,
+  label: string
+): Promise<boolean> {
+  const audio = getReusableNudgeAudio();
+  if (!audio) return false;
+  let objectUrl: string | null = null;
+  let controller: AbortController | null = null;
   try {
     stopNudgeSound();
-    url = URL.createObjectURL(blob);
-    activeNudgeObjectUrl = url;
-    const audio = new Audio(url);
-    audio.preload = "auto";
-    audio.volume = 0.85;
+    if (typeof source === "string") {
+      audio.src = source;
+    } else {
+      objectUrl = URL.createObjectURL(source);
+      activeNudgeObjectUrl = objectUrl;
+      audio.src = objectUrl;
+    }
+    audio.load();
     activeNudgeAudio = audio;
+    controller = new AbortController();
+    activeNudgeAbort = controller;
+    const { signal } = controller;
     const cleanup = () => {
-      if (activeNudgeAudio === audio) stopNudgeSound();
+      if (activeNudgeAbort === controller) stopNudgeSound();
     };
     let durationReported = false;
     const reportDuration = () => {
@@ -458,15 +491,15 @@ async function playStoredNudgeSound(blob: Blob, hooks?: AudioPlaybackHooks): Pro
       errorReported = true;
       hooks?.onError?.();
     };
-    audio.addEventListener("loadedmetadata", reportDuration);
-    audio.addEventListener("durationchange", reportDuration);
+    audio.addEventListener("loadedmetadata", reportDuration, { signal });
+    audio.addEventListener("durationchange", reportDuration, { signal });
     audio.addEventListener(
       "ended",
       () => {
         cleanup();
         hooks?.onEnded?.();
       },
-      { once: true }
+      { once: true, signal }
     );
     audio.addEventListener(
       "error",
@@ -474,22 +507,26 @@ async function playStoredNudgeSound(blob: Blob, hooks?: AudioPlaybackHooks): Pro
         reportError();
         cleanup();
       },
-      { once: true }
+      { once: true, signal }
     );
     try {
       await audio.play();
     } catch (playError) {
-      reportError();
+      if (activeNudgeAbort === controller) reportError();
       throw playError;
     }
     return true;
   } catch (error) {
-    console.warn("[Nudge] Custom sound playback failed:", error);
-    if (activeNudgeAudio && url && activeNudgeObjectUrl === url) {
+    console.warn(
+      `[Nudge] ${label}:`,
+      typeof source === "string" ? source : "blob",
+      error
+    );
+    if (controller && activeNudgeAbort === controller) {
       stopNudgeSound();
-    } else if (url) {
+    } else if (objectUrl) {
       try {
-        URL.revokeObjectURL(url);
+        URL.revokeObjectURL(objectUrl);
       } catch {
         // Ignore URL cleanup errors.
       }
@@ -498,61 +535,42 @@ async function playStoredNudgeSound(blob: Blob, hooks?: AudioPlaybackHooks): Pro
   }
 }
 
+async function playStoredNudgeSound(blob: Blob, hooks?: AudioPlaybackHooks): Promise<boolean> {
+  return playNudgeSource(blob, hooks, "Custom sound playback failed");
+}
+
 async function playAudioUrl(url: string, hooks?: AudioPlaybackHooks): Promise<boolean> {
+  return playNudgeSource(url, hooks, "Default sound playback failed");
+}
+
+function nextDefaultNudgeVariant(): 0 | 1 {
+  if (typeof window === "undefined") return 0;
+  let last: 0 | 1 | null = null;
   try {
-    stopNudgeSound();
-    const audio = new Audio(url);
-    audio.preload = "auto";
-    audio.volume = 0.85;
-    activeNudgeAudio = audio;
-    const cleanup = () => {
-      if (activeNudgeAudio === audio) stopNudgeSound();
-    };
-    let durationReported = false;
-    const reportDuration = () => {
-      if (durationReported) return;
-      const seconds = audio.duration;
-      if (Number.isFinite(seconds) && seconds > 0) {
-        durationReported = true;
-        hooks?.onDuration?.(seconds * 1000);
-      }
-    };
-    let errorReported = false;
-    const reportError = () => {
-      if (errorReported) return;
-      errorReported = true;
-      hooks?.onError?.();
-    };
-    audio.addEventListener("loadedmetadata", reportDuration);
-    audio.addEventListener("durationchange", reportDuration);
-    audio.addEventListener(
-      "ended",
-      () => {
-        cleanup();
-        hooks?.onEnded?.();
-      },
-      { once: true }
-    );
-    audio.addEventListener(
-      "error",
-      () => {
-        reportError();
-        cleanup();
-      },
-      { once: true }
-    );
-    try {
-      await audio.play();
-    } catch (playError) {
-      reportError();
-      throw playError;
-    }
-    return true;
-  } catch (error) {
-    console.warn("[Nudge] Default sound playback failed:", url, error);
-    stopNudgeSound();
-    return false;
+    const raw = window.localStorage.getItem(NUDGE_ALTERNATE_INDEX_KEY);
+    if (raw === "0" || raw === "1") last = raw === "1" ? 1 : 0;
+  } catch {
+    // Storage unavailable; still alternate within this session.
   }
+  const next: 0 | 1 = last === null ? 0 : last === 0 ? 1 : 0;
+  try {
+    window.localStorage.setItem(NUDGE_ALTERNATE_INDEX_KEY, String(next));
+  } catch {
+    // Keep alternating in memory when storage is blocked.
+  }
+  return next;
+}
+
+async function playDefaultNudgeSound(allowPrivateDefault: boolean): Promise<boolean> {
+  if (!allowPrivateDefault) return playDefaultNudgeChime();
+  const variant = nextDefaultNudgeVariant();
+  const primary =
+    variant === 0 ? PRIVATE_NUDGE_DEFAULT_URL : NUDGE_ALTERNATE_DEFAULT_URL;
+  const fallback =
+    variant === 0 ? NUDGE_ALTERNATE_DEFAULT_URL : PRIVATE_NUDGE_DEFAULT_URL;
+  if (await playAudioUrl(primary)) return true;
+  if (await playAudioUrl(fallback)) return true;
+  return playDefaultNudgeChime();
 }
 
 function shuffled<T>(items: readonly T[]): T[] {
@@ -591,9 +609,9 @@ export async function playNudgeSound(options?: {
 }): Promise<void> {
   if (!options?.force && !readNudgeEnabled()) return;
   try {
+    await unlockNudgeAudio();
     if (await tryStoredSlotSound("nudge")) return;
-    if (options?.allowPrivateDefault && (await playAudioUrl(PRIVATE_NUDGE_DEFAULT_URL))) return;
-    playDefaultNudgeChime();
+    if (await playDefaultNudgeSound(Boolean(options?.allowPrivateDefault))) return;
   } catch (error) {
     console.warn("[Nudge] Sound playback failed:", error);
     try {
@@ -610,10 +628,7 @@ export async function previewNudgeSound(options?: {
   try {
     await unlockNudgeAudio();
     if (await tryStoredSlotSound("nudge")) return true;
-    if (options?.allowPrivateDefault && (await playAudioUrl(PRIVATE_NUDGE_DEFAULT_URL))) {
-      return true;
-    }
-    return playDefaultNudgeChime();
+    return playDefaultNudgeSound(Boolean(options?.allowPrivateDefault));
   } catch (error) {
     console.warn("[Nudge] Test sound failed:", error);
     return false;
@@ -690,10 +705,7 @@ export async function previewSlotSound(
     await unlockNudgeAudio();
     if (slot === "nudge") {
       if (await tryStoredSlotSound("nudge")) return true;
-      if (options?.allowPrivateDefault && (await playAudioUrl(PRIVATE_NUDGE_DEFAULT_URL))) {
-        return true;
-      }
-      return playDefaultNudgeChime();
+      return playDefaultNudgeSound(Boolean(options?.allowPrivateDefault));
     }
     if (!options?.allowPrivateDefault) return false;
     if (slot === "scream") {

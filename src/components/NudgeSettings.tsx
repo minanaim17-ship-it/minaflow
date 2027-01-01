@@ -114,7 +114,7 @@ export default function NudgeSettings() {
     setSoundName(null);
     setNotice(
       pairMember
-        ? "Private default nudge sound restored."
+        ? "Alternating default nudge sound restored."
         : "Default gentle chime restored."
     );
   }
@@ -303,13 +303,13 @@ export default function NudgeSettings() {
               {loadingSound
                 ? "Loading…"
                 : soundName ||
-                  (pairMember ? "Private default sound" : "Default gentle chime")}
+                  (pairMember ? "Alternating default sound" : "Default gentle chime")}
             </div>
             <div className="text-[10px] text-mute">
               {soundName
                 ? "Custom sound active"
                 : pairMember
-                ? "Private pair default audio"
+                ? "Alternates between default nudge sounds"
                 : "Built-in Web Audio chime"}
             </div>
           </div>

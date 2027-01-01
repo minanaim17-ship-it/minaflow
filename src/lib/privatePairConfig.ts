@@ -14,6 +14,7 @@ function soundUrl(filename: string): string {
 }
 
 export const PRIVATE_NUDGE_DEFAULT_URL = soundUrl("ذاكر.m4a");
+export const NUDGE_ALTERNATE_DEFAULT_URL = soundUrl("محمود.mp3");
 export const SCREAM_DEFAULT_URL = soundUrl("صياح.mp3");
 export const CELEBRATE_DEFAULT_URLS = [
   soundUrl("احتفال1.m4a"),
