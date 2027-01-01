@@ -13,6 +13,7 @@ import {
   useGamification,
 } from "@/lib/gamification";
 import { triggerCompanionReaction } from "@/lib/companion";
+import { triggerSoloCompletionAvatar } from "@/lib/avatarEvents";
 import { useSubtaskSync } from "@/lib/subtaskSync";
 import { scheduleSocialSync } from "@/lib/social";
 import {
@@ -523,6 +524,7 @@ export default function TodayDashboard() {
     if (done) {
       awardTaskPoints(t.id, getPriorityReward(t.priority), "Task completed");
       triggerCompanionReaction("Task complete! You did it! 🎉");
+      triggerSoloCompletionAvatar("task");
     } else {
       reverseTaskPoints(t.id, "Task undone");
     }
@@ -588,6 +590,7 @@ export default function TodayDashboard() {
       const awarded = awardTaskPoints(t.id, result.reward, result.label);
       if (awarded > 0) {
         triggerCompanionReaction("Task complete! You did it! 🎉");
+        triggerSoloCompletionAvatar("task");
       }
       scheduleSocialSync({ stats: true });
     } finally {
@@ -686,6 +689,7 @@ export default function TodayDashboard() {
       }
       awardPoints(2, "Habit completed");
       triggerCompanionReaction("Habit done! Keep the streak alive! 🔥");
+      triggerSoloCompletionAvatar("habit");
       scheduleSocialSync({ stats: true });
     }
   }

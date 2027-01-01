@@ -5,6 +5,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { readCache, writeCache } from "@/lib/cache";
 import { awardTaskPoints, reverseTaskPoints } from "@/lib/gamification";
 import { triggerCompanionReaction } from "@/lib/companion";
+import { triggerSoloCompletionAvatar } from "@/lib/avatarEvents";
 import { scheduleSocialSync } from "@/lib/social";
 import { prefersReducedMotion } from "@/lib/automotiveFx";
 import { announceRobotArm, announceTaskCreatedFx, taskRect } from "@/lib/mechFx";
@@ -486,6 +487,7 @@ export default function Tasks() {
     if (done && !wasCompleted) {
       awardTaskPoints(t.id, getPriorityReward(t.priority), "Task completed");
       triggerCompanionReaction("Task complete! You did it! 🎉");
+      triggerSoloCompletionAvatar("task");
     } else if (!done && wasCompleted) {
       reverseTaskPoints(t.id, "Task undone");
     }
@@ -556,6 +558,7 @@ export default function Tasks() {
       const awarded = awardTaskPoints(t.id, result.reward, result.label);
       if (awarded > 0) {
         triggerCompanionReaction("Task complete! You did it! 🎉");
+        triggerSoloCompletionAvatar("task");
       }
       if (t.recurrence && t.due_date) {
         await createNextRecurrence({
@@ -852,6 +855,7 @@ export default function Tasks() {
     } else if (id && prevStatus !== "completed" && plainRow.status === "completed") {
       awardTaskPoints(id, getPriorityReward(plainRow.priority), "Task completed");
       triggerCompanionReaction("Task complete! You did it! 🎉");
+      triggerSoloCompletionAvatar("task");
     }
     scheduleSocialSync({ stats: true });
     setErr("");

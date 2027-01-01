@@ -2,6 +2,7 @@
 
 import { showNoticeToast } from "@/lib/gamification";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { pickDuoCompletionPose, triggerAvatarEvent } from "@/lib/avatarEvents";
 
 export type SharedCompletionSoundId =
   | "default"
@@ -396,6 +397,14 @@ export type SharedCompletionInput = {
 
 export function fireSharedSessionCompletion(input: SharedCompletionInput): boolean {
   if (!claimCompletionFire(input.challengeId)) return false;
+
+  triggerAvatarEvent({
+    actor: "duo",
+    pose: pickDuoCompletionPose(input.challengeId),
+    motion: "bounce",
+    caption: "Shared focus complete!",
+    broadcast: false,
+  });
 
   const minutes = Math.max(0, Math.round(input.durationMinutes || 0));
   const partnerName = input.partnerName?.trim() || "Your friend";

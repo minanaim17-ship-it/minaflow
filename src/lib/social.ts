@@ -3,6 +3,11 @@
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { formatNudgeComment, isNudgeMessage } from "@/lib/nudge";
 import type { PrivatePairAction } from "@/lib/privatePairConfig";
+import {
+  triggerAvatarNudge,
+  triggerAvatarReaction,
+  triggerPrivatePairAvatar,
+} from "@/lib/avatarEvents";
 import { buildGiftPreview } from "@/lib/rewardsPolicy";
 import {
   BUNDOQ_PIXEL_PET_TYPE,
@@ -1047,6 +1052,7 @@ export async function sendInteraction(input: {
       if (error.code === "23514") return "That support message isn't valid.";
       return friendlyTableError(error.message);
     }
+    if (input.type === "reaction" && emoji) triggerAvatarReaction(emoji);
     notifySocialUpdated();
     return null;
   } catch (e) {
@@ -1106,6 +1112,7 @@ export async function sendNudge(
   });
   if (!error) {
     triggerNudgePush(targetUserId.trim(), selected);
+    triggerAvatarNudge(selected);
     return null;
   }
   if (error.toLowerCase().includes("accepted friends")) {
@@ -1207,6 +1214,7 @@ export async function sendPrivatePairAction(
         ? row.created_at
         : new Date().toISOString();
     triggerFriendActionPush(target, action, actionId);
+    triggerPrivatePairAvatar(action);
     notifySocialUpdated();
     return { ok: true, error: null, id: actionId, createdAt };
   } catch (e) {

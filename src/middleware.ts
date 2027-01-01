@@ -39,6 +39,6 @@ export const config = {
     // Bypass middleware for all static assets, PWA files, and icons so the
     // browser's unauthenticated manifest/icon fetch (required for the Chrome
     // "Install app" prompt) is never redirected to /login.
-    "/((?!_next/static|_next/image|favicon\\.ico|manifest\\.json|sw\\.js|icon\\.svg|icon-192\\.png|icon-512\\.png|assets/|pet/|sounds/).*)",
+    "/((?!_next/static|_next/image|favicon\\.ico|manifest\\.json|sw\\.js|icon\\.svg|icon-192\\.png|icon-512\\.png|avatars/|assets/|pet/|sounds/).*)",
   ],
 };

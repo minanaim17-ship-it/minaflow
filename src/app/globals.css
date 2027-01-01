@@ -798,3 +798,355 @@ button, [role="button"] {
     display: none !important;
   }
 }
+
+/* ─── Avatar reaction & celebration overlay ─────────────────────────────── */
+.mf-avatar-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  pointer-events: none;
+  overflow: hidden;
+  contain: layout paint style;
+}
+.mf-avatar-layer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  padding: 0 4vw calc(env(safe-area-inset-bottom, 0px) + 14px);
+  pointer-events: none;
+}
+.mf-avatar-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  transform-origin: 50% 100%;
+  will-change: transform, opacity;
+}
+.mf-avatar-caption {
+  direction: ltr;
+  max-width: min(78vw, 340px);
+  padding: 0.34rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(11, 15, 25, 0.88);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  letter-spacing: 0.01em;
+  box-shadow: 0 4px 12px rgba(2, 6, 23, 0.28);
+}
+.mf-avatar-sprite-wrap {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  transform-origin: 50% 100%;
+  will-change: transform, opacity;
+}
+.mf-avatar-sprite {
+  display: block;
+  width: auto;
+  image-rendering: -moz-crisp-edges;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+.mf-avatar-final {
+  height: clamp(170px, 31vh, 300px);
+}
+.mf-avatar-sprite--duo {
+  height: auto;
+  width: min(86vw, 470px, 78vh);
+}
+.mf-avatar-frames {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+}
+.mf-avatar-frame {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  height: 100%;
+  width: auto;
+  opacity: 0;
+  transform: translateX(-50%);
+  transform-origin: 50% 100%;
+  image-rendering: -moz-crisp-edges;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+/* Run / walk entrance across the bottom edge */
+@keyframes mf-avatar-run-across {
+  0% {
+    transform: translate3d(-120vw, 0, 0);
+    animation-timing-function: cubic-bezier(0.2, 0.72, 0.25, 1);
+  }
+  34% {
+    transform: translate3d(0, 0, 0);
+    animation-timing-function: linear;
+  }
+  86% {
+    transform: translate3d(0, 0, 0);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.88, 0.42);
+  }
+  100% {
+    transform: translate3d(120vw, 0, 0);
+  }
+}
+.mf-avatar-layer--travel {
+  animation: mf-avatar-run-across var(--mf-avatar-dur, 4600ms) linear both;
+  will-change: transform, opacity;
+}
+@keyframes mf-avatar-travel-frames {
+  0%, 33.4% { opacity: 1; }
+  34.6%, 100% { opacity: 0; }
+}
+@keyframes mf-avatar-run-bob {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -5px, 0); }
+}
+@keyframes mf-avatar-clara-run {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg) scaleY(1); }
+  25% { transform: translate3d(0, -7px, 0) rotate(-4deg) scaleY(1.03); }
+  50% { transform: translate3d(0, 1px, 0) rotate(0deg) scaleY(0.96); }
+  75% { transform: translate3d(0, -7px, 0) rotate(4deg) scaleY(1.03); }
+}
+.mf-avatar-layer--travel .mf-avatar-frames {
+  animation: mf-avatar-travel-frames var(--mf-avatar-dur, 4600ms) linear both,
+    mf-avatar-run-bob 210ms ease-in-out 8 both;
+}
+.mf-avatar-layer--travel .mf-avatar-frames--clara {
+  animation: mf-avatar-travel-frames var(--mf-avatar-dur, 4600ms) linear both,
+    mf-avatar-clara-run 360ms ease-in-out 5 both;
+}
+@keyframes mf-avatar-cycle-3 {
+  0%, 33.32% { opacity: 1; }
+  33.34%, 100% { opacity: 0; }
+}
+@keyframes mf-avatar-cycle-4 {
+  0%, 24.99% { opacity: 1; }
+  25.01%, 100% { opacity: 0; }
+}
+.mf-avatar-frames--3 .mf-avatar-frame {
+  animation: mf-avatar-cycle-3 330ms step-end infinite;
+}
+.mf-avatar-frames--4 .mf-avatar-frame {
+  animation: mf-avatar-cycle-4 440ms step-end infinite;
+}
+.mf-avatar-frames--3 .mf-avatar-frame:nth-child(2),
+.mf-avatar-frames--4 .mf-avatar-frame:nth-child(2) {
+  animation-delay: 110ms;
+}
+.mf-avatar-frames--3 .mf-avatar-frame:nth-child(3),
+.mf-avatar-frames--4 .mf-avatar-frame:nth-child(3) {
+  animation-delay: 220ms;
+}
+.mf-avatar-frames--4 .mf-avatar-frame:nth-child(4) {
+  animation-delay: 330ms;
+}
+.mf-avatar-frames--clara .mf-avatar-frame {
+  opacity: 1;
+  animation: none;
+}
+@keyframes mf-avatar-travel-final {
+  0%, 33% { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.58); }
+  36% { opacity: 1; transform: translate3d(0, -8px, 0) scale(1.07); }
+  39% { opacity: 1; transform: translate3d(0, 2px, 0) scale(0.96); }
+  42% { opacity: 1; transform: translate3d(0, -1px, 0) scale(1.02); }
+  45%, 54% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  58% { opacity: 1; transform: translate3d(0, -16px, 0) scale(1.02, 1.05); }
+  62% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.05, 0.93); }
+  65% { opacity: 1; transform: translate3d(0, 0, 0) scale(0.98, 1.03); }
+  69%, 86% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.96); }
+}
+.mf-avatar-layer--travel .mf-avatar-final {
+  transform-origin: 50% 100%;
+  will-change: transform, opacity;
+  animation: mf-avatar-travel-final var(--mf-avatar-dur, 4600ms) linear both;
+}
+@keyframes mf-avatar-travel-caption {
+  0%, 33% { opacity: 0; }
+  36%, 91% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.mf-avatar-layer--travel .mf-avatar-caption {
+  animation: mf-avatar-travel-caption var(--mf-avatar-dur, 4600ms) linear both;
+}
+
+/* Centered scene pop-in / slide-up and exit */
+@keyframes mf-avatar-stage-pop {
+  0% { opacity: 0; transform: translate3d(0, 26px, 0) scale(0.58); }
+  3% { opacity: 1; transform: translate3d(0, -8px, 0) scale(1.07); }
+  6% { transform: translate3d(0, 2px, 0) scale(0.96); }
+  9% { transform: translate3d(0, -1px, 0) scale(1.025); }
+  12%, 88% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.92); }
+}
+@keyframes mf-avatar-stage-slide {
+  0% { opacity: 0; transform: translate3d(0, 52px, 0); }
+  7% { opacity: 1; transform: translate3d(0, 0, 0); }
+  90% { opacity: 1; transform: translate3d(0, 0, 0); }
+  100% { opacity: 0; transform: translate3d(0, 26px, 0); }
+}
+.mf-avatar-layer--center .mf-avatar-stage {
+  animation: mf-avatar-stage-pop var(--mf-avatar-dur, 3800ms) linear both;
+  will-change: transform, opacity;
+}
+.mf-avatar-layer--center.mf-avatar-motion--slide .mf-avatar-stage,
+.mf-avatar-layer--center.mf-avatar-motion--float .mf-avatar-stage {
+  animation-name: mf-avatar-stage-slide;
+}
+
+/* Continuous reaction motions (transform + opacity only) */
+@keyframes mf-avatar-jump {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1, 1); }
+  18% { transform: translate3d(0, 0, 0) scale(1.07, 0.93); }
+  42% { transform: translate3d(0, -18px, 0) scale(0.98, 1.06); }
+  62% { transform: translate3d(0, -22px, 0) scale(1, 1.02); }
+  82% { transform: translate3d(0, 0, 0) scale(1.06, 0.92); }
+}
+@keyframes mf-avatar-breathe {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  30% { transform: translate3d(0, -5px, 0) scale(1.008, 1.015) rotate(0.5deg); }
+  62% { transform: translate3d(0, -2px, 0) scale(1.004, 1.008) rotate(-0.5deg); }
+  80% { transform: translate3d(0, -4px, 0) scale(1.006, 1.012) rotate(0.35deg); }
+}
+@keyframes mf-avatar-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  25% { transform: translate3d(0, -7px, 0) rotate(-1deg); }
+  50% { transform: translate3d(0, -11px, 0) rotate(0deg); }
+  75% { transform: translate3d(0, -5px, 0) rotate(1deg); }
+}
+@keyframes mf-avatar-heart {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  18% { transform: translate3d(0, -7px, 0) scale(1.05); }
+  36% { transform: translate3d(0, -15px, 0) scale(0.99); }
+  54% { transform: translate3d(0, -19px, 0) scale(1.07); }
+  74% { transform: translate3d(0, -13px, 0) scale(1); }
+  90% { transform: translate3d(0, -5px, 0) scale(1.04); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes mf-avatar-rock {
+  0%, 100% { transform: rotate(0deg) translate3d(0, 0, 0); }
+  20% { transform: rotate(-4.5deg) translate3d(-5px, -1px, 0); }
+  45% { transform: rotate(3.5deg) translate3d(4px, -1px, 0); }
+  70% { transform: rotate(-3deg) translate3d(-3px, 0, 0); }
+  85% { transform: rotate(1.5deg) translate3d(2px, 0, 0); }
+}
+@keyframes mf-avatar-shake {
+  0%, 34%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  4% { transform: translate3d(-4px, 0, 0) rotate(-1.5deg); }
+  8% { transform: translate3d(4px, 0, 0) rotate(1.5deg); }
+  12% { transform: translate3d(-4px, 0, 0) rotate(-1deg); }
+  16% { transform: translate3d(4px, 0, 0) rotate(1deg); }
+  20% { transform: translate3d(-3px, 0, 0) rotate(-0.6deg); }
+  24% { transform: translate3d(2px, 0, 0) rotate(0.4deg); }
+  28% { transform: translate3d(-1px, 0, 0) rotate(0deg); }
+}
+@keyframes mf-avatar-tilt {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  18% { transform: translate3d(-8px, -2px, 0) rotate(-5deg); }
+  38% { transform: translate3d(6px, -1px, 0) rotate(3.5deg); }
+  58% { transform: translate3d(8px, -2px, 0) rotate(5deg); }
+  78% { transform: translate3d(-6px, -1px, 0) rotate(-3.5deg); }
+}
+.mf-avatar-layer--center.mf-avatar-motion--bounce .mf-avatar-sprite-wrap {
+  animation: mf-avatar-jump 1150ms cubic-bezier(0.33, 0.7, 0.4, 1) 120ms infinite;
+}
+.mf-avatar-layer--center.mf-avatar-motion--slide .mf-avatar-sprite-wrap {
+  animation: mf-avatar-breathe 3000ms ease-in-out 200ms infinite;
+}
+.mf-avatar-layer--center.mf-avatar-motion--float .mf-avatar-sprite-wrap {
+  animation: mf-avatar-float 2500ms ease-in-out 160ms infinite;
+}
+.mf-avatar-layer--center.mf-avatar-motion--heart .mf-avatar-sprite-wrap {
+  animation: mf-avatar-heart 2400ms ease-in-out 140ms infinite;
+}
+.mf-avatar-layer--center.mf-avatar-motion--wave .mf-avatar-sprite-wrap {
+  animation: mf-avatar-rock 1500ms ease-in-out 120ms infinite;
+  transform-origin: 50% 92%;
+}
+.mf-avatar-layer--center.mf-avatar-motion--shake .mf-avatar-sprite-wrap {
+  animation: mf-avatar-shake 1500ms linear 80ms infinite;
+}
+.mf-avatar-layer--center.mf-avatar-motion--tilt .mf-avatar-sprite-wrap {
+  animation: mf-avatar-tilt 1200ms ease-in-out 80ms infinite;
+  transform-origin: 50% 92%;
+}
+.mf-avatar-layer--center.mf-avatar-motion--pop .mf-avatar-sprite-wrap {
+  animation: mf-avatar-breathe 2600ms ease-in-out 380ms infinite;
+}
+
+/* Static fallbacks for reduced motion and lite-motion */
+.lite-motion .mf-avatar-layer,
+.lite-motion .mf-avatar-layer .mf-avatar-stage,
+.lite-motion .mf-avatar-layer .mf-avatar-sprite-wrap,
+.lite-motion .mf-avatar-layer .mf-avatar-caption,
+.lite-motion .mf-avatar-layer .mf-avatar-final {
+  animation: none !important;
+  transform: none !important;
+  opacity: 1 !important;
+}
+.lite-motion .mf-avatar-layer .mf-avatar-frames {
+  display: none !important;
+}
+.mf-avatar-layer--static,
+.mf-avatar-layer--static .mf-avatar-stage,
+.mf-avatar-layer--static .mf-avatar-sprite-wrap,
+.mf-avatar-layer--static .mf-avatar-caption,
+.mf-avatar-layer--static .mf-avatar-final {
+  animation: none !important;
+  transform: none !important;
+  opacity: 1 !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mf-avatar-layer,
+  .mf-avatar-layer .mf-avatar-stage,
+  .mf-avatar-layer .mf-avatar-sprite-wrap,
+  .mf-avatar-layer .mf-avatar-caption,
+  .mf-avatar-layer .mf-avatar-final,
+  .mf-avatar-layer .mf-avatar-frames,
+  .mf-avatar-layer .mf-avatar-frame {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+  .mf-avatar-layer .mf-avatar-frame {
+    transform: translateX(-50%) !important;
+  }
+  .mf-avatar-layer .mf-avatar-frames {
+    display: none !important;
+  }
+}
+@media (max-width: 480px) {
+  .mf-avatar-layer {
+    padding-left: 2vw;
+    padding-right: 2vw;
+  }
+  .mf-avatar-final {
+    height: clamp(150px, 30vh, 250px);
+  }
+  .mf-avatar-caption {
+    font-size: 11px;
+  }
+}

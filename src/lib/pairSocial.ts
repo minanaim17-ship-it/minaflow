@@ -6,6 +6,7 @@ import {
   syncPointsFromServer,
 } from "@/lib/gamification";
 import { notifySocialUpdated } from "@/lib/social";
+import { pickDuoStudyPose, triggerAvatarEvent } from "@/lib/avatarEvents";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -752,6 +753,12 @@ export async function respondSharedChallenge(
       if (myPoints !== null) syncPointsFromServer(myPoints);
       else await syncOwnPointsFromServer();
       notifySocialUpdated();
+      triggerAvatarEvent({
+        actor: "duo",
+        pose: pickDuoStudyPose(challenge.id),
+        motion: "slide",
+        caption: "Shared focus session started",
+      });
     }
     return { ok: true, challenge };
   } catch (e) {

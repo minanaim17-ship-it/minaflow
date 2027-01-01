@@ -6,6 +6,7 @@ import {
   FocusMusicProvider,
   YouTubePlayerHost,
 } from "@/components/FocusMusicProvider";
+import AvatarEventOverlay from "@/components/AvatarEventOverlay";
 
 export const metadata: Metadata = {
   title: "MinaFlow",
@@ -55,6 +56,7 @@ export default function Root({ children }: { children: React.ReactNode }) {
         <PairBrandProvider>
           <YouTubePlayerHost />
           <FocusMusicProvider>{children}</FocusMusicProvider>
+          <AvatarEventOverlay />
         </PairBrandProvider>
         <Script id="sw-reg" strategy="afterInteractive">{`
           if ('serviceWorker' in navigator) {

@@ -5,6 +5,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { readCache, writeCache } from "@/lib/cache";
 import { awardPoints } from "@/lib/gamification";
 import { triggerCompanionReaction } from "@/lib/companion";
+import { triggerSoloCompletionAvatar } from "@/lib/avatarEvents";
 import { scheduleSocialSync } from "@/lib/social";
 import {
   LOCKED_PLACEHOLDER,
@@ -557,6 +558,7 @@ export default function HabitsPage() {
       );
       awardPoints(2, "Habit completed");
       triggerCompanionReaction("Habit done! Keep the streak alive! 🔥");
+      triggerSoloCompletionAvatar("habit");
       scheduleSocialSync({ stats: true });
     }
   }

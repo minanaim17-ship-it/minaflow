@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { triggerSoloCompletionAvatar } from "@/lib/avatarEvents";
 import { FlameIcon, CheckIcon, ArrowRightIcon } from "@/components/Icons";
 import { ConveyorStrip } from "@/components/MechSuite";
 
@@ -33,7 +34,8 @@ export default function TodayHabits({
       await sb.from("habit_logs").delete().match({ habit_id: habitId, day: todayStr });
     } else {
       setCompletedIds((prev) => [...prev, habitId]);
-      await sb.from("habit_logs").insert({ habit_id: habitId, day: todayStr });
+      const { error } = await sb.from("habit_logs").insert({ habit_id: habitId, day: todayStr });
+      if (!error) triggerSoloCompletionAvatar("habit");
     }
   }
 
