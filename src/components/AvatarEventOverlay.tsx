@@ -37,6 +37,7 @@ const PRELOAD_SRCS = [
   "/avatars/duo/high_five.png",
   "/avatars/duo/birthday.png",
   "/avatars/duo/coffee.webp",
+  "/avatars/duo/cry.webp",
 ];
 
 let preloadStarted = false;
@@ -186,7 +187,6 @@ export default function AvatarEventOverlay() {
     <div className="mf-avatar-overlay" aria-hidden="true">
       <div key={active.id} className={layerClassName} style={style}>
         <div className="mf-avatar-stage">
-          {active.caption ? <div className="mf-avatar-caption">{active.caption}</div> : null}
           <div className="mf-avatar-sprite-wrap">
             {showTravelFrame ? (
               <div className={`mf-avatar-frames ${travelFrameClass}`}>

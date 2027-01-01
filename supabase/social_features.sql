@@ -56,7 +56,7 @@ create table if not exists public.friend_interactions (
   created_at timestamptz not null default now(),
   check (sender_id <> target_user_id),
   check (
-    (type = 'reaction' and emoji in ('❤️', '🔥', '👏', '💪', '⚡') and comment is null)
+    (type = 'reaction' and emoji in ('❤️', '🔥', '👏', '💪', '⚡', '😭') and comment is null)
     or
     (type = 'comment' and emoji is null and comment is not null
       and char_length(comment) between 1 and 140)

@@ -3,14 +3,12 @@
 import { useEffect, useMemo, type CSSProperties } from "react";
 import { BellIcon, XIcon } from "@/components/Icons";
 import {
-  dismissPrivatePairEffect,
   dismissSocialToast,
   startSocialNotificationsEngine,
   useSocialNotifications,
   type PrivatePairEffect,
 } from "@/lib/socialNotifications";
 import { useLiteMotion } from "@/lib/motionPerf";
-import { COFFEE_BREAK_ASSET_URL } from "@/lib/privatePairConfig";
 
 const CONFETTI_COLORS = [
   "#F472B6",
@@ -116,9 +114,7 @@ function PrivatePairOverlays() {
     <>
       {effects.map((effect) => (
         <div key={effect.id} className="pointer-events-none fixed inset-0 z-[90]">
-          {effect.kind === "coffee" ? (
-            <CoffeeBreakOverlay effect={effect} />
-          ) : effect.kind === "scream" ? (
+          {effect.kind === "scream" ? (
             <ScreamOverlay effect={effect} />
           ) : (
             <CelebrateOverlay effect={effect} />
@@ -126,97 +122,6 @@ function PrivatePairOverlays() {
         </div>
       ))}
     </>
-  );
-}
-
-function CoffeeBreakOverlay({ effect }: { effect: PrivatePairEffect }) {
-  const lite = useLiteMotion();
-  const steam = useMemo(
-    () =>
-      Array.from({ length: lite ? 3 : 6 }, (_, index) => ({
-        id: index,
-        x: -24 + index * (lite ? 24 : 10),
-        delay: index * 0.18,
-        size: 7 + (index % 3) * 2,
-      })),
-    [lite]
-  );
-  const sparkles = useMemo(
-    () =>
-      Array.from({ length: lite ? 5 : 12 }, (_, index) => ({
-        id: index,
-        left: 12 + ((index * 37) % 76),
-        top: 16 + ((index * 29) % 66),
-        delay: (index % 6) * 0.18,
-        drift: ((index % 5) - 2) * 5,
-        size: 5 + (index % 3) * 2,
-      })),
-    [lite]
-  );
-
-  return (
-    <button
-      type="button"
-      onClick={() => dismissPrivatePairEffect(effect.id)}
-      aria-label="Dismiss coffee break"
-      title="Tap to dismiss"
-      className={`pointer-events-auto absolute -inset-4 flex w-auto cursor-pointer items-center justify-center overflow-hidden border-0 bg-transparent p-0 text-center transition-opacity duration-200 ease-out ${
-        effect.closing ? "pointer-events-none opacity-0" : "opacity-100"
-      } ${lite ? "" : "mf-coffee-screen-shake"}`}
-    >
-      <div
-        className="absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,rgba(251,191,36,0.28),rgba(180,83,9,0.18)_38%,rgba(15,23,42,0)_72%)]"
-        aria-hidden="true"
-      />
-      <div className="relative flex flex-col items-center px-4 text-center">
-        {steam.map((puff) => (
-          <span
-            key={`steam-${puff.id}`}
-            aria-hidden="true"
-            className="mf-coffee-steam"
-            style={
-              {
-                "--mf-steam-x": `${puff.x}px`,
-                "--mf-steam-delay": `${puff.delay}s`,
-                "--mf-steam-size": `${puff.size}px`,
-              } as CSSProperties
-            }
-          />
-        ))}
-        {sparkles.map((sparkle) => (
-          <span
-            key={`spark-${sparkle.id}`}
-            aria-hidden="true"
-            className="mf-coffee-sparkle"
-            style={
-              {
-                left: `${sparkle.left}%`,
-                top: `${sparkle.top}%`,
-                "--mf-spark-delay": `${sparkle.delay}s`,
-                "--mf-spark-drift": `${sparkle.drift}px`,
-                "--mf-spark-size": `${sparkle.size}px`,
-              } as CSSProperties
-            }
-          />
-        ))}
-        <div className={lite ? "" : "mf-coffee-bounce"}>
-          <img
-            src={COFFEE_BREAK_ASSET_URL}
-            alt="Coffee break"
-            draggable={false}
-            className="h-44 w-44 select-none object-contain drop-shadow-[0_18px_32px_rgba(0,0,0,0.45)] sm:h-60 sm:w-60"
-          />
-        </div>
-        <div className="mf-reaction-coffee-badge mt-3 rounded-full border border-amber-300/35 bg-slate-950/75 px-5 py-2 text-base font-extrabold tracking-wide text-amber-100 shadow-2xl backdrop-blur-sm sm:text-lg">
-          ☕ Coffee Break!
-        </div>
-        {effect.senderName && (
-          <p className="mf-reaction-coffee-sender mt-2 text-xs font-medium text-amber-100/85">
-            {effect.senderName} invites you to take a break
-          </p>
-        )}
-      </div>
-    </button>
   );
 }
 

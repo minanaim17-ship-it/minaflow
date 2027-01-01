@@ -28,7 +28,7 @@ export type Timeframe = "today" | "week" | "month";
 export type RankingTab = "overall" | "tasks" | "habits" | "pomodoro";
 export type FriendshipStatus = "pending" | "accepted";
 
-export const SUPPORT_REACTIONS = ["❤️", "🔥", "👏", "💪", "⚡"];
+export const SUPPORT_REACTIONS = ["❤️", "🔥", "👏", "💪", "⚡", "😭"];
 
 export type ProfileRecord = {
   user_id: string;

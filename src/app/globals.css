@@ -823,24 +823,8 @@ button, [role="button"] {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
   transform-origin: 50% 100%;
   will-change: transform, opacity;
-}
-.mf-avatar-caption {
-  direction: ltr;
-  max-width: min(78vw, 340px);
-  padding: 0.34rem 0.72rem;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(11, 15, 25, 0.88);
-  color: #f8fafc;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.3;
-  text-align: center;
-  letter-spacing: 0.01em;
-  box-shadow: 0 4px 12px rgba(2, 6, 23, 0.28);
 }
 .mf-avatar-sprite-wrap {
   position: relative;
@@ -861,11 +845,11 @@ button, [role="button"] {
   pointer-events: none;
 }
 .mf-avatar-final {
-  height: clamp(170px, 31vh, 300px);
+  height: clamp(140px, 25vh, 235px);
 }
 .mf-avatar-sprite--duo {
   height: auto;
-  width: min(86vw, 470px, 78vh);
+  width: min(72vw, 390px, 62vh);
 }
 .mf-avatar-frames {
   position: absolute;
@@ -964,14 +948,6 @@ button, [role="button"] {
   transform-origin: 50% 100%;
   will-change: transform, opacity;
   animation: mf-avatar-travel-final var(--mf-avatar-dur, 4600ms) linear both;
-}
-@keyframes mf-avatar-travel-caption {
-  0%, 33% { opacity: 0; }
-  36%, 91% { opacity: 1; }
-  100% { opacity: 0; }
-}
-.mf-avatar-layer--travel .mf-avatar-caption {
-  animation: mf-avatar-travel-caption var(--mf-avatar-dur, 4600ms) linear both;
 }
 
 /* Centered scene pop-in / slide-up and exit */
@@ -1097,7 +1073,6 @@ button, [role="button"] {
 .lite-motion .mf-avatar-layer,
 .lite-motion .mf-avatar-layer .mf-avatar-stage,
 .lite-motion .mf-avatar-layer .mf-avatar-sprite-wrap,
-.lite-motion .mf-avatar-layer .mf-avatar-caption,
 .lite-motion .mf-avatar-layer .mf-avatar-final {
   animation: none !important;
   transform: none !important;
@@ -1109,7 +1084,6 @@ button, [role="button"] {
 .mf-avatar-layer--static,
 .mf-avatar-layer--static .mf-avatar-stage,
 .mf-avatar-layer--static .mf-avatar-sprite-wrap,
-.mf-avatar-layer--static .mf-avatar-caption,
 .mf-avatar-layer--static .mf-avatar-final {
   animation: none !important;
   transform: none !important;
@@ -1119,7 +1093,6 @@ button, [role="button"] {
   .mf-avatar-layer,
   .mf-avatar-layer .mf-avatar-stage,
   .mf-avatar-layer .mf-avatar-sprite-wrap,
-  .mf-avatar-layer .mf-avatar-caption,
   .mf-avatar-layer .mf-avatar-final,
   .mf-avatar-layer .mf-avatar-frames,
   .mf-avatar-layer .mf-avatar-frame {
@@ -1140,9 +1113,9 @@ button, [role="button"] {
     padding-right: 2vw;
   }
   .mf-avatar-final {
-    height: clamp(150px, 30vh, 250px);
+    height: clamp(112px, 22vh, 175px);
   }
-  .mf-avatar-caption {
-    font-size: 11px;
+  .mf-avatar-sprite--duo {
+    width: min(76vw, 330px, 52vh);
   }
 }

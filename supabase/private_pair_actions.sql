@@ -41,7 +41,7 @@ alter table public.friend_interactions
 alter table public.friend_interactions
   add constraint friend_interactions_payload_check
   check (
-    (type = 'reaction' and emoji in ('❤️', '🔥', '👏', '💪', '⚡') and comment is null)
+    (type = 'reaction' and emoji in ('❤️', '🔥', '👏', '💪', '⚡', '😭') and comment is null)
     or
     (type = 'comment' and emoji is null and comment is not null
       and char_length(comment) between 1 and 140)

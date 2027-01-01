@@ -56,7 +56,8 @@ export type DuoAvatarPose =
   | "build_robot"
   | "reading"
   | "trophy"
-  | "pillow_fight";
+  | "pillow_fight"
+  | "cry";
 
 export type AvatarActor = "mina" | "clara" | "duo";
 export type AvatarPose = MinaAvatarPose | ClaraAvatarPose | DuoAvatarPose;
@@ -176,6 +177,7 @@ const DUO_POSES: readonly DuoAvatarPose[] = [
   "reading",
   "trophy",
   "pillow_fight",
+  "cry",
 ];
 
 const ACTOR_POSE_SETS: Record<AvatarActor, ReadonlySet<string>> = {
@@ -258,11 +260,13 @@ export function isAvatarPoseForActor(actor: AvatarActor, pose: unknown): pose is
 }
 
 export function isAnimatedAvatarPose(actor: AvatarActor, pose: AvatarPose): boolean {
-  return actor === "duo" && pose === "coffee";
+  return actor === "duo" && (pose === "coffee" || pose === "cry");
 }
 
 export function avatarSpriteSrc(actor: AvatarActor, pose: AvatarPose): string {
-  if (actor === "duo" && pose === "coffee") return "/avatars/duo/coffee.webp";
+  if (actor === "duo" && (pose === "coffee" || pose === "cry")) {
+    return `/avatars/duo/${pose}.webp`;
+  }
   if (actor === "mina") {
     const minaPose = pose as MinaAvatarPose;
     const resolved = MINA_POSE_ALIASES[minaPose] ?? minaPose;
@@ -724,7 +728,11 @@ const REACTION_AVATARS: Record<string, { pose: AvatarPose; motion: AvatarMotion;
 };
 
 export function triggerAvatarReaction(emoji: string): AvatarEvent | null {
-  const mapped = REACTION_AVATARS[emoji.trim()];
+  const trimmed = emoji.trim();
+  if (trimmed === "😭") {
+    return triggerAvatarEvent({ actor: "duo", pose: "cry", motion: "float" });
+  }
+  const mapped = REACTION_AVATARS[trimmed];
   if (!mapped) return null;
   return triggerMyAvatarEvent(mapped);
 }
