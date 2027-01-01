@@ -242,6 +242,13 @@ export function createAvatarSoundBridge(options?: {
 const AVATAR_CHANNEL_NAME = "minaflow-avatar-events:v1";
 const AVATAR_BROADCAST_EVENT = "avatar_event";
 const AVATAR_IDENTITY_KEY = "minaflow.avatarIdentity.v1";
+const CELEBRATION_POSE_STORAGE_KEY = "minaflow.avatar.celebrationPose.v1";
+const CELEBRATION_DUO_POSES: readonly DuoAvatarPose[] = [
+  "trophy",
+  "high_five",
+  "birthday",
+];
+let celebrationPoseMemoryIndex = -1;
 
 const MINA_POSES: readonly MinaAvatarPose[] = [
   "idle",
@@ -485,9 +492,36 @@ export function pickDuoStudyPose(challengeId: string): DuoAvatarPose {
   return stableHash(challengeId) % 2 === 0 ? "study_engineering" : "reading";
 }
 
-export function pickDuoCompletionPose(challengeId: string): DuoAvatarPose {
-  const poses: DuoAvatarPose[] = ["trophy", "high_five", "birthday"];
-  return poses[stableHash(challengeId) % poses.length];
+function readLastCelebrationPoseIndex(): number {
+  if (typeof window !== "undefined") {
+    try {
+      const raw = window.localStorage.getItem(CELEBRATION_POSE_STORAGE_KEY);
+      const index = CELEBRATION_DUO_POSES.indexOf(raw as DuoAvatarPose);
+      if (index >= 0) return index;
+    } catch {
+      // Storage may be unavailable; fall back to the in-memory rotation.
+    }
+  }
+  return celebrationPoseMemoryIndex;
+}
+
+export function pickNextDuoCelebrationPose(): DuoAvatarPose {
+  const lastIndex = readLastCelebrationPoseIndex();
+  const nextIndex = (lastIndex + 1) % CELEBRATION_DUO_POSES.length;
+  const pose = CELEBRATION_DUO_POSES[nextIndex];
+  celebrationPoseMemoryIndex = nextIndex;
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(CELEBRATION_POSE_STORAGE_KEY, pose);
+    } catch {
+      // Keep rotating in memory when storage is blocked.
+    }
+  }
+  return pose;
+}
+
+export function pickDuoCompletionPose(_challengeId: string): DuoAvatarPose {
+  return pickNextDuoCelebrationPose();
 }
 
 function makeEventId(): string {
@@ -902,7 +936,7 @@ export function triggerPrivatePairAvatar(action: PrivatePairAction): AvatarEvent
   }
   return triggerAvatarEvent({
     actor: "duo",
-    pose: "birthday",
+    pose: pickNextDuoCelebrationPose(),
     motion: "bounce",
     caption: "Celebration time!",
     soundSync: true,

@@ -629,6 +629,11 @@ export default function AvatarEventOverlay() {
   let eventLayer: ReactNode = null;
   if (active) {
     const isAnimated = isAnimatedAvatarPose(active.actor, active.pose);
+    const isCelebrationCorner =
+      isDuo &&
+      (active.pose === "trophy" ||
+        active.pose === "high_five" ||
+        active.pose === "birthday");
     const isTravel = !isDuo && (active.motion === "run" || active.motion === "walk");
     const showTravelFrame = isTravel && !reducedMotion;
     const durationMs = getAvatarEventDurationMs(active);
@@ -641,6 +646,7 @@ export default function AvatarEventOverlay() {
       `mf-avatar-motion--${active.motion}`,
       isDuo ? "mf-avatar-layer--duo" : "mf-avatar-layer--solo",
       active.pose === "coffee" ? "mf-avatar-layer--coffee" : "",
+      isCelebrationCorner ? "mf-avatar-layer--celebration-corner" : "",
       isAnimated ? "mf-avatar-layer--animated" : "",
       soundSynced && !isTravel ? "mf-avatar-layer--sound-synced" : "",
       soundSynced && !isTravel && exiting ? "mf-avatar-layer--exiting" : "",

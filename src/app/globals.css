@@ -822,6 +822,15 @@ button, [role="button"] {
 .mf-avatar-layer--duo.mf-avatar-layer--coffee {
   justify-content: flex-start;
 }
+.mf-avatar-layer--center.mf-avatar-layer--celebration-corner {
+  justify-content: flex-start;
+  align-items: flex-end;
+  pointer-events: none;
+  padding: 0 0 calc(env(safe-area-inset-bottom, 0px) + 10px) 12px;
+}
+.mf-avatar-layer--celebration-corner .mf-avatar-sprite--duo {
+  width: min(46vw, 240px, 34vh);
+}
 .mf-avatar-stage {
   display: flex;
   flex-direction: column;
@@ -1229,5 +1238,12 @@ button, [role="button"] {
     --mf-ambient-h: clamp(64px, 10vh, 84px);
     padding-left: 8px;
     padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  }
+  .mf-avatar-layer--center.mf-avatar-layer--celebration-corner {
+    padding-left: 8px;
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  }
+  .mf-avatar-layer--celebration-corner .mf-avatar-sprite--duo {
+    width: min(52vw, 170px, 26vh);
   }
 }
