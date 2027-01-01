@@ -14,6 +14,7 @@ import {
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useAuthUser } from "@/lib/useAuthUser";
 import {
+  getActiveSharedChallenge,
   setActiveSharedChallenge,
   type ActiveSharedChallengeSnapshot,
 } from "@/lib/activeSharedChallenge";
@@ -117,6 +118,8 @@ type FocusMusicContextValue = {
   playerError: string | null;
   needsUserGesture: boolean;
   playbackMode: PlaybackMode;
+  sessionId: string | null;
+  isListenTogether: boolean;
   playTrack: (track: MusicTrack, scope: MusicScope) => void;
   playTogether: (track: MusicTrack) => void;
   leaveTogether: () => void;
@@ -135,6 +138,7 @@ const FocusMusicContext = createContext<FocusMusicContextValue | null>(null);
 const SYNC_SEEK_THRESHOLD_SEC = 5;
 const REMOTE_SYNC_LOCK_MS = 1500;
 const SHARED_SESSION_POLL_MS = 60000;
+const ACTIVE_SHARED_CLEAR_GRACE_MS = 8000;
 
 function logMusicLifecycle(event: string, detail: Record<string, unknown> = {}) {
   if (typeof window === "undefined") return;
@@ -297,7 +301,13 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
 
   const [ownName, setOwnName] = useState("Your friend");
   const [activeShared, setActiveShared] =
-    useState<ActiveSharedChallengeSnapshot | null>(null);
+    useState<ActiveSharedChallengeSnapshot | null>(() => {
+      try {
+        return getActiveSharedChallenge();
+      } catch {
+        return null;
+      }
+    });
 
   const [tracksByScope, setTracksByScope] = useState<
     Record<MusicScope, MusicTrack[]>
@@ -337,6 +347,8 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   const uidRef = useRef<string | null>(uid);
   const previousUidRef = useRef<string | null>(uid);
   const ownNameRef = useRef(ownName);
+  const lastConfirmedActiveSharedRef =
+    useRef<ActiveSharedChallengeSnapshot | null>(activeShared);
   const sessionId = activeShared?.id ?? null;
   const sessionIdRef = useRef<string | null>(sessionId);
   const previousSessionIdRef = useRef<string | null>(null);
@@ -445,6 +457,7 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
 
   const publishActiveShared = useCallback(
     (next: ActiveSharedChallengeSnapshot | null) => {
+      lastConfirmedActiveSharedRef.current = next;
       setActiveShared((prev) =>
         sameActiveSharedSnapshot(prev, next) ? prev : next
       );
@@ -456,7 +469,8 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   // Root-owned active shared session discovery. It never depends on the
   // Shared Focus Session modal being mounted, so route changes cannot clear it.
   useEffect(() => {
-    const pairMember = auth.ready && isPrivatePairEmail(auth.email);
+    if (!auth.ready) return;
+    const pairMember = isPrivatePairEmail(auth.email);
     if (!uid || !pairMember) {
       publishActiveShared(null);
       return;
@@ -466,8 +480,15 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     let loadSeq = 0;
     let pollTimer: number | null = null;
     let reconnectTimer: number | null = null;
+    let clearTimer: number | null = null;
     let channel: ReturnType<ReturnType<typeof supabaseBrowser>["channel"]> | null = null;
     let generation = 0;
+
+    const cancelPendingClear = () => {
+      if (clearTimer === null) return;
+      window.clearTimeout(clearTimer);
+      clearTimer = null;
+    };
 
     const loadActiveSession = async () => {
       const seq = ++loadSeq;
@@ -480,12 +501,26 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
         .limit(1)
         .maybeSingle();
       if (stopped || seq !== loadSeq) return;
-      if (error) return;
+      if (error) {
+        cancelPendingClear();
+        return;
+      }
       const row = parseSharedChallengeRow(data);
       if (!row) {
+        if (lastConfirmedActiveSharedRef.current) {
+          if (clearTimer === null) {
+            clearTimer = window.setTimeout(() => {
+              clearTimer = null;
+              if (stopped) return;
+              publishActiveShared(null);
+            }, ACTIVE_SHARED_CLEAR_GRACE_MS);
+          }
+          return;
+        }
         publishActiveShared(null);
         return;
       }
+      cancelPendingClear();
       const partnerId = otherChallengeParticipant(row, uid);
       let partnerName = "Your friend";
       try {
@@ -626,6 +661,7 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       window.removeEventListener("online", onOnline);
       if (pollTimer !== null) window.clearTimeout(pollTimer);
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      cancelPendingClear();
       teardownChannel();
     };
   }, [auth.email, auth.ready, publishActiveShared, uid]);
@@ -1202,10 +1238,17 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
       loadedSourceRef.current === canonicalSourceId ||
       currentLoadedVideoIdRef.current === canonicalSourceId;
     const playerDuplicate = isSameVideoLoadedInPlayer(player, youtubeId);
-    if (!options.forceReplay && (trackedDuplicate || playerDuplicate)) {
+    const playerState = readPlayerState(player);
+    const playerPlayingSame =
+      playerDuplicate && (playerState === 1 || playerState === 3);
+    if (
+      (trackedDuplicate || playerDuplicate) &&
+      (!options.forceReplay || playerPlayingSame)
+    ) {
       console.warn("[MusicSync] blocked duplicate startVideo", {
         youtubeId,
         reason,
+        hardGuard: true,
       });
       markSourceLoaded(canonicalSourceId);
       resumeLoadedPlayerIfPaused(player, options.shouldPlay !== false);
@@ -3058,6 +3101,7 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
 
   const sharedTracks = tracksByScope.shared;
   const personalTracks = tracksByScope.personal;
+  const isListenTogether = playbackMode === "together";
 
   const value: FocusMusicContextValue = {
     uid,
@@ -3088,6 +3132,8 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
     playerError,
     needsUserGesture,
     playbackMode,
+    sessionId,
+    isListenTogether,
     playTrack,
     playTogether,
     leaveTogether,
