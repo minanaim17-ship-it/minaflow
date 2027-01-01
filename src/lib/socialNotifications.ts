@@ -6,6 +6,7 @@ import {
   parseNudgeComment,
   playCelebrateSound,
   playCoffeeSound,
+  playCryReactionSound,
   playNudgeSound,
   playScreamSound,
   readNudgeEnabled,
@@ -46,6 +47,7 @@ export type SocialNotification = {
   senderName: string;
   title?: string;
   message: string;
+  emoji?: string;
   createdAt: string;
   read: boolean;
 };
@@ -228,6 +230,8 @@ function readLocalList(): SocialNotification[] {
         title:
           typeof item.title === "string" && item.title.trim() ? item.title.trim() : undefined,
         message: item.message,
+        emoji:
+          typeof item.emoji === "string" && item.emoji.trim() ? item.emoji.trim() : undefined,
         createdAt: item.createdAt,
         read: Boolean(item.read),
       });
@@ -958,7 +962,13 @@ function addNotification(notification: SocialNotification, live: boolean) {
     } else if (state.enabled) {
       showSocialToast(notification);
       fireBrowserNotification(notification);
-      void playSocialNotificationSound();
+      if (notification.kind === "reaction" && notification.emoji === "😭") {
+        void playCryReactionSound({ force: true }).catch((error) => {
+          console.warn("[Cry] Incoming reaction sound failed:", error);
+        });
+      } else {
+        void playSocialNotificationSound();
+      }
     }
     notifySocialUpdated();
   }
@@ -1187,6 +1197,7 @@ function buildInteractionNotification(
     senderId: interaction.senderId,
     senderName,
     message,
+    emoji: interaction.type === "reaction" ? interaction.emoji : undefined,
     createdAt: interaction.createdAt,
     read,
   };

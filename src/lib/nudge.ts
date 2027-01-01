@@ -30,6 +30,9 @@ const NUDGE_DB_VERSION = 1;
 const NUDGE_STORE = "sounds";
 const NUDGE_SOUND_KEY = "nudge";
 const NUDGE_ALTERNATE_INDEX_KEY = "minaflow.nudge.defaultAlternate.v1";
+const SOCIAL_NOTIF_SETTINGS_KEY = "minaflow.social-notif.settings.v1";
+
+export const CRY_REACTION_SOUND_URL = "/sounds/cry.mp3";
 
 const SLOT_KEYS: Record<FriendSoundSlot, string> = {
   nudge: NUDGE_SOUND_KEY,
@@ -87,6 +90,18 @@ export function writeNudgeEnabled(enabled: boolean): void {
     window.localStorage.setItem(NUDGE_SETTINGS_KEY, JSON.stringify({ enabled }));
   } catch {
     // Non-critical preference; keep in-memory state.
+  }
+}
+
+function readSocialNotifSoundEnabled(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    const raw = window.localStorage.getItem(SOCIAL_NOTIF_SETTINGS_KEY);
+    if (!raw) return true;
+    const parsed = JSON.parse(raw) as { social_notif_enabled?: unknown };
+    return parsed?.social_notif_enabled !== false;
+  } catch {
+    return true;
   }
 }
 
@@ -670,6 +685,17 @@ export async function playCoinsSound(options?: {
     return playAudioUrl(COINS_DEFAULT_URL);
   } catch (error) {
     console.warn("[Coins] Sound playback failed:", error);
+    return false;
+  }
+}
+
+export async function playCryReactionSound(options?: { force?: boolean }): Promise<boolean> {
+  if (!options?.force && !readSocialNotifSoundEnabled()) return false;
+  try {
+    await unlockNudgeAudio();
+    return await playAudioUrl(CRY_REACTION_SOUND_URL);
+  } catch (error) {
+    console.warn("[Cry] Sound playback failed:", error);
     return false;
   }
 }

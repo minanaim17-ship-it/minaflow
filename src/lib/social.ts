@@ -1,7 +1,7 @@
 "use client";
 
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { formatNudgeComment, isNudgeMessage } from "@/lib/nudge";
+import { formatNudgeComment, isNudgeMessage, playCryReactionSound } from "@/lib/nudge";
 import type { PrivatePairAction } from "@/lib/privatePairConfig";
 import {
   triggerAvatarNudge,
@@ -1052,7 +1052,14 @@ export async function sendInteraction(input: {
       if (error.code === "23514") return "That support message isn't valid.";
       return friendlyTableError(error.message);
     }
-    if (input.type === "reaction" && emoji) triggerAvatarReaction(emoji);
+    if (input.type === "reaction" && emoji) {
+      triggerAvatarReaction(emoji);
+      if (emoji === "😭") {
+        void playCryReactionSound().catch((error) => {
+          console.warn("[Cry] Reaction sound failed:", error);
+        });
+      }
+    }
     notifySocialUpdated();
     return null;
   } catch (e) {
