@@ -168,6 +168,7 @@ export default function AvatarEventOverlay() {
     isTravel ? "mf-avatar-layer--travel" : "mf-avatar-layer--center",
     `mf-avatar-motion--${active.motion}`,
     isDuo ? "mf-avatar-layer--duo" : "mf-avatar-layer--solo",
+    active.pose === "coffee" ? "mf-avatar-layer--coffee" : "",
     isAnimated ? "mf-avatar-layer--animated" : "",
     reducedMotion ? "mf-avatar-layer--static" : "",
   ]

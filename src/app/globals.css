@@ -819,6 +819,9 @@ button, [role="button"] {
   padding: 0 4vw calc(env(safe-area-inset-bottom, 0px) + 14px);
   pointer-events: none;
 }
+.mf-avatar-layer--duo.mf-avatar-layer--coffee {
+  justify-content: flex-start;
+}
 .mf-avatar-stage {
   display: flex;
   flex-direction: column;
@@ -1065,8 +1068,8 @@ button, [role="button"] {
   animation: mf-avatar-animated-scene var(--mf-avatar-dur, 4500ms) linear both;
 }
 .mf-avatar-layer--center.mf-avatar-layer--animated .mf-avatar-sprite-wrap {
-  animation: none;
-  transform: none;
+  animation: mf-avatar-breathe 3000ms ease-in-out 200ms infinite;
+  will-change: transform, opacity;
 }
 
 /* Static fallbacks for reduced motion and lite-motion */
