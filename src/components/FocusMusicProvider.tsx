@@ -333,7 +333,6 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [needsUserGesture, setNeedsUserGesture] = useState(false);
   const [playbackMode, setPlaybackMode] = useState<PlaybackMode>("solo");
-  const [syncSessionId, setSyncSessionId] = useState<string | null>(null);
 
   const uidRef = useRef<string | null>(uid);
   const previousUidRef = useRef<string | null>(uid);
@@ -403,9 +402,21 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   const applySyncPayloadRef = useRef<(payload: MusicSyncPayload) => void>(
     () => {}
   );
+  const broadcastSyncNowRef = useRef<
+    (overrides?: {
+      isPlaying?: boolean;
+      youtubeId?: string;
+      title?: string;
+      startedAt?: number;
+      positionSec?: number;
+      hostId?: string;
+      playlistIndex?: number;
+    }) => void
+  >(() => {});
   const channelRef = useRef<
     ReturnType<ReturnType<typeof supabaseBrowser>["channel"]> | null
   >(null);
+  const connectedSessionIdRef = useRef<string | null>(null);
 
   uidRef.current = uid;
   ownNameRef.current = ownName;
@@ -2919,25 +2930,48 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
   onPlayerStateChangeRef.current = handlePlayerStateChange;
   onPlayerErrorRef.current = handlePlayerError;
   applySyncPayloadRef.current = applySyncPayload;
+  broadcastSyncNowRef.current = broadcastSyncNow;
 
   useEffect(() => {
+    const sb = supabaseBrowser();
+
+    const teardown = (reason: string, sessionForLog: string | null) => {
+      const existing = channelRef.current;
+      if (!existing && !connectedSessionIdRef.current) return;
+      logMusicLifecycle("music-sync-channel-teardown", {
+        sessionId: sessionForLog,
+        reason,
+      });
+      channelRef.current = null;
+      connectedSessionIdRef.current = null;
+      if (existing) void sb.removeChannel(existing);
+    };
+
     if (!uid) {
-      setSyncSessionId(null);
+      teardown("logout-or-no-user", connectedSessionIdRef.current);
       return;
     }
-    if (sessionId) {
-      setSyncSessionId((prev) => (prev === sessionId ? prev : sessionId));
+    if (!sessionId) {
+      teardown("session-ended-or-left", connectedSessionIdRef.current);
+      return;
     }
-  }, [uid, sessionId]);
+    if (connectedSessionIdRef.current === sessionId) {
+      if (channelRef.current) {
+        logMusicLifecycle("music-sync-channel-reuse", { sessionId });
+        return;
+      }
+      connectedSessionIdRef.current = null;
+    }
+    if (channelRef.current) {
+      teardown("session-id-changed", connectedSessionIdRef.current);
+    }
 
-  useEffect(() => {
-    if (!uid || !syncSessionId) return;
-    const sb = supabaseBrowser();
-    const channel = sb.channel(`shared-focus-music:${syncSessionId}`, {
+    const channel = sb.channel(`shared-focus-music:${sessionId}`, {
       config: { broadcast: { self: false } },
     });
+    connectedSessionIdRef.current = sessionId;
     channelRef.current = channel;
-    logMusicLifecycle("music-sync-channel-connect", { sessionId: syncSessionId });
+    logMusicLifecycle("music-sync-channel-connect", { sessionId });
 
     channel
       .on("broadcast", { event: "music_sync" }, (message) => {
@@ -2955,19 +2989,26 @@ function FocusMusicProviderInner({ children }: { children: ReactNode }) {
         ) {
           return;
         }
-        broadcastSyncNow({});
+        broadcastSyncNowRef.current({});
       })
       .subscribe();
+  }, [sessionId, uid]);
 
+  useEffect(() => {
     return () => {
-      logMusicLifecycle("music-sync-channel-teardown", {
-        sessionId: syncSessionId,
-        reason: "uid-or-session-id-change",
-      });
-      if (channelRef.current === channel) channelRef.current = null;
-      void sb.removeChannel(channel);
+      const channel = channelRef.current;
+      const sessionForLog = connectedSessionIdRef.current;
+      if (channel || sessionForLog) {
+        logMusicLifecycle("music-sync-channel-teardown", {
+          sessionId: sessionForLog,
+          reason: "unmount",
+        });
+      }
+      channelRef.current = null;
+      connectedSessionIdRef.current = null;
+      if (channel) void supabaseBrowser().removeChannel(channel);
     };
-  }, [uid, syncSessionId]);
+  }, []);
 
   useEffect(() => {
     installSharedCompletionAudioUnlock();
