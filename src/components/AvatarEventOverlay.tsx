@@ -6,6 +6,7 @@ import {
   clearAvatarSession,
   ensureAvatarRealtime,
   getAvatarEventDurationMs,
+  isAnimatedAvatarPose,
   setAvatarIdentity,
   subscribeAvatarEvents,
   type AvatarEvent,
@@ -13,32 +14,16 @@ import {
 import { isPrivatePairEmail } from "@/lib/privatePairConfig";
 import { useAuthUser } from "@/lib/useAuthUser";
 
-const MINA_RUN_FRAMES = [
-  "/avatars/mina/run_1.png",
-  "/avatars/mina/run_2.png",
-  "/avatars/mina/run_3.png",
-] as const;
-
-const MINA_WALK_FRAMES = [
-  "/avatars/mina/walk_1.png",
-  "/avatars/mina/walk_2.png",
-  "/avatars/mina/walk_3.png",
-  "/avatars/mina/walk_4.png",
-] as const;
-
 const PRELOAD_SRCS = [
-  "/avatars/mina/run_1.png",
-  "/avatars/mina/run_2.png",
-  "/avatars/mina/run_3.png",
-  "/avatars/mina/walk_1.png",
-  "/avatars/mina/walk_2.png",
-  "/avatars/mina/walk_3.png",
-  "/avatars/mina/walk_4.png",
+  "/avatars/mina/run.png",
+  "/avatars/mina/walk.png",
+  "/avatars/mina/idle.png",
   "/avatars/mina/celebrate.png",
   "/avatars/mina/thumbs_up.png",
   "/avatars/mina/heart.png",
-  "/avatars/mina/wave.png",
   "/avatars/mina/think.png",
+  "/avatars/mina/jump_celebrate.png",
+  "/avatars/mina/point.png",
   "/avatars/clara/run.png",
   "/avatars/clara/celebrate.png",
   "/avatars/clara/thumbs_up.png",
@@ -51,7 +36,7 @@ const PRELOAD_SRCS = [
   "/avatars/duo/trophy.png",
   "/avatars/duo/high_five.png",
   "/avatars/duo/birthday.png",
-  "/avatars/duo/coffee.png",
+  "/avatars/duo/coffee.webp",
 ];
 
 let preloadStarted = false;
@@ -170,8 +155,9 @@ export default function AvatarEventOverlay() {
   if (!allowed || !active) return null;
 
   const isDuo = active.actor === "duo";
+  const isAnimated = isAnimatedAvatarPose(active.actor, active.pose);
   const isTravel = !isDuo && (active.motion === "run" || active.motion === "walk");
-  const showFrames = isTravel && !reducedMotion;
+  const showTravelFrame = isTravel && !reducedMotion;
   const durationMs = getAvatarEventDurationMs(active);
   const finalSrc = avatarSpriteSrc(active.actor, active.pose);
   const style = { "--mf-avatar-dur": `${durationMs}ms` } as CSSProperties;
@@ -181,26 +167,20 @@ export default function AvatarEventOverlay() {
     isTravel ? "mf-avatar-layer--travel" : "mf-avatar-layer--center",
     `mf-avatar-motion--${active.motion}`,
     isDuo ? "mf-avatar-layer--duo" : "mf-avatar-layer--solo",
+    isAnimated ? "mf-avatar-layer--animated" : "",
     reducedMotion ? "mf-avatar-layer--static" : "",
   ]
     .filter(Boolean)
     .join(" ");
 
-  const framesVariant = !showFrames
-    ? ""
-    : active.actor === "clara"
-    ? "mf-avatar-frames--clara"
-    : active.motion === "walk"
-    ? "mf-avatar-frames--4"
-    : "mf-avatar-frames--3";
-
-  const frameSources: readonly string[] = !showFrames
-    ? []
-    : active.actor === "clara"
-    ? ["/avatars/clara/run.png"]
-    : active.motion === "walk"
-    ? MINA_WALK_FRAMES
-    : MINA_RUN_FRAMES;
+  const travelFrameClass =
+    active.actor === "clara" ? "mf-avatar-frames--clara" : "mf-avatar-frames--mina";
+  const travelFrameSrc =
+    active.actor === "clara"
+      ? "/avatars/clara/run.png"
+      : active.motion === "walk"
+      ? "/avatars/mina/walk.png"
+      : "/avatars/mina/run.png";
 
   return (
     <div className="mf-avatar-overlay" aria-hidden="true">
@@ -208,18 +188,15 @@ export default function AvatarEventOverlay() {
         <div className="mf-avatar-stage">
           {active.caption ? <div className="mf-avatar-caption">{active.caption}</div> : null}
           <div className="mf-avatar-sprite-wrap">
-            {showFrames ? (
-              <div className={`mf-avatar-frames ${framesVariant}`}>
-                {frameSources.map((src) => (
-                  <img
-                    key={src}
-                    className="mf-avatar-frame"
-                    src={src}
-                    alt=""
-                    draggable={false}
-                    decoding="async"
-                  />
-                ))}
+            {showTravelFrame ? (
+              <div className={`mf-avatar-frames ${travelFrameClass}`}>
+                <img
+                  className="mf-avatar-frame"
+                  src={travelFrameSrc}
+                  alt=""
+                  draggable={false}
+                  decoding="async"
+                />
               </div>
             ) : null}
             <img

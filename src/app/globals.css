@@ -920,50 +920,31 @@ button, [role="button"] {
   0%, 33.4% { opacity: 1; }
   34.6%, 100% { opacity: 0; }
 }
-@keyframes mf-avatar-run-bob {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(0, -5px, 0); }
-}
 @keyframes mf-avatar-clara-run {
   0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg) scaleY(1); }
   25% { transform: translate3d(0, -7px, 0) rotate(-4deg) scaleY(1.03); }
   50% { transform: translate3d(0, 1px, 0) rotate(0deg) scaleY(0.96); }
   75% { transform: translate3d(0, -7px, 0) rotate(4deg) scaleY(1.03); }
 }
+@keyframes mf-avatar-mina-run {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg) scaleY(1); }
+  25% { transform: translate3d(0, -8px, 0) rotate(-3.5deg) scaleY(1.03); }
+  50% { transform: translate3d(0, 1px, 0) rotate(0deg) scaleY(0.96); }
+  75% { transform: translate3d(0, -8px, 0) rotate(3.5deg) scaleY(1.03); }
+}
 .mf-avatar-layer--travel .mf-avatar-frames {
-  animation: mf-avatar-travel-frames var(--mf-avatar-dur, 4600ms) linear both,
-    mf-avatar-run-bob 210ms ease-in-out 8 both;
+  animation: mf-avatar-travel-frames var(--mf-avatar-dur, 4600ms) linear both;
 }
 .mf-avatar-layer--travel .mf-avatar-frames--clara {
   animation: mf-avatar-travel-frames var(--mf-avatar-dur, 4600ms) linear both,
     mf-avatar-clara-run 360ms ease-in-out 5 both;
 }
-@keyframes mf-avatar-cycle-3 {
-  0%, 33.32% { opacity: 1; }
-  33.34%, 100% { opacity: 0; }
+.mf-avatar-layer--travel .mf-avatar-frames--mina {
+  animation: mf-avatar-travel-frames var(--mf-avatar-dur, 4600ms) linear both,
+    mf-avatar-mina-run 340ms ease-in-out 5 both;
 }
-@keyframes mf-avatar-cycle-4 {
-  0%, 24.99% { opacity: 1; }
-  25.01%, 100% { opacity: 0; }
-}
-.mf-avatar-frames--3 .mf-avatar-frame {
-  animation: mf-avatar-cycle-3 330ms step-end infinite;
-}
-.mf-avatar-frames--4 .mf-avatar-frame {
-  animation: mf-avatar-cycle-4 440ms step-end infinite;
-}
-.mf-avatar-frames--3 .mf-avatar-frame:nth-child(2),
-.mf-avatar-frames--4 .mf-avatar-frame:nth-child(2) {
-  animation-delay: 110ms;
-}
-.mf-avatar-frames--3 .mf-avatar-frame:nth-child(3),
-.mf-avatar-frames--4 .mf-avatar-frame:nth-child(3) {
-  animation-delay: 220ms;
-}
-.mf-avatar-frames--4 .mf-avatar-frame:nth-child(4) {
-  animation-delay: 330ms;
-}
-.mf-avatar-frames--clara .mf-avatar-frame {
+.mf-avatar-frames--clara .mf-avatar-frame,
+.mf-avatar-frames--mina .mf-avatar-frame {
   opacity: 1;
   animation: none;
 }
@@ -1095,6 +1076,21 @@ button, [role="button"] {
 }
 .mf-avatar-layer--center.mf-avatar-motion--pop .mf-avatar-sprite-wrap {
   animation: mf-avatar-breathe 2600ms ease-in-out 380ms infinite;
+}
+
+/* Animated WebP/GIF scenes carry their own frames: gentle fade/translate only */
+@keyframes mf-avatar-animated-scene {
+  0% { opacity: 0; transform: translate3d(0, 14px, 0); }
+  10% { opacity: 1; transform: translate3d(0, 0, 0); }
+  90% { opacity: 1; transform: translate3d(0, 0, 0); }
+  100% { opacity: 0; transform: translate3d(0, 10px, 0); }
+}
+.mf-avatar-layer--center.mf-avatar-layer--animated .mf-avatar-stage {
+  animation: mf-avatar-animated-scene var(--mf-avatar-dur, 4500ms) linear both;
+}
+.mf-avatar-layer--center.mf-avatar-layer--animated .mf-avatar-sprite-wrap {
+  animation: none;
+  transform: none;
 }
 
 /* Static fallbacks for reduced motion and lite-motion */

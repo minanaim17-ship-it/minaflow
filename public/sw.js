@@ -1,4 +1,4 @@
-// MinaFlow Service Worker — v15
+// MinaFlow Service Worker — v16
 //
 // Caching strategy:
 //   _next/static/*        → cache-first (content-hashed, immutable)
@@ -12,9 +12,9 @@
 //      (not just returning without responding)
 //   3. The manifest, start_url, and icons are reachable without auth redirect
 
-const SHELL_CACHE  = "mf-shell-v15";
-const STATIC_CACHE = "mf-static-v15";
-const IMAGE_CACHE  = "mf-images-v15";
+const SHELL_CACHE  = "mf-shell-v16";
+const STATIC_CACHE = "mf-static-v16";
+const IMAGE_CACHE  = "mf-images-v16";
 
 const SHELL_URLS = [
   "/",

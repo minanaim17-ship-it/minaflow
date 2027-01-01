@@ -9,14 +9,25 @@ import {
 
 export type MinaAvatarPose =
   | "idle"
-  | "wave"
-  | "thumbs_up"
-  | "think"
+  | "side"
   | "jump_celebrate"
+  | "thumbs_up"
+  | "crossed_arms"
+  | "walk"
+  | "run"
+  | "soccer"
+  | "think"
+  | "surprised"
+  | "cry"
+  | "sleep"
   | "study_laptop"
-  | "celebrate"
   | "heart"
-  | "point";
+  | "pray"
+  | "celebrate"
+  | "point"
+  | "wave"
+  | "angry"
+  | "blush";
 
 export type ClaraAvatarPose =
   | "idle"
@@ -109,15 +120,32 @@ const AVATAR_IDENTITY_KEY = "minaflow.avatarIdentity.v1";
 
 const MINA_POSES: readonly MinaAvatarPose[] = [
   "idle",
-  "wave",
-  "thumbs_up",
-  "think",
+  "side",
   "jump_celebrate",
+  "thumbs_up",
+  "crossed_arms",
+  "walk",
+  "run",
+  "soccer",
+  "think",
+  "surprised",
+  "cry",
+  "sleep",
   "study_laptop",
-  "celebrate",
   "heart",
+  "pray",
+  "celebrate",
   "point",
+  "wave",
+  "angry",
+  "blush",
 ];
+
+const MINA_POSE_ALIASES: Partial<Record<MinaAvatarPose, MinaAvatarPose>> = {
+  wave: "thumbs_up",
+  angry: "crossed_arms",
+  blush: "pray",
+};
 
 const CLARA_POSES: readonly ClaraAvatarPose[] = [
   "idle",
@@ -229,7 +257,17 @@ export function isAvatarPoseForActor(actor: AvatarActor, pose: unknown): pose is
   return typeof pose === "string" && ACTOR_POSE_SETS[actor].has(pose);
 }
 
+export function isAnimatedAvatarPose(actor: AvatarActor, pose: AvatarPose): boolean {
+  return actor === "duo" && pose === "coffee";
+}
+
 export function avatarSpriteSrc(actor: AvatarActor, pose: AvatarPose): string {
+  if (actor === "duo" && pose === "coffee") return "/avatars/duo/coffee.webp";
+  if (actor === "mina") {
+    const minaPose = pose as MinaAvatarPose;
+    const resolved = MINA_POSE_ALIASES[minaPose] ?? minaPose;
+    return `/avatars/mina/${resolved}.png`;
+  }
   return `/avatars/${actor}/${pose}.png`;
 }
 
@@ -239,6 +277,7 @@ function isAvatarMotion(value: unknown): value is AvatarMotion {
 
 function defaultAvatarMotion(actor: AvatarActor, pose: AvatarPose): AvatarMotion {
   if (actor !== "duo" && pose === "run") return "run";
+  if (actor !== "duo" && pose === "walk") return "walk";
   if (pose === "wave") return "wave";
   if (pose === "heart" || pose === "blush") return "heart";
   if (pose === "angry") return "shake";
@@ -262,7 +301,8 @@ function defaultAvatarMotion(actor: AvatarActor, pose: AvatarPose): AvatarMotion
     pose === "high_five" ||
     pose === "thumbs_up" ||
     pose === "point" ||
-    pose === "surprised"
+    pose === "surprised" ||
+    pose === "soccer"
   ) {
     return "bounce";
   }
