@@ -160,7 +160,7 @@ function CoffeeBreakOverlay({ effect }: { effect: PrivatePairEffect }) {
       onClick={() => dismissPrivatePairEffect(effect.id)}
       aria-label="Dismiss coffee break"
       title="Tap to dismiss"
-      className={`pointer-events-auto absolute -inset-4 flex w-auto cursor-pointer items-start justify-end overflow-hidden border-0 bg-transparent p-8 text-center transition-opacity duration-200 ease-out sm:p-10 ${
+      className={`pointer-events-auto absolute -inset-4 flex w-auto cursor-pointer items-center justify-center overflow-hidden border-0 bg-transparent p-0 text-center transition-opacity duration-200 ease-out ${
         effect.closing ? "pointer-events-none opacity-0" : "opacity-100"
       } ${lite ? "" : "mf-coffee-screen-shake"}`}
     >
