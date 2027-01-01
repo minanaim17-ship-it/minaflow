@@ -1111,8 +1111,8 @@ export async function sendNudge(
     comment: formatNudgeComment(selected),
   });
   if (!error) {
-    triggerNudgePush(targetUserId.trim(), selected);
     triggerAvatarNudge(selected);
+    triggerNudgePush(targetUserId.trim(), selected);
     return null;
   }
   if (error.toLowerCase().includes("accepted friends")) {
@@ -1213,8 +1213,8 @@ export async function sendPrivatePairAction(
       typeof row.created_at === "string" && row.created_at
         ? row.created_at
         : new Date().toISOString();
-    triggerFriendActionPush(target, action, actionId);
     triggerPrivatePairAvatar(action);
+    triggerFriendActionPush(target, action, actionId);
     notifySocialUpdated();
     return { ok: true, error: null, id: actionId, createdAt };
   } catch (e) {

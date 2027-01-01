@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   avatarSpriteSrc,
-  connectAvatarRealtime,
+  clearAvatarSession,
+  ensureAvatarRealtime,
   getAvatarEventDurationMs,
   setAvatarIdentity,
   subscribeAvatarEvents,
@@ -153,19 +154,16 @@ export default function AvatarEventOverlay() {
   useEffect(() => {
     if (!ready) return;
     if (!allowed || !uid || !email) {
-      setAvatarIdentity(null, null);
+      clearAvatarSession();
       resetOverlay();
       return;
     }
     setAvatarIdentity(uid, email);
-    const cleanupChannel = connectAvatarRealtime(uid, email);
+    ensureAvatarRealtime(uid, email);
     const unsubscribe = subscribeAvatarEvents(pushEvent);
     preloadAvatarSprites();
     return () => {
       unsubscribe();
-      cleanupChannel();
-      setAvatarIdentity(null, null);
-      resetOverlay();
     };
   }, [allowed, email, pushEvent, ready, resetOverlay, uid]);
 

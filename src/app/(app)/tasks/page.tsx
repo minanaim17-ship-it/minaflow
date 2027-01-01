@@ -485,9 +485,9 @@ export default function Tasks() {
       void persistTiming("task", t.id, { timer_started_at: null });
     }
     if (done && !wasCompleted) {
+      triggerSoloCompletionAvatar("task");
       awardTaskPoints(t.id, getPriorityReward(t.priority), "Task completed");
       triggerCompanionReaction("Task complete! You did it! 🎉");
-      triggerSoloCompletionAvatar("task");
     } else if (!done && wasCompleted) {
       reverseTaskPoints(t.id, "Task undone");
     }
@@ -555,10 +555,10 @@ export default function Tasks() {
         timer_started_at: null,
         actual_minutes: actualMinutes,
       });
+      triggerSoloCompletionAvatar("task");
       const awarded = awardTaskPoints(t.id, result.reward, result.label);
       if (awarded > 0) {
         triggerCompanionReaction("Task complete! You did it! 🎉");
-        triggerSoloCompletionAvatar("task");
       }
       if (t.recurrence && t.due_date) {
         await createNextRecurrence({
@@ -853,9 +853,9 @@ export default function Tasks() {
     if (id && prevStatus === "completed" && plainRow.status !== "completed") {
       reverseTaskPoints(id, "Task undone");
     } else if (id && prevStatus !== "completed" && plainRow.status === "completed") {
+      triggerSoloCompletionAvatar("task");
       awardTaskPoints(id, getPriorityReward(plainRow.priority), "Task completed");
       triggerCompanionReaction("Task complete! You did it! 🎉");
-      triggerSoloCompletionAvatar("task");
     }
     scheduleSocialSync({ stats: true });
     setErr("");

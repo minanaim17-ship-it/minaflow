@@ -105,6 +105,7 @@ export type AvatarEvent = {
 
 const AVATAR_CHANNEL_NAME = "minaflow-avatar-events:v1";
 const AVATAR_BROADCAST_EVENT = "avatar_event";
+const AVATAR_IDENTITY_KEY = "minaflow.avatarIdentity.v1";
 
 const MINA_POSES: readonly MinaAvatarPose[] = [
   "idle",
@@ -177,10 +178,44 @@ type AvatarIdentity = { uid: string; email: string };
 type AvatarEventListener = (event: AvatarEvent) => void;
 type AvatarRealtimeChannel = ReturnType<ReturnType<typeof supabaseBrowser>["channel"]>;
 
-let identity: AvatarIdentity | null = null;
+function readStoredIdentity(): AvatarIdentity | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(AVATAR_IDENTITY_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { uid?: unknown; email?: unknown };
+    const uid = typeof parsed.uid === "string" ? parsed.uid.trim() : "";
+    const email = normalizePairEmail(
+      typeof parsed.email === "string" ? parsed.email : ""
+    );
+    if (!uid || !isPrivatePairEmail(email)) return null;
+    return { uid, email };
+  } catch {
+    return null;
+  }
+}
+
+function storeIdentity(value: AvatarIdentity | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (value) {
+      window.sessionStorage.setItem(AVATAR_IDENTITY_KEY, JSON.stringify(value));
+    } else {
+      window.sessionStorage.removeItem(AVATAR_IDENTITY_KEY);
+    }
+  } catch {
+    // Storage may be unavailable in private browsing; keep in-memory identity.
+  }
+}
+
+let identity: AvatarIdentity | null = readStoredIdentity();
 let channel: AvatarRealtimeChannel | null = null;
 let channelSubscribed = false;
 let channelOwnerUid: string | null = null;
+let channelGeneration = 0;
+let reconnectTimer: number | null = null;
+let reconnectAttempts = 0;
+let recoveryListenersInstalled = false;
 const outboundQueue: AvatarEvent[] = [];
 const listeners = new Set<AvatarEventListener>();
 const pendingLocal: AvatarEvent[] = [];
@@ -394,20 +429,36 @@ export function setAvatarIdentity(uid: string | null | undefined, email: string 
   if (!cleanUid || !isPrivatePairEmail(cleanEmail)) {
     const hadIdentity = identity !== null;
     identity = null;
+    storeIdentity(null);
     if (hadIdentity) disconnectAvatarRealtime();
     return;
   }
   if (!identity || identity.uid !== cleanUid || identity.email !== cleanEmail) {
+    if (identity && identity.uid !== cleanUid) disconnectAvatarRealtime();
     identity = { uid: cleanUid, email: cleanEmail };
+    storeIdentity(identity);
   }
 }
 
-function disconnectAvatarRealtime(): void {
+export function clearAvatarSession(): void {
+  identity = null;
+  storeIdentity(null);
+  pendingLocal.length = 0;
+  disconnectAvatarRealtime();
+}
+
+function teardownChannel(clearQueue: boolean): void {
+  channelGeneration += 1;
+  if (reconnectTimer !== null) {
+    window.clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  reconnectAttempts = 0;
   const current = channel;
   channel = null;
   channelSubscribed = false;
   channelOwnerUid = null;
-  outboundQueue.length = 0;
+  if (clearQueue) outboundQueue.length = 0;
   if (!current) return;
   try {
     const sb = supabaseBrowser();
@@ -417,47 +468,123 @@ function disconnectAvatarRealtime(): void {
   }
 }
 
-export function connectAvatarRealtime(uid: string, email: string): () => void {
-  if (typeof window === "undefined") return () => {};
-  if (!uid || !isPrivatePairEmail(email) || !identity || identity.uid !== uid) return () => {};
+function disconnectAvatarRealtime(): void {
+  teardownChannel(true);
+}
 
-  if (channel && channelOwnerUid === uid && channelSubscribed) {
-    return () => {
-      disconnectAvatarRealtime();
-    };
+function scheduleReconnect(uid: string): void {
+  if (typeof window === "undefined") return;
+  if (!identity || identity.uid !== uid) return;
+  if (reconnectTimer !== null) return;
+  const delay = Math.min(10000, 1500 * 2 ** Math.min(reconnectAttempts, 3));
+  reconnectAttempts += 1;
+  reconnectTimer = window.setTimeout(() => {
+    reconnectTimer = null;
+    if (!identity || identity.uid !== uid) return;
+    void connectAvatarChannel(uid);
+  }, delay);
+}
+
+async function connectAvatarChannel(uid: string): Promise<void> {
+  if (typeof window === "undefined") return;
+  if (!identity || identity.uid !== uid) return;
+  if (reconnectTimer !== null) {
+    window.clearTimeout(reconnectTimer);
+    reconnectTimer = null;
   }
-  if (channel) disconnectAvatarRealtime();
-
+  const generation = ++channelGeneration;
   const sb = supabaseBrowser();
-  const nextChannel = sb.channel(AVATAR_CHANNEL_NAME, {
-    config: { broadcast: { self: false } },
-  });
-  channel = nextChannel;
-  channelOwnerUid = uid;
-  channelSubscribed = false;
+  try {
+    try {
+      await sb.realtime.setAuth();
+    } catch {
+      // Public broadcast still works when the auth sync is unavailable.
+    }
+    if (generation !== channelGeneration || !identity || identity.uid !== uid) return;
 
-  nextChannel.on("broadcast", { event: AVATAR_BROADCAST_EVENT }, (message) => {
-    if (!identity || identity.uid !== uid || channel !== nextChannel) return;
-    handleRemoteAvatarEvent(message?.payload);
-  });
-
-  nextChannel.subscribe((status) => {
-    if (channel !== nextChannel) return;
-    channelSubscribed = status === "SUBSCRIBED";
-    if (channelSubscribed) flushOutboundQueue();
-  });
-
-  return () => {
-    if (channel === nextChannel) {
-      disconnectAvatarRealtime();
-    } else {
+    if (channel) {
+      const previous = channel;
+      channel = null;
       try {
-        void sb.removeChannel(nextChannel).catch(() => undefined);
+        void sb.removeChannel(previous).catch(() => undefined);
       } catch {
-        // Ignore teardown failures.
+        // Ignore stale channel cleanup errors.
       }
     }
-  };
+
+    const nextChannel = sb.channel(AVATAR_CHANNEL_NAME, {
+      config: { broadcast: { self: false } },
+    });
+    channel = nextChannel;
+    channelOwnerUid = uid;
+    channelSubscribed = false;
+
+    nextChannel.on("broadcast", { event: AVATAR_BROADCAST_EVENT }, (message) => {
+      if (generation !== channelGeneration || channel !== nextChannel) return;
+      if (!identity || identity.uid !== uid) return;
+      handleRemoteAvatarEvent(message?.payload);
+    });
+
+    nextChannel.subscribe((status) => {
+      if (generation !== channelGeneration || channel !== nextChannel) return;
+      channelSubscribed = status === "SUBSCRIBED";
+      if (channelSubscribed) {
+        reconnectAttempts = 0;
+        flushOutboundQueue();
+        return;
+      }
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        channel = null;
+        channelSubscribed = false;
+        channelOwnerUid = null;
+        try {
+          void sb.removeChannel(nextChannel).catch(() => undefined);
+        } catch {
+          // Ignore cleanup errors before reconnecting.
+        }
+        scheduleReconnect(uid);
+      }
+    });
+  } catch {
+    if (generation === channelGeneration) scheduleReconnect(uid);
+  }
+}
+
+function reconnectAvatarChannelNow(): void {
+  if (!identity) return;
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+  const uid = identity.uid;
+  if (!channel || !channelSubscribed) {
+    if (channel) teardownChannel(false);
+    void connectAvatarChannel(uid);
+  }
+}
+
+function installRealtimeRecovery(): void {
+  if (recoveryListenersInstalled || typeof window === "undefined") return;
+  recoveryListenersInstalled = true;
+  window.addEventListener("online", () => {
+    if (!identity) return;
+    teardownChannel(false);
+    void connectAvatarChannel(identity.uid);
+  });
+  window.addEventListener("focus", reconnectAvatarChannelNow);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") reconnectAvatarChannelNow();
+  });
+}
+
+export function ensureAvatarRealtime(uid: string, email: string): void {
+  if (typeof window === "undefined") return;
+  const cleanUid = uid.trim();
+  const cleanEmail = normalizePairEmail(email);
+  if (!cleanUid || !isPrivatePairEmail(cleanEmail) || !identity || identity.uid !== cleanUid) {
+    return;
+  }
+  installRealtimeRecovery();
+  if (channel && channelOwnerUid === cleanUid) return;
+  if (channel) teardownChannel(false);
+  void connectAvatarChannel(cleanUid);
 }
 
 function sendAvatarEvent(event: AvatarEvent): void {
@@ -468,7 +595,10 @@ function sendAvatarEvent(event: AvatarEvent): void {
   }
   void channel
     .send({ type: "broadcast", event: AVATAR_BROADCAST_EVENT, payload: { ...event } })
-    .catch(() => undefined);
+    .catch(() => {
+      if (outboundQueue.length >= 8) outboundQueue.shift();
+      outboundQueue.push(event);
+    });
 }
 
 function flushOutboundQueue(): void {

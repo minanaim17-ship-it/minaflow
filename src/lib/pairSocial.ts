@@ -752,13 +752,13 @@ export async function respondSharedChallenge(
       const myPoints = num(row.my_points);
       if (myPoints !== null) syncPointsFromServer(myPoints);
       else await syncOwnPointsFromServer();
-      notifySocialUpdated();
       triggerAvatarEvent({
         actor: "duo",
         pose: pickDuoStudyPose(challenge.id),
         motion: "slide",
         caption: "Shared focus session started",
       });
+      notifySocialUpdated();
     }
     return { ok: true, challenge };
   } catch (e) {

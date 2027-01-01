@@ -522,9 +522,9 @@ export default function TodayDashboard() {
     }
     if (clearTimer) void persistTiming("task", t.id, { timer_started_at: null });
     if (done) {
+      triggerSoloCompletionAvatar("task");
       awardTaskPoints(t.id, getPriorityReward(t.priority), "Task completed");
       triggerCompanionReaction("Task complete! You did it! 🎉");
-      triggerSoloCompletionAvatar("task");
     } else {
       reverseTaskPoints(t.id, "Task undone");
     }
@@ -587,10 +587,10 @@ export default function TodayDashboard() {
         timer_started_at: null,
         actual_minutes: actualMinutes,
       });
+      triggerSoloCompletionAvatar("task");
       const awarded = awardTaskPoints(t.id, result.reward, result.label);
       if (awarded > 0) {
         triggerCompanionReaction("Task complete! You did it! 🎉");
-        triggerSoloCompletionAvatar("task");
       }
       scheduleSocialSync({ stats: true });
     } finally {

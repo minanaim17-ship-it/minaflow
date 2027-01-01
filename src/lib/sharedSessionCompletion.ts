@@ -28,11 +28,13 @@ export const SHARED_COMPLETION_DEFAULT_URL = `/sounds/${encodeURIComponent(
 
 const SOUND_SETTINGS_KEY = "minaflow.sharedCompletion.sound.v1";
 const FIRED_KEY = "minaflow.sharedCompletion.fired.v1";
+const AVATAR_FIRED_KEY = "minaflow.sharedCompletion.avatarFired.v1";
 const FIRED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 let currentSound: SharedCompletionSoundId | null = null;
 const soundListeners = new Set<() => void>();
 const firedInMemory = new Set<string>();
+const avatarFiredInMemory = new Set<string>();
 
 function isSoundId(value: unknown): value is SharedCompletionSoundId {
   return (
@@ -104,6 +106,59 @@ function readFiredMap(): Record<string, number> {
   } catch {
     return {};
   }
+}
+
+function readAvatarFiredMap(): Record<string, number> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(AVATAR_FIRED_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object") return {};
+    const now = Date.now();
+    const map: Record<string, number> = {};
+    for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
+      const timestamp = Number(value);
+      if (id && Number.isFinite(timestamp) && now - timestamp < FIRED_TTL_MS) {
+        map[id] = timestamp;
+      }
+    }
+    return map;
+  } catch {
+    return {};
+  }
+}
+
+function markAvatarCompletionFired(challengeId: string): void {
+  const id = challengeId.trim();
+  if (!id) return;
+  avatarFiredInMemory.add(id);
+  if (typeof window === "undefined") return;
+  try {
+    const map = readAvatarFiredMap();
+    map[id] = Date.now();
+    window.localStorage.setItem(AVATAR_FIRED_KEY, JSON.stringify(map));
+  } catch {
+    // In-memory claim still prevents duplicate avatar events this session.
+  }
+}
+
+function triggerSharedCompletionAvatar(challengeId: string): void {
+  const id = challengeId.trim();
+  if (!id || avatarFiredInMemory.has(id)) return;
+  const map = readAvatarFiredMap();
+  if (map[id]) {
+    avatarFiredInMemory.add(id);
+    return;
+  }
+  const event = triggerAvatarEvent({
+    actor: "duo",
+    pose: pickDuoCompletionPose(id),
+    motion: "bounce",
+    caption: "Shared focus complete!",
+    broadcast: false,
+  });
+  if (event) markAvatarCompletionFired(id);
 }
 
 function claimCompletionFire(challengeId: string): boolean {
@@ -396,15 +451,8 @@ export type SharedCompletionInput = {
 };
 
 export function fireSharedSessionCompletion(input: SharedCompletionInput): boolean {
+  triggerSharedCompletionAvatar(input.challengeId);
   if (!claimCompletionFire(input.challengeId)) return false;
-
-  triggerAvatarEvent({
-    actor: "duo",
-    pose: pickDuoCompletionPose(input.challengeId),
-    motion: "bounce",
-    caption: "Shared focus complete!",
-    broadcast: false,
-  });
 
   const minutes = Math.max(0, Math.round(input.durationMinutes || 0));
   const partnerName = input.partnerName?.trim() || "Your friend";
