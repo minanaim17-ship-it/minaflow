@@ -149,8 +149,8 @@ function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
-const AVATAR_EXIT_FADE_MS = 260;
-const SOUND_MIN_DURATION_MS = 3500;
+const AVATAR_EXIT_FADE_MS = 250;
+const SOUND_SAFETY_GRACE_MS = 1500;
 const SOUND_HARD_CAP_MS = 30_000;
 const PENDING_SOUND_MAX_AGE_MS = 8_000;
 const PENDING_EVENT_SOUND_MAX_AGE_MS = 30_000;
@@ -182,38 +182,6 @@ function pendingSoundMatchesEvent(
     return pending.eventId === event.id && age <= PENDING_EVENT_SOUND_MAX_AGE_MS;
   }
   return Boolean(event.soundSync) && age <= PENDING_SOUND_MAX_AGE_MS;
-}
-
-function computeSoundSyncExitStart(
-  timing: ActiveTiming,
-  sound: AttachedSoundState | null,
-  now: number
-): number {
-  const defaultExitStart =
-    timing.startedAt + timing.baseDurationMs - AVATAR_EXIT_FADE_MS;
-  if (!sound) return defaultExitStart;
-
-  const metadataMs = sound.durationMs;
-  if (sound.finished) {
-    const finishedAt = sound.finishedAt ?? now;
-    const elapsedMs = finishedAt - timing.startedAt;
-    const longSound =
-      (metadataMs !== null && metadataMs >= SOUND_MIN_DURATION_MS) ||
-      (metadataMs === null && elapsedMs >= SOUND_MIN_DURATION_MS);
-    if (!longSound) return defaultExitStart;
-    return Math.max(defaultExitStart, finishedAt);
-  }
-
-  if (metadataMs !== null && metadataMs < SOUND_MIN_DURATION_MS) {
-    return defaultExitStart;
-  }
-
-  const capMs =
-    metadataMs !== null
-      ? Math.min(metadataMs + 1000, SOUND_HARD_CAP_MS)
-      : SOUND_HARD_CAP_MS;
-  const safetyExitStart = sound.startedAt + capMs;
-  return Math.max(defaultExitStart, safetyExitStart);
 }
 
 export default function AvatarEventOverlay() {
@@ -328,6 +296,7 @@ export default function AvatarEventOverlay() {
     const timing = activeTimingRef.current;
     if (!event || !timing) return;
     const now = Date.now();
+
     if (!timing.soundSyncMode) {
       const dueAt = timing.startedAt + timing.baseDurationMs + 100;
       timerRef.current = window.setTimeout(() => {
@@ -336,15 +305,37 @@ export default function AvatarEventOverlay() {
       }, Math.max(0, dueAt - now));
       return;
     }
-    const exitStart = computeSoundSyncExitStart(
-      timing,
-      soundRef.current,
-      now
-    );
+
+    const sound = soundRef.current;
+    if (!sound) {
+      // No audio active yet: fall back to the default display duration.
+      const fallbackAt = timing.startedAt + timing.baseDurationMs + 100;
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        beginExitRef.current(event.id);
+      }, Math.max(0, fallbackAt - now));
+      return;
+    }
+
+    if (sound.finished) {
+      // Audio ended or errored: fade out right away.
+      const finishAt = sound.finishedAt ?? now;
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        beginExitRef.current(event.id);
+      }, Math.max(0, finishAt - now));
+      return;
+    }
+
+    // Audio is active: wait for ended/error, guarded only by a safety cap.
+    const capAt =
+      sound.durationMs !== null
+        ? sound.startedAt + sound.durationMs + SOUND_SAFETY_GRACE_MS
+        : sound.startedAt + SOUND_HARD_CAP_MS;
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null;
       beginExitRef.current(event.id);
-    }, Math.max(0, exitStart - now));
+    }, Math.max(0, capAt - now));
   }, []);
   scheduleTimerRef.current = scheduleActiveTimer;
 
@@ -629,11 +620,6 @@ export default function AvatarEventOverlay() {
   let eventLayer: ReactNode = null;
   if (active) {
     const isAnimated = isAnimatedAvatarPose(active.actor, active.pose);
-    const isCelebrationCorner =
-      isDuo &&
-      (active.pose === "trophy" ||
-        active.pose === "high_five" ||
-        active.pose === "birthday");
     const isTravel = !isDuo && (active.motion === "run" || active.motion === "walk");
     const showTravelFrame = isTravel && !reducedMotion;
     const durationMs = getAvatarEventDurationMs(active);
@@ -646,7 +632,6 @@ export default function AvatarEventOverlay() {
       `mf-avatar-motion--${active.motion}`,
       isDuo ? "mf-avatar-layer--duo" : "mf-avatar-layer--solo",
       active.pose === "coffee" ? "mf-avatar-layer--coffee" : "",
-      isCelebrationCorner ? "mf-avatar-layer--celebration-corner" : "",
       isAnimated ? "mf-avatar-layer--animated" : "",
       soundSynced && !isTravel ? "mf-avatar-layer--sound-synced" : "",
       soundSynced && !isTravel && exiting ? "mf-avatar-layer--exiting" : "",

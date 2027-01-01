@@ -819,17 +819,15 @@ button, [role="button"] {
   padding: 0 4vw calc(env(safe-area-inset-bottom, 0px) + 14px);
   pointer-events: none;
 }
-.mf-avatar-layer--duo.mf-avatar-layer--coffee {
+.mf-avatar-layer--coffee {
   justify-content: flex-start;
+  padding-left: max(14px, 2vw);
 }
-.mf-avatar-layer--center.mf-avatar-layer--celebration-corner {
-  justify-content: flex-start;
-  align-items: flex-end;
-  pointer-events: none;
-  padding: 0 0 calc(env(safe-area-inset-bottom, 0px) + 10px) 12px;
-}
-.mf-avatar-layer--celebration-corner .mf-avatar-sprite--duo {
-  width: min(46vw, 240px, 34vh);
+@media (min-width: 768px) {
+  .mf-avatar-layer--center,
+  .mf-avatar-layer--travel {
+    left: 16rem;
+  }
 }
 .mf-avatar-stage {
   display: flex;
@@ -857,11 +855,14 @@ button, [role="button"] {
   pointer-events: none;
 }
 .mf-avatar-final {
-  height: clamp(140px, 25vh, 235px);
+  height: clamp(160px, 28vh, 260px);
 }
 .mf-avatar-sprite--duo {
   height: auto;
-  width: min(72vw, 390px, 62vh);
+  width: min(76vw, 420px, 64vh);
+}
+.mf-avatar-layer--coffee .mf-avatar-sprite--duo {
+  width: min(56vw, 320px, 48vh);
 }
 .mf-avatar-frames {
   position: absolute;
@@ -1179,7 +1180,7 @@ button, [role="button"] {
   animation: mf-avatar-synced-scene-in 420ms cubic-bezier(0.33, 0.7, 0.4, 1) both;
 }
 .mf-avatar-layer--center.mf-avatar-layer--sound-synced.mf-avatar-layer--exiting .mf-avatar-stage {
-  animation: mf-avatar-synced-exit 260ms ease-out both;
+  animation: mf-avatar-synced-exit 250ms ease-out both;
 }
 
 /* Static fallbacks for reduced motion and lite-motion */
@@ -1229,21 +1230,20 @@ button, [role="button"] {
     padding-right: 2vw;
   }
   .mf-avatar-final {
-    height: clamp(112px, 22vh, 175px);
+    height: clamp(132px, 25vh, 195px);
   }
   .mf-avatar-sprite--duo {
-    width: min(76vw, 330px, 52vh);
+    width: min(84vw, 390px, 58vh);
+  }
+  .mf-avatar-layer--coffee {
+    padding-left: max(10px, 2vw);
+  }
+  .mf-avatar-layer--coffee .mf-avatar-sprite--duo {
+    width: min(64vw, 280px, 44vh);
   }
   .mf-avatar-layer--ambient {
     --mf-ambient-h: clamp(64px, 10vh, 84px);
     padding-left: 8px;
     padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
-  }
-  .mf-avatar-layer--center.mf-avatar-layer--celebration-corner {
-    padding-left: 8px;
-    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
-  }
-  .mf-avatar-layer--celebration-corner .mf-avatar-sprite--duo {
-    width: min(52vw, 170px, 26vh);
   }
 }

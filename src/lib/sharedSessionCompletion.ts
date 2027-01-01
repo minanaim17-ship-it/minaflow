@@ -349,9 +349,6 @@ async function playDefaultFile(
         const buffer = await loadDefaultBuffer(ctx);
         if (buffer) {
           stopActiveSound();
-          bridge?.onStart();
-          if (bridge) activeSharedBridge = bridge;
-          bridge?.onDuration(buffer.duration * 1000);
           const source = ctx.createBufferSource();
           source.buffer = buffer;
           const gain = ctx.createGain();
@@ -365,6 +362,7 @@ async function playDefaultFile(
             if (activeSharedBridge === bridge) activeSharedBridge = null;
             bridge?.onEnded();
           };
+          if (bridge) activeSharedBridge = bridge;
           try {
             source.start();
           } catch (startError) {
@@ -374,6 +372,8 @@ async function playDefaultFile(
             bridge?.onError();
             throw startError;
           }
+          bridge?.onStart();
+          bridge?.onDuration(buffer.duration * 1000);
           return;
         }
       }
@@ -398,12 +398,28 @@ async function playDefaultFile(
     audio.volume = 0.9;
     activeAudioEl = audio;
     let durationReported = false;
+    let pendingDurationMs: number | null = null;
+    let started = false;
+    let errorReported = false;
+    let endedReported = false;
+    const reportStarted = () => {
+      if (started || errorReported) return;
+      started = true;
+      if (bridge) activeSharedBridge = bridge;
+      bridge?.onStart();
+      if (pendingDurationMs !== null) bridge?.onDuration(pendingDurationMs);
+    };
     const reportDuration = () => {
       if (durationReported || !audio) return;
       const seconds = audio.duration;
       if (Number.isFinite(seconds) && seconds > 0) {
         durationReported = true;
-        bridge?.onDuration(seconds * 1000);
+        const durationMs = seconds * 1000;
+        if (started) {
+          bridge?.onDuration(durationMs);
+        } else {
+          pendingDurationMs = durationMs;
+        }
       }
     };
     audio.addEventListener("loadedmetadata", reportDuration, { signal });
@@ -411,6 +427,9 @@ async function playDefaultFile(
     audio.addEventListener(
       "ended",
       () => {
+        if (endedReported) return;
+        endedReported = true;
+        reportStarted();
         cleanup();
         if (activeSharedBridge === bridge) activeSharedBridge = null;
         bridge?.onEnded();
@@ -420,15 +439,17 @@ async function playDefaultFile(
     audio.addEventListener(
       "error",
       () => {
+        if (errorReported || endedReported) return;
+        errorReported = true;
         cleanup();
         if (activeSharedBridge === bridge) activeSharedBridge = null;
         bridge?.onError();
       },
       { once: true, signal }
     );
-    bridge?.onStart();
-    if (bridge) activeSharedBridge = bridge;
     await audio.play();
+    if (activeAudioAbort !== controller) return;
+    reportStarted();
   } catch (error) {
     cleanup();
     if (activeSharedBridge === bridge) activeSharedBridge = null;

@@ -648,12 +648,28 @@ async function playCustomSoundUrl(
     const { signal } = controller;
     activeCustomAbort = controller;
     let durationReported = false;
+    let pendingDurationMs: number | null = null;
+    let started = false;
+    let errorReported = false;
+    let endedReported = false;
+    const reportStarted = () => {
+      if (started || errorReported) return;
+      started = true;
+      if (bridge) activeSocialBridge = bridge;
+      bridge?.onStart();
+      if (pendingDurationMs !== null) bridge?.onDuration(pendingDurationMs);
+    };
     const reportDuration = () => {
       if (durationReported || !audio) return;
       const seconds = audio.duration;
       if (Number.isFinite(seconds) && seconds > 0) {
         durationReported = true;
-        bridge?.onDuration(seconds * 1000);
+        const durationMs = seconds * 1000;
+        if (started) {
+          bridge?.onDuration(durationMs);
+        } else {
+          pendingDurationMs = durationMs;
+        }
       }
     };
     audio.addEventListener("loadedmetadata", reportDuration, { signal });
@@ -661,6 +677,9 @@ async function playCustomSoundUrl(
     audio.addEventListener(
       "ended",
       () => {
+        if (endedReported) return;
+        endedReported = true;
+        reportStarted();
         cleanup();
         if (activeSocialBridge === bridge) activeSocialBridge = null;
         bridge?.onEnded();
@@ -670,17 +689,17 @@ async function playCustomSoundUrl(
     audio.addEventListener(
       "error",
       () => {
+        if (errorReported) return;
+        errorReported = true;
         cleanup();
         if (activeSocialBridge === bridge) activeSocialBridge = null;
         bridge?.onError();
       },
       { once: true, signal }
     );
-    if (bridge) {
-      activeSocialBridge = bridge;
-      bridge.onStart();
-    }
     await audio.play();
+    if (activeCustomAbort !== controller) return false;
+    reportStarted();
     return true;
   } catch (error) {
     cleanup();

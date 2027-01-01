@@ -534,17 +534,31 @@ async function playNudgeSource(
       if (activeNudgeAbort === controller) stopNudgeSound();
     };
     let durationReported = false;
+    let pendingDurationMs: number | null = null;
+    let started = false;
+    let errorReported = false;
+    let endedReported = false;
+    const reportStarted = () => {
+      if (started || errorReported) return;
+      started = true;
+      hooks?.onStart?.();
+      if (pendingDurationMs !== null) hooks?.onDuration?.(pendingDurationMs);
+    };
     const reportDuration = () => {
       if (durationReported) return;
       const seconds = audio.duration;
       if (Number.isFinite(seconds) && seconds > 0) {
         durationReported = true;
-        hooks?.onDuration?.(seconds * 1000);
+        const durationMs = seconds * 1000;
+        if (started) {
+          hooks?.onDuration?.(durationMs);
+        } else {
+          pendingDurationMs = durationMs;
+        }
       }
     };
-    let errorReported = false;
     const reportError = () => {
-      if (errorReported) return;
+      if (errorReported || endedReported) return;
       errorReported = true;
       hooks?.onError?.();
     };
@@ -553,6 +567,9 @@ async function playNudgeSource(
     audio.addEventListener(
       "ended",
       () => {
+        if (endedReported) return;
+        endedReported = true;
+        reportStarted();
         hooks?.onEnded?.();
         cleanup();
       },
@@ -566,9 +583,9 @@ async function playNudgeSource(
       },
       { once: true, signal }
     );
-    hooks?.onStart?.();
     try {
       await audio.play();
+      reportStarted();
     } catch (playError) {
       if (activeNudgeAbort === controller) reportError();
       throw playError;
