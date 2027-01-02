@@ -95,54 +95,55 @@ html[data-theme="mech_lab"] {
 
 html[data-theme="mech_blossom"] {
   color-scheme: light;
-  --mf-bg: #F7F1F2;
-  --mf-bg-rgb: 247 241 242;
-  --mf-surface: #F4E7EC;
-  --mf-surface-rgb: 244 231 236;
-  --mf-surface-hover: #EFD9E2;
-  --mf-card: rgba(255, 250, 252, 0.94);
-  --mf-card-rgb: 255 250 252;
-  --mf-card-hover: rgba(255, 252, 253, 0.98);
-  --mf-text-strong: #2b1f27;
-  --mf-text: #2b1f27;
-  --mf-text-soft: #49323f;
-  --mf-muted: #5e4352;
-  --mf-muted-rgb: 94 67 82;
-  --mf-accent: #be2d6e;
-  --mf-accent-rgb: 190 45 110;
-  --mf-accent-hover: #9d1f58;
-  --mf-accent-light: #9d1f58;
-  --mf-accent-light-rgb: 157 31 88;
-  --mf-grad-mid: #9d1f58;
-  --mf-grad-mid-rgb: 157 31 88;
-  --mf-grad-end: #6f2458;
-  --mf-grad-end-rgb: 111 36 88;
-  --mf-warn: #8a4b0f;
-  --mf-warn-rgb: 138 75 15;
-  --mf-ok: #1f6b55;
-  --mf-ok-rgb: 31 107 85;
-  --mf-bad: #a61b3d;
+  scrollbar-color: rgba(196, 75, 118, 0.35) transparent;
+  --mf-bg: #FDF4F7;
+  --mf-bg-rgb: 253 244 247;
+  --mf-surface: #F8E8EE;
+  --mf-surface-rgb: 248 232 238;
+  --mf-surface-hover: #F2DCE6;
+  --mf-card: rgba(255, 255, 255, 0.92);
+  --mf-card-rgb: 255 255 255;
+  --mf-card-hover: rgba(255, 255, 255, 0.97);
+  --mf-text-strong: #3F2530;
+  --mf-text: #3F2530;
+  --mf-text-soft: #5A3947;
+  --mf-muted: #735360;
+  --mf-muted-rgb: 115 83 96;
+  --mf-accent: #C44B76;
+  --mf-accent-rgb: 196 75 118;
+  --mf-accent-hover: #A63A61;
+  --mf-accent-light: #A63A61;
+  --mf-accent-light-rgb: 166 58 97;
+  --mf-grad-mid: #D96B8C;
+  --mf-grad-mid-rgb: 217 107 140;
+  --mf-grad-end: #A63A61;
+  --mf-grad-end-rgb: 166 58 97;
+  --mf-warn: #D97757;
+  --mf-warn-rgb: 217 119 87;
+  --mf-ok: #3D8B6E;
+  --mf-ok-rgb: 61 139 110;
+  --mf-bad: #A61B3D;
   --mf-bad-rgb: 166 27 61;
-  --mf-border-soft: rgba(130, 60, 95, 0.14);
-  --mf-border: rgba(130, 60, 95, 0.25);
-  --mf-border-strong: rgba(130, 60, 95, 0.42);
-  --mf-corner: rgba(190, 45, 110, 0.5);
-  --mf-overlay-rgb: 55 38 44;
+  --mf-border-soft: rgba(238, 210, 220, 0.65);
+  --mf-border: #EED2DC;
+  --mf-border-strong: #DFB9C8;
+  --mf-corner: rgba(196, 75, 118, 0.38);
+  --mf-overlay-rgb: 63 37 48;
   --mf-btn-text: #ffffff;
-  --mf-input-bg: #FFFAFC;
-  --mf-crosshair: rgba(190, 45, 110, 0.28);
-  --mf-scrollbar: rgba(190, 45, 110, 0.3);
-  --mf-shadow-card: 0 2px 10px -6px rgba(43, 31, 39, 0.2), 0 0 0 1px rgba(130, 60, 95, 0.16);
-  --mf-shadow-card-hover: 0 8px 18px -8px rgba(43, 31, 39, 0.24), 0 0 0 1px rgba(190, 45, 110, 0.32);
-  --mf-shadow-glow: 0 0 18px -8px rgba(190, 45, 110, 0.28);
-  --mf-ring-track: rgba(130, 60, 95, 0.18);
+  --mf-input-bg: rgba(255, 255, 255, 0.92);
+  --mf-crosshair: rgba(196, 75, 118, 0.22);
+  --mf-scrollbar: rgba(196, 75, 118, 0.3);
+  --mf-shadow-card: 0 4px 16px rgba(190, 90, 125, 0.08);
+  --mf-shadow-card-hover: 0 8px 24px rgba(190, 90, 125, 0.14);
+  --mf-shadow-glow: 0 0 18px -8px rgba(196, 75, 118, 0.28);
+  --mf-ring-track: rgba(238, 210, 220, 0.7);
   --mf-grid-image:
-    linear-gradient(rgba(190, 45, 110, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(190, 45, 110, 0.045) 1px, transparent 1px),
-    linear-gradient(rgba(111, 36, 88, 0.024) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(111, 36, 88, 0.024) 1px, transparent 1px),
-    radial-gradient(at 100% 0%, rgba(190, 45, 110, 0.055) 0px, transparent 46%),
-    radial-gradient(at 0% 100%, rgba(111, 36, 88, 0.055) 0px, transparent 42%);
+    linear-gradient(rgba(196, 75, 118, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(196, 75, 118, 0.04) 1px, transparent 1px),
+    linear-gradient(rgba(166, 58, 97, 0.018) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(166, 58, 97, 0.018) 1px, transparent 1px),
+    radial-gradient(at 100% 0%, rgba(196, 75, 118, 0.05) 0px, transparent 46%),
+    radial-gradient(at 0% 100%, rgba(166, 58, 97, 0.04) 0px, transparent 42%);
   --mf-grid-size: 48px 48px, 48px 48px, 12px 12px, 12px 12px, 100% 100%, 100% 100%;
 }
 
@@ -163,6 +164,11 @@ html[data-theme="mech_blossom"] {
 :is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) ::selection {
   background: rgb(var(--mf-accent-rgb) / 0.35);
   color: var(--mf-text-strong);
+}
+
+html[data-theme="mech_blossom"] ::selection {
+  background: rgba(196, 75, 118, 0.2);
+  color: #3F2530;
 }
 
 :is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) ::-webkit-scrollbar-thumb {
@@ -503,23 +509,23 @@ html[data-theme="mech_blossom"] .mf-pair-action-icon {
   filter: brightness(0.86) saturate(1.12) contrast(1.05);
 }
 html[data-theme="mech_blossom"] .mf-pair-action-scream {
-  --mf-action-ink: #9F1239;
-  --mf-action-bg: rgba(225, 29, 72, 0.09);
-  --mf-action-border: rgba(159, 18, 57, 0.42);
-  --mf-action-bg-hover: rgba(225, 29, 72, 0.16);
-  --mf-action-border-hover: rgba(159, 18, 57, 0.7);
-  --mf-action-bg-active: rgba(225, 29, 72, 0.22);
+  --mf-action-ink: var(--mf-bad);
+  --mf-action-bg: rgba(166, 27, 61, 0.09);
+  --mf-action-border: rgba(166, 27, 61, 0.42);
+  --mf-action-bg-hover: rgba(166, 27, 61, 0.16);
+  --mf-action-border-hover: rgba(166, 27, 61, 0.7);
+  --mf-action-bg-active: rgba(166, 27, 61, 0.22);
   color: var(--mf-action-ink);
   background-color: var(--mf-action-bg);
   border-color: var(--mf-action-border);
 }
 html[data-theme="mech_blossom"] .mf-pair-action-coffee {
-  --mf-action-ink: #78350F;
-  --mf-action-bg: rgba(217, 119, 6, 0.1);
-  --mf-action-border: rgba(120, 53, 15, 0.42);
-  --mf-action-bg-hover: rgba(217, 119, 6, 0.18);
-  --mf-action-border-hover: rgba(120, 53, 15, 0.7);
-  --mf-action-bg-active: rgba(217, 119, 6, 0.24);
+  --mf-action-ink: #A9502F;
+  --mf-action-bg: rgba(217, 119, 87, 0.1);
+  --mf-action-border: rgba(217, 119, 87, 0.42);
+  --mf-action-bg-hover: rgba(217, 119, 87, 0.18);
+  --mf-action-border-hover: rgba(217, 119, 87, 0.65);
+  --mf-action-bg-active: rgba(217, 119, 87, 0.24);
   color: var(--mf-action-ink);
   background-color: var(--mf-action-bg);
   border-color: var(--mf-action-border);
@@ -583,20 +589,20 @@ html[data-theme="mech_blossom"] .mf-pair-action:disabled:not(.is-cooldown) {
 }
 html[data-theme="mech_blossom"] .mf-pair-action.is-cooldown {
   opacity: 1;
-  color: #5e4352;
-  background-color: rgba(94, 67, 82, 0.1);
-  border-color: rgba(94, 67, 82, 0.42);
+  color: var(--mf-muted);
+  background-color: rgba(115, 83, 96, 0.1);
+  border-color: rgba(115, 83, 96, 0.42);
 }
 html[data-theme="mech_blossom"] .mf-pair-action.is-cooldown:hover,
 html[data-theme="mech_blossom"] .mf-pair-action.is-cooldown:active {
-  color: #5e4352;
-  background-color: rgba(94, 67, 82, 0.1);
-  border-color: rgba(94, 67, 82, 0.42);
+  color: var(--mf-muted);
+  background-color: rgba(115, 83, 96, 0.1);
+  border-color: rgba(115, 83, 96, 0.42);
 }
 html[data-theme="mech_blossom"] .mf-pair-action.is-cooldown .mf-pair-action-badge {
-  color: #2b1f27;
-  background-color: rgba(94, 67, 82, 0.16);
-  box-shadow: inset 0 0 0 1px rgba(94, 67, 82, 0.24);
+  color: var(--mf-text-strong);
+  background-color: rgba(115, 83, 96, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(115, 83, 96, 0.24);
 }
 
 :is(html[data-theme="mech_lab"], html[data-theme="mech_blossom"]) .input {
@@ -2399,8 +2405,8 @@ html[data-theme="mech_lab"] {
   --mf-nos-rgb-2: 99 102 241;
 }
 html[data-theme="mech_blossom"] {
-  --mf-nos-rgb: 190 45 110;
-  --mf-nos-rgb-2: 111 36 88;
+  --mf-nos-rgb: 196 75 118;
+  --mf-nos-rgb-2: 166 58 97;
 }
 
 /* ─── Engine ignition ring button ───────────────────────────────────────── */
@@ -4488,32 +4494,96 @@ html.lite-motion .mf-backdrop-svg {
 }
 
 /* ─── mech_blossom global contrast pass ────────────────────────────────── */
-/* Top app header: light frosted blossom surface so dark ink and pills stay crisp. */
+/* Top app header: soft milky blossom glass with a crisp blush divider and deep plum ink. */
 html[data-theme="mech_blossom"] .bg-bg\/95 {
-  background-color: rgb(var(--mf-surface-rgb) / 0.94);
-  border-bottom-color: var(--mf-border);
+  background-color: rgba(255, 250, 252, 0.88);
+  border-bottom-color: #EED2DC;
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
-  box-shadow: 0 4px 18px -14px rgba(43, 31, 39, 0.35);
+  box-shadow: 0 4px 16px rgba(190, 90, 125, 0.06);
+}
+
+/* Sidebar: slightly deeper blush plane with a translucent pink vertical divider. */
+html[data-theme="mech_blossom"] .bg-surface\/95 {
+  background-color: #F8E8EE;
+}
+html[data-theme="mech_blossom"] aside.bg-surface\/95 {
+  border-right-color: rgba(196, 75, 118, 0.14);
+}
+html[data-theme="mech_blossom"] nav.bg-surface\/95 {
+  border-top-color: rgba(196, 75, 118, 0.14);
+}
+
+/* Active nav pill uses the primary rose accent icon and softly tinted pill. */
+html[data-theme="mech_blossom"] aside a.bg-accent\/15 .text-accentLight {
+  color: var(--mf-accent);
+}
+
+/* Inactive tabs, pills and segmented controls sit on soft translucent white. */
+html[data-theme="mech_blossom"] :where(button, a).border-white\/10:is(.bg-surface, .bg-surface\/60, .bg-surface\/70, .bg-surface\/80, .bg-surface\/95),
+html[data-theme="mech_blossom"] div.border-white\/10.bg-surface.p-1,
+html[data-theme="mech_blossom"] div.border-white\/10.bg-surface.p-0\.5 {
+  background-color: rgba(255, 255, 255, 0.8);
+  border-color: #EED2DC;
+}
+html[data-theme="mech_blossom"] :where(button, a).border-white\/10:is(.bg-surface, .bg-surface\/60, .bg-surface\/70, .bg-surface\/80, .bg-surface\/95),
+html[data-theme="mech_blossom"] div.border-white\/10.bg-surface.p-1 > button.text-mute,
+html[data-theme="mech_blossom"] div.border-white\/10.bg-surface.p-1 > button.text-slate-300,
+html[data-theme="mech_blossom"] div.border-white\/10.bg-surface.p-0\.5 > button.text-mute,
+html[data-theme="mech_blossom"] div.border-white\/10.bg-surface.p-0\.5 > button.text-slate-300 {
+  color: #5A3947;
+}
+html[data-theme="mech_blossom"] :where(button, a).border-white\/10:is(.bg-surface, .bg-surface\/60, .bg-surface\/70, .bg-surface\/80, .bg-surface\/95):hover,
+html[data-theme="mech_blossom"] div.border-white\/10.bg-surface.p-1 > button.text-mute:hover,
+html[data-theme="mech_blossom"] div.border-white\/10.bg-surface.p-1 > button.text-slate-300:hover,
+html[data-theme="mech_blossom"] div.border-white\/10.bg-surface.p-0\.5 > button.text-mute:hover,
+html[data-theme="mech_blossom"] div.border-white\/10.bg-surface.p-0\.5 > button.text-slate-300:hover {
+  background-color: rgba(255, 255, 255, 0.95);
+  border-color: #DFB9C8;
+  color: #3F2530;
+}
+
+/* Sliding pill tabs: primary rose indicator on a translucent white track. */
+html[data-theme="mech_blossom"] .mf-pill-tabs {
+  background: rgba(255, 255, 255, 0.8);
+  border-color: #EED2DC;
+}
+html[data-theme="mech_blossom"] .mf-pill-indicator {
+  background: var(--mf-accent);
+  box-shadow: 0 4px 12px -5px rgba(196, 75, 118, 0.5);
+}
+html[data-theme="mech_blossom"] .mf-pill-tab {
+  color: #5A3947;
+}
+html[data-theme="mech_blossom"] .mf-pill-tab:hover {
+  color: #3F2530;
+}
+html[data-theme="mech_blossom"] .mf-pill-tab.is-active {
+  color: #ffffff;
+}
+
+/* Rank 1 leaderboard progress bar: soft rose-gold. */
+html[data-theme="mech_blossom"] [data-mf-rank-row] .from-amber-400.to-yellow-300 {
+  background-image: linear-gradient(90deg, #F2B880, #D96B8C);
 }
 
 /* Typography: keep every pastel / white-alpha label dark enough on light surfaces. */
 html[data-theme="mech_blossom"] .text-white\/20 { color: var(--mf-muted); }
 html[data-theme="mech_blossom"] .text-white\/40,
 html[data-theme="mech_blossom"] .text-white\/50,
-html[data-theme="mech_blossom"] .text-white\/60 { color: #6d5361; }
+html[data-theme="mech_blossom"] .text-white\/60 { color: var(--mf-muted); }
 html[data-theme="mech_blossom"] .text-white\/70,
 html[data-theme="mech_blossom"] .text-white\/80 { color: var(--mf-text-soft); }
 html[data-theme="mech_blossom"] .text-white\/90 { color: var(--mf-text-strong); }
 
 html[data-theme="mech_blossom"] .text-mute\/80 { color: var(--mf-muted); }
-html[data-theme="mech_blossom"] .text-mute\/70 { color: #664b5a; }
+html[data-theme="mech_blossom"] .text-mute\/70 { color: var(--mf-muted); }
 html[data-theme="mech_blossom"] .text-mute\/60,
-html[data-theme="mech_blossom"] .text-mute\/50 { color: #6d5361; }
+html[data-theme="mech_blossom"] .text-mute\/50 { color: var(--mf-muted); }
 html[data-theme="mech_blossom"] .placeholder\:text-mute\/60::placeholder,
 html[data-theme="mech_blossom"] .input::placeholder {
-  color: #6d5361;
-  opacity: 1;
+  color: var(--mf-muted);
+  opacity: 0.75;
 }
 
 html[data-theme="mech_blossom"] .text-yellow-100,
@@ -4537,7 +4607,7 @@ html[data-theme="mech_blossom"] .text-indigo-300 { color: #312e81; }
 html[data-theme="mech_blossom"] .text-rose-100,
 html[data-theme="mech_blossom"] .text-rose-100\/85,
 html[data-theme="mech_blossom"] .text-rose-200,
-html[data-theme="mech_blossom"] .text-rose-300 { color: #9f1239; }
+html[data-theme="mech_blossom"] .text-rose-300 { color: #A61B3D; }
 
 html[data-theme="mech_blossom"] .text-fuchsia-200,
 html[data-theme="mech_blossom"] .text-fuchsia-300 { color: #701a75; }
@@ -4547,7 +4617,7 @@ html[data-theme="mech_blossom"] .text-violet-200,
 html[data-theme="mech_blossom"] .text-violet-300 { color: #5b21b6; }
 html[data-theme="mech_blossom"] .text-pink-100,
 html[data-theme="mech_blossom"] .text-pink-200,
-html[data-theme="mech_blossom"] .text-pink-300 { color: #9d1f58; }
+html[data-theme="mech_blossom"] .text-pink-300 { color: var(--mf-accent); }
 html[data-theme="mech_blossom"] .text-sky-100,
 html[data-theme="mech_blossom"] .text-sky-200,
 html[data-theme="mech_blossom"] .text-sky-300 { color: #075985; }
@@ -4558,7 +4628,7 @@ html[data-theme="mech_blossom"] .text-cyan-300 { color: #0e7490; }
 html[data-theme="mech_blossom"] .text-emerald-200,
 html[data-theme="mech_blossom"] .text-emerald-300,
 html[data-theme="mech_blossom"] .text-green-200,
-html[data-theme="mech_blossom"] .text-green-300 { color: #166534; }
+html[data-theme="mech_blossom"] .text-green-300 { color: var(--mf-ok); }
 html[data-theme="mech_blossom"] .text-red-200,
 html[data-theme="mech_blossom"] .text-red-300 { color: #991b1b; }
 html[data-theme="mech_blossom"] .text-\[\#06B6D4\] { color: #0e7490; }
@@ -4571,15 +4641,17 @@ html[data-theme="mech_blossom"] .bg-\[\#0F172A\],
 html[data-theme="mech_blossom"] .bg-slate-900,
 html[data-theme="mech_blossom"] .bg-slate-950,
 html[data-theme="mech_blossom"] .bg-slate-950\/75 {
-  background-color: rgba(255, 250, 252, 0.97);
+  background-color: rgba(255, 255, 255, 0.92);
+  border-color: #EED2DC;
   color: var(--mf-text-strong);
+  box-shadow: 0 4px 16px rgba(190, 90, 125, 0.08);
 }
 html[data-theme="mech_blossom"] .bg-black\/60 { background-color: rgb(var(--mf-overlay-rgb) / 0.6); }
 html[data-theme="mech_blossom"] .bg-black\/65 { background-color: rgb(var(--mf-overlay-rgb) / 0.65); }
 
 /* Pastel tinted surfaces: keep hue while staying clearly tinted on light cards. */
-html[data-theme="mech_blossom"] .bg-white\/15 { background-color: rgba(94, 67, 82, 0.28); }
-html[data-theme="mech_blossom"] .bg-white\/20 { background-color: rgba(94, 67, 82, 0.34); }
+html[data-theme="mech_blossom"] .bg-white\/15 { background-color: rgba(115, 83, 96, 0.28); }
+html[data-theme="mech_blossom"] .bg-white\/20 { background-color: rgba(115, 83, 96, 0.34); }
 html[data-theme="mech_blossom"] .bg-indigo-300 { background-color: #312e81; }
 
 html[data-theme="mech_blossom"] .bg-yellow-400\/10 { background-color: rgba(122, 69, 8, 0.1); }
@@ -4589,17 +4661,17 @@ html[data-theme="mech_blossom"] .bg-yellow-400\/30 { background-color: rgba(122,
 html[data-theme="mech_blossom"] .bg-amber-400\/10 { background-color: rgba(122, 69, 8, 0.1); }
 html[data-theme="mech_blossom"] .bg-amber-400\/15 { background-color: rgba(122, 69, 8, 0.14); }
 html[data-theme="mech_blossom"] .bg-amber-400\/20 { background-color: rgba(122, 69, 8, 0.18); }
-html[data-theme="mech_blossom"] .bg-orange-400\/10 { background-color: rgba(138, 75, 15, 0.1); }
-html[data-theme="mech_blossom"] .bg-orange-400\/15 { background-color: rgba(138, 75, 15, 0.14); }
+html[data-theme="mech_blossom"] .bg-orange-400\/10 { background-color: rgba(217, 119, 87, 0.1); }
+html[data-theme="mech_blossom"] .bg-orange-400\/15 { background-color: rgba(217, 119, 87, 0.14); }
 html[data-theme="mech_blossom"] .bg-indigo-400\/10 { background-color: rgba(49, 46, 129, 0.1); }
 html[data-theme="mech_blossom"] .bg-indigo-400\/15 { background-color: rgba(49, 46, 129, 0.14); }
 html[data-theme="mech_blossom"] .bg-indigo-400\/20 { background-color: rgba(49, 46, 129, 0.18); }
 html[data-theme="mech_blossom"] .bg-indigo-500\/25 { background-color: rgba(49, 46, 129, 0.2); }
-html[data-theme="mech_blossom"] .bg-rose-400\/10 { background-color: rgba(159, 18, 57, 0.1); }
-html[data-theme="mech_blossom"] .bg-rose-400\/15 { background-color: rgba(159, 18, 57, 0.14); }
-html[data-theme="mech_blossom"] .bg-rose-400\/20 { background-color: rgba(159, 18, 57, 0.18); }
-html[data-theme="mech_blossom"] .bg-emerald-400\/10 { background-color: rgba(22, 101, 52, 0.1); }
-html[data-theme="mech_blossom"] .bg-emerald-400\/15 { background-color: rgba(22, 101, 52, 0.14); }
+html[data-theme="mech_blossom"] .bg-rose-400\/10 { background-color: rgba(166, 27, 61, 0.1); }
+html[data-theme="mech_blossom"] .bg-rose-400\/15 { background-color: rgba(166, 27, 61, 0.14); }
+html[data-theme="mech_blossom"] .bg-rose-400\/20 { background-color: rgba(166, 27, 61, 0.18); }
+html[data-theme="mech_blossom"] .bg-emerald-400\/10 { background-color: rgba(61, 139, 110, 0.1); }
+html[data-theme="mech_blossom"] .bg-emerald-400\/15 { background-color: rgba(61, 139, 110, 0.14); }
 html[data-theme="mech_blossom"] .bg-fuchsia-400\/10 { background-color: rgba(112, 26, 117, 0.1); }
 html[data-theme="mech_blossom"] .bg-fuchsia-400\/20 { background-color: rgba(112, 26, 117, 0.18); }
 html[data-theme="mech_blossom"] .bg-sky-300\/15 { background-color: rgba(3, 105, 161, 0.14); }
@@ -4625,10 +4697,10 @@ html[data-theme="mech_blossom"] .border-indigo-400\/70 { border-color: rgba(49, 
 html[data-theme="mech_blossom"] .border-rose-400\/30,
 html[data-theme="mech_blossom"] .border-rose-400\/35,
 html[data-theme="mech_blossom"] .border-rose-400\/40,
-html[data-theme="mech_blossom"] .border-rose-400\/50 { border-color: rgba(159, 18, 57, 0.45); }
+html[data-theme="mech_blossom"] .border-rose-400\/50 { border-color: rgba(166, 27, 61, 0.45); }
 html[data-theme="mech_blossom"] .border-emerald-400\/25,
 html[data-theme="mech_blossom"] .border-emerald-400\/30,
-html[data-theme="mech_blossom"] .border-emerald-400\/35 { border-color: rgba(22, 101, 52, 0.42); }
+html[data-theme="mech_blossom"] .border-emerald-400\/35 { border-color: rgba(61, 139, 110, 0.42); }
 html[data-theme="mech_blossom"] .border-fuchsia-400\/30,
 html[data-theme="mech_blossom"] .border-fuchsia-400\/50 { border-color: rgba(112, 26, 117, 0.45); }
 html[data-theme="mech_blossom"] .border-sky-300\/40,
@@ -4636,7 +4708,7 @@ html[data-theme="mech_blossom"] .border-sky-300\/70,
 html[data-theme="mech_blossom"] .border-sky-400\/25,
 html[data-theme="mech_blossom"] .border-sky-400\/30,
 html[data-theme="mech_blossom"] .border-sky-400\/40 { border-color: rgba(3, 105, 161, 0.48); }
-html[data-theme="mech_blossom"] .border-slate-300\/30 { border-color: rgba(94, 67, 82, 0.35); }
+html[data-theme="mech_blossom"] .border-slate-300\/30 { border-color: rgba(115, 83, 96, 0.35); }
 
 /* Active soft controls become solid high-contrast pills (white text on deep ink). */
 html[data-theme="mech_blossom"] .bg-indigo-500\/25.text-white {
@@ -4670,7 +4742,7 @@ html[data-theme="mech_blossom"] .hover\:bg-yellow-400\/30:hover,
 html[data-theme="mech_blossom"] .hover\:bg-yellow-400\/20:hover { background-color: #63370a; }
 html[data-theme="mech_blossom"] .hover\:bg-amber-400\/20:hover { background-color: rgba(122, 69, 8, 0.2); }
 html[data-theme="mech_blossom"] .hover\:bg-indigo-400\/20:hover { background-color: rgba(49, 46, 129, 0.2); }
-html[data-theme="mech_blossom"] .hover\:bg-rose-400\/20:hover { background-color: rgba(159, 18, 57, 0.16); }
+html[data-theme="mech_blossom"] .hover\:bg-rose-400\/20:hover { background-color: rgba(166, 27, 61, 0.16); }
 html[data-theme="mech_blossom"] .hover\:bg-fuchsia-400\/20:hover { background-color: rgba(112, 26, 117, 0.18); }
 html[data-theme="mech_blossom"] .hover\:border-amber-400\/50:hover,
 html[data-theme="mech_blossom"] .hover\:border-yellow-400\/30:hover,
@@ -4678,7 +4750,7 @@ html[data-theme="mech_blossom"] .hover\:border-yellow-400\/50:hover { border-col
 html[data-theme="mech_blossom"] .hover\:border-indigo-400\/30:hover,
 html[data-theme="mech_blossom"] .hover\:border-indigo-400\/50:hover,
 html[data-theme="mech_blossom"] .hover\:border-indigo-400\/70:hover { border-color: rgba(49, 46, 129, 0.65); }
-html[data-theme="mech_blossom"] .hover\:border-rose-400\/50:hover { border-color: rgba(159, 18, 57, 0.65); }
+html[data-theme="mech_blossom"] .hover\:border-rose-400\/50:hover { border-color: rgba(166, 27, 61, 0.65); }
 html[data-theme="mech_blossom"] .hover\:border-fuchsia-400\/50:hover { border-color: rgba(112, 26, 117, 0.65); }
 html[data-theme="mech_blossom"] .hover\:border-sky-300\/70:hover,
 html[data-theme="mech_blossom"] .hover\:border-sky-400\/40:hover { border-color: rgba(3, 105, 161, 0.68); }
@@ -4689,23 +4761,23 @@ html[data-theme="mech_blossom"] .focus\:border-yellow-400\/50:focus { border-col
 html[data-theme="mech_blossom"] .ring-amber-400\/80,
 html[data-theme="mech_blossom"] .ring-amber-400\/35 { --tw-ring-color: rgba(122, 69, 8, 0.72); }
 html[data-theme="mech_blossom"] .ring-orange-400\/70,
-html[data-theme="mech_blossom"] .ring-orange-400\/35 { --tw-ring-color: rgba(138, 75, 15, 0.68); }
-html[data-theme="mech_blossom"] .ring-pink-400\/35 { --tw-ring-color: rgba(190, 45, 110, 0.55); }
+html[data-theme="mech_blossom"] .ring-orange-400\/35 { --tw-ring-color: rgba(217, 119, 87, 0.68); }
+html[data-theme="mech_blossom"] .ring-pink-400\/35 { --tw-ring-color: rgba(196, 75, 118, 0.55); }
 html[data-theme="mech_blossom"] .ring-cyan-400\/35 { --tw-ring-color: rgba(14, 116, 144, 0.55); }
 html[data-theme="mech_blossom"] .ring-sky-400\/35 { --tw-ring-color: rgba(3, 105, 161, 0.55); }
 html[data-theme="mech_blossom"] .ring-violet-400\/35 { --tw-ring-color: rgba(91, 33, 182, 0.55); }
 html[data-theme="mech_blossom"] .ring-slate-300\/70,
-html[data-theme="mech_blossom"] .ring-slate-300\/30 { --tw-ring-color: rgba(94, 67, 82, 0.55); }
+html[data-theme="mech_blossom"] .ring-slate-300\/30 { --tw-ring-color: rgba(115, 83, 96, 0.55); }
 
 html[data-theme="mech_blossom"] .via-purple-300 {
-  --tw-gradient-to: rgb(139 35 95 / 0) var(--tw-gradient-to-position);
-  --tw-gradient-stops: var(--tw-gradient-from), #8b235f var(--tw-gradient-via-position), var(--tw-gradient-to);
+  --tw-gradient-to: rgb(166 58 97 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--mf-grad-mid) var(--tw-gradient-via-position), var(--tw-gradient-to);
 }
 html[data-theme="mech_blossom"] .to-indigo-200 {
   --tw-gradient-to: var(--mf-grad-end) var(--tw-gradient-to-position);
 }
 html[data-theme="mech_blossom"] .to-indigo-500\/10 {
-  --tw-gradient-to: rgb(111 36 88 / 0.1) var(--tw-gradient-to-position);
+  --tw-gradient-to: rgb(166 58 97 / 0.1) var(--tw-gradient-to-position);
 }
 html[data-theme="mech_blossom"] .from-indigo-500\/15 {
   --tw-gradient-from: rgb(49 46 129 / 0.14) var(--tw-gradient-from-position);
@@ -4714,7 +4786,7 @@ html[data-theme="mech_blossom"] .from-indigo-500\/15 {
 }
 html[data-theme="mech_blossom"] .from-indigo-400 {
   --tw-gradient-from: var(--mf-accent) var(--tw-gradient-from-position);
-  --tw-gradient-to: rgb(190 45 110 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-to: rgb(196 75 118 / 0) var(--tw-gradient-to-position);
   --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
 }
 html[data-theme="mech_blossom"] .to-fuchsia-400 {
@@ -4761,17 +4833,17 @@ html[data-theme="mech_blossom"] .btn-danger:disabled {
   transform: none;
 }
 html[data-theme="mech_blossom"] .btn:disabled {
-  background-color: #e8d2db;
-  color: #5e4352;
+  background-color: #F3DCE6;
+  color: var(--mf-muted);
 }
 html[data-theme="mech_blossom"] .btn-secondary:disabled {
-  background-color: #efe3e8;
-  border-color: rgba(130, 60, 95, 0.25);
-  color: #5e4352;
+  background-color: var(--mf-surface);
+  border-color: var(--mf-border);
+  color: var(--mf-muted);
 }
 html[data-theme="mech_blossom"] .btn-ghost:disabled {
-  background-color: rgba(94, 67, 82, 0.08);
-  color: #5e4352;
+  background-color: rgba(115, 83, 96, 0.08);
+  color: var(--mf-muted);
 }
 html[data-theme="mech_blossom"] .btn-danger:disabled {
   background-color: rgba(166, 27, 61, 0.1);
@@ -4782,163 +4854,163 @@ html[data-theme="mech_blossom"] input:disabled,
 html[data-theme="mech_blossom"] textarea:disabled,
 html[data-theme="mech_blossom"] select:disabled {
   background-color: var(--mf-surface);
-  border-color: rgba(130, 60, 95, 0.25);
+  border-color: var(--mf-border);
   color: var(--mf-muted);
   -webkit-text-fill-color: var(--mf-muted);
 }
 
 /* Animated overlays, cards and decorative strokes tuned for light surfaces. */
 html[data-theme="mech_blossom"] .mf-challenge-shuffle-card {
-  border-color: rgba(190, 45, 110, 0.42);
-  background: linear-gradient(135deg, rgba(190, 45, 110, 0.24), rgba(157, 31, 88, 0.12));
-  box-shadow: 0 12px 28px -16px rgba(43, 31, 39, 0.45);
+  border-color: rgba(196, 75, 118, 0.42);
+  background: linear-gradient(135deg, rgba(196, 75, 118, 0.18), rgba(166, 58, 97, 0.08));
+  box-shadow: var(--mf-shadow-card);
 }
 html[data-theme="mech_blossom"] .mf-coffee-steam {
-  background: linear-gradient(to top, rgba(138, 75, 15, 0), rgba(138, 75, 15, 0.55));
+  background: linear-gradient(to top, rgba(217, 119, 87, 0), rgba(217, 119, 87, 0.55));
 }
 html[data-theme="mech_blossom"] .mf-coffee-sparkle {
-  background: #b45309;
-  box-shadow: 0 0 8px rgba(180, 83, 9, 0.6);
+  background: var(--mf-warn);
+  box-shadow: 0 0 8px rgba(217, 119, 87, 0.6);
 }
 html[data-theme="mech_blossom"] .mf-laser-dot {
   background: var(--mf-accent-light);
-  box-shadow: 0 0 6px 2px var(--mf-accent), 0 0 16px 4px rgba(190, 45, 110, 0.7), 0 0 24px 6px rgba(138, 75, 15, 0.3);
+  box-shadow: 0 0 6px 2px var(--mf-accent), 0 0 16px 4px rgba(196, 75, 118, 0.7), 0 0 24px 6px rgba(217, 119, 87, 0.3);
 }
 html[data-theme="mech_blossom"] .mf-laser-spark {
   background: var(--mf-warn);
-  box-shadow: 0 0 7px 2px var(--mf-warn), 0 0 12px 3px rgba(138, 75, 15, 0.55);
+  box-shadow: 0 0 7px 2px var(--mf-warn), 0 0 12px 3px rgba(217, 119, 87, 0.55);
 }
 html[data-theme="mech_blossom"] .mf-plug-core {
   fill: var(--mf-accent-light);
 }
 html[data-theme="mech_blossom"] .mf-island-btn {
-  border: 1px solid rgba(130, 60, 95, 0.35);
+  border: 1px solid #DFB9C8;
 }
 html[data-theme="mech_blossom"] .mf-island-btn:hover {
-  border-color: rgba(190, 45, 110, 0.6);
+  border-color: rgba(196, 75, 118, 0.6);
 }
 html[data-theme="mech_blossom"] .mf-island-btn.is-finish {
-  border-color: rgba(190, 45, 110, 0.55);
+  border-color: rgba(196, 75, 118, 0.55);
 }
 html[data-theme="mech_blossom"] .mf-island-btn.is-link {
-  border-color: rgba(190, 45, 110, 0.4);
+  border-color: rgba(196, 75, 118, 0.4);
 }
 html[data-theme="mech_blossom"] .mf-safety:not(.is-armed) .mf-safety-action {
-  color: #6d5361;
+  color: var(--mf-muted);
 }
 html[data-theme="mech_blossom"] .mf-conveyor-track {
-  border-bottom: 1px solid rgba(130, 60, 95, 0.35);
+  border-bottom: 1px solid #EED2DC;
 }
 
-/* Shared Challenge modal: crisp light blush surface with deep plum text and berry accents. */
+/* Shared Challenge modal: crisp white blossom card with deep plum text and rose accents. */
 html[data-theme="mech_blossom"] .mf-challenge-modal {
-  background-color: #FFFAFC;
-  background-image: linear-gradient(180deg, #FFF8FB 0%, #F8E9EF 100%);
-  border-color: rgba(130, 60, 95, 0.25);
-  color: #2b1f27;
-  box-shadow: 0 24px 60px -24px rgba(43, 31, 39, 0.45), 0 0 0 1px rgba(130, 60, 95, 0.08);
+  background-color: rgba(255, 255, 255, 0.92);
+  background-image: none;
+  border-color: #EED2DC;
+  color: #3F2530;
+  box-shadow: 0 4px 16px rgba(190, 90, 125, 0.08);
 }
 html[data-theme="mech_blossom"] .mf-challenge-heading,
 html[data-theme="mech_blossom"] .mf-challenge-clock {
-  color: #2b1f27;
+  color: #3F2530;
 }
 html[data-theme="mech_blossom"] .mf-challenge-icon {
-  background-color: rgba(190, 45, 110, 0.14);
-  box-shadow: inset 0 0 0 1px rgba(190, 45, 110, 0.3);
+  background-color: rgba(196, 75, 118, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(196, 75, 118, 0.3);
 }
 html[data-theme="mech_blossom"] .mf-challenge-timer-card {
-  --tw-gradient-from: rgba(190, 45, 110, 0.12) var(--tw-gradient-from-position);
-  --tw-gradient-to: rgba(190, 45, 110, 0) var(--tw-gradient-to-position);
+  --tw-gradient-from: rgba(196, 75, 118, 0.1) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgba(196, 75, 118, 0) var(--tw-gradient-to-position);
   --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
-  border-color: rgba(190, 45, 110, 0.32);
-  background-color: rgba(255, 250, 252, 0.86);
+  border-color: #EED2DC;
+  background-color: rgba(255, 255, 255, 0.78);
 }
 html[data-theme="mech_blossom"] .mf-challenge-eyebrow {
-  color: #9d1f58;
+  color: var(--mf-accent);
 }
 html[data-theme="mech_blossom"] .mf-challenge-chip.is-focusing {
-  color: #9d1f58;
-  border-color: rgba(190, 45, 110, 0.42);
-  background-color: rgba(190, 45, 110, 0.12);
+  color: var(--mf-accent-light);
+  border-color: rgba(196, 75, 118, 0.42);
+  background-color: rgba(196, 75, 118, 0.12);
 }
 html[data-theme="mech_blossom"] .mf-challenge-chip.is-finished {
-  color: #166534;
-  border-color: rgba(22, 101, 52, 0.42);
-  background-color: rgba(22, 101, 52, 0.12);
+  color: var(--mf-ok);
+  border-color: rgba(61, 139, 110, 0.42);
+  background-color: rgba(61, 139, 110, 0.12);
 }
 html[data-theme="mech_blossom"] .mf-challenge-chip.is-withdrew {
-  color: #9f1239;
-  border-color: rgba(159, 18, 57, 0.42);
-  background-color: rgba(159, 18, 57, 0.12);
+  color: var(--mf-bad);
+  border-color: rgba(166, 27, 61, 0.42);
+  background-color: rgba(166, 27, 61, 0.12);
 }
 html[data-theme="mech_blossom"] .mf-challenge-chip.is-waiting {
-  color: #7a4508;
-  border-color: rgba(122, 69, 8, 0.42);
-  background-color: rgba(122, 69, 8, 0.12);
+  color: #A9502F;
+  border-color: rgba(217, 119, 87, 0.45);
+  background-color: rgba(217, 119, 87, 0.13);
 }
 html[data-theme="mech_blossom"] .mf-challenge-chip.is-muted {
-  color: #5e4352;
-  border-color: rgba(130, 60, 95, 0.25);
-  background-color: rgba(94, 67, 82, 0.06);
+  color: var(--mf-muted);
+  border-color: #EED2DC;
+  background-color: rgba(115, 83, 96, 0.06);
 }
 
-/* Reaction overlays: crisp light blush cards with berry borders and deep plum text. */
+/* Reaction overlays: crisp white blossom cards with blush borders and deep plum text. */
 html[data-theme="mech_blossom"] .mf-reaction-card {
-  background-color: #FFFAFC;
-  background-image: linear-gradient(180deg, #FFF8FB 0%, #F8E7EE 100%);
-  border-color: rgba(190, 45, 110, 0.4);
-  color: #2b1f27;
-  box-shadow: 0 22px 50px -20px rgba(43, 31, 39, 0.5), 0 0 0 1px rgba(190, 45, 110, 0.1);
+  background-color: rgba(255, 255, 255, 0.92);
+  background-image: none;
+  border-color: #EED2DC;
+  color: #3F2530;
+  box-shadow: 0 4px 16px rgba(190, 90, 125, 0.08);
 }
 html[data-theme="mech_blossom"] .mf-reaction-card-scream {
   border-color: rgba(166, 27, 61, 0.42);
 }
 html[data-theme="mech_blossom"] .mf-reaction-title {
-  color: #2b1f27;
+  color: #3F2530;
 }
 html[data-theme="mech_blossom"] .mf-reaction-subtext {
-  color: #5e4352;
+  color: var(--mf-muted);
 }
 html[data-theme="mech_blossom"] .mf-reaction-coffee-badge {
-  background-color: #FFFAFC;
-  background-image: linear-gradient(180deg, #FFF8F4 0%, #FBEEDF 100%);
-  border-color: rgba(122, 69, 8, 0.42);
-  color: #7a4508;
-  box-shadow: 0 16px 36px -18px rgba(43, 31, 39, 0.5);
+  background-color: rgba(255, 255, 255, 0.92);
+  background-image: none;
+  border-color: #EED2DC;
+  color: #3F2530;
+  box-shadow: 0 4px 16px rgba(190, 90, 125, 0.08);
 }
 html[data-theme="mech_blossom"] .mf-reaction-coffee-sender {
-  color: #7a4508;
-  text-shadow: 0 1px 0 rgba(255, 250, 252, 0.9);
+  color: #A9502F;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 html[data-theme="mech_blossom"] .mf-reaction-toast {
-  background-color: #FFFAFC;
-  background-image: linear-gradient(180deg, #FFF8FB 0%, #F8E9EF 100%);
-  border-color: rgba(190, 45, 110, 0.35);
-  color: #2b1f27;
-  box-shadow: 0 14px 34px -18px rgba(43, 31, 39, 0.45);
+  background-color: rgba(255, 255, 255, 0.92);
+  background-image: none;
+  border-color: #EED2DC;
+  color: #3F2530;
+  box-shadow: 0 4px 16px rgba(190, 90, 125, 0.08);
 }
 html[data-theme="mech_blossom"] .mf-reaction-toast-icon {
-  background-color: rgba(190, 45, 110, 0.14);
-  color: #9d1f58;
+  background-color: rgba(196, 75, 118, 0.14);
+  color: var(--mf-accent);
 }
 html[data-theme="mech_blossom"] .mf-reaction-toast-title {
-  color: #9d1f58;
+  color: var(--mf-accent);
 }
 html[data-theme="mech_blossom"] .mf-reaction-toast-message {
-  color: #2b1f27;
+  color: #3F2530;
 }
 html[data-theme="mech_blossom"] .mf-reaction-toast-close {
-  color: #5e4352;
+  color: var(--mf-muted);
 }
 html[data-theme="mech_blossom"] .mf-reaction-toast-close:hover {
-  background-color: rgba(190, 45, 110, 0.12);
-  color: #2b1f27;
+  background-color: rgba(196, 75, 118, 0.12);
+  color: #3F2530;
 }
 html[data-theme="mech_blossom"] .mf-reaction-coin-card,
 html[data-theme="mech_blossom"] .mf-reaction-coin-dialog {
-  background-color: #FFFAFC;
-  background-image: linear-gradient(180deg, #FFFBF6 0%, #FBEFE0 100%);
-  border-color: rgba(122, 69, 8, 0.38);
-  color: #2b1f27;
-  box-shadow: 0 20px 46px -22px rgba(43, 31, 39, 0.48), 0 0 0 1px rgba(122, 69, 8, 0.08);
+  background-color: rgba(255, 255, 255, 0.92);
+  background-image: none;
+  border-color: #EED2DC;
+  color: #3F2530;
+  box-shadow: 0 4px 16px rgba(190, 90, 125, 0.08);
 }
