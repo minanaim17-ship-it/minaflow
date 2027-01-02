@@ -4456,6 +4456,15 @@ html.lite-motion .mf-backdrop-svg {
 }
 
 /* ─── mech_blossom global contrast pass ────────────────────────────────── */
+/* Top app header: light frosted blossom surface so dark ink and pills stay crisp. */
+html[data-theme="mech_blossom"] .bg-bg\/95 {
+  background-color: rgb(var(--mf-surface-rgb) / 0.94);
+  border-bottom-color: var(--mf-border);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 18px -14px rgba(43, 31, 39, 0.35);
+}
+
 /* Typography: keep every pastel / white-alpha label dark enough on light surfaces. */
 html[data-theme="mech_blossom"] .text-white\/20 { color: var(--mf-muted); }
 html[data-theme="mech_blossom"] .text-white\/40,
