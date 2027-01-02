@@ -331,25 +331,22 @@ function BlossomBackdropImpl() {
       <text className="mf-dim-label" x="142" y="42">DWG 01 · MECH</text>
       <text className="mf-dim-label" x="1118" y="834">SCALE 1:2</text>
 
-      {/* Delicate interlocking mechanical gears */}
-      <g transform="translate(1272 150)">
-        <g className="mf-gear-cw" style={{ animationDuration: "42s" }}>
-          <Gear teeth={10} outerR={76} innerR={28} strokeWidth={1.1} />
+      {/* Delicate slow-rotating mechanical gears */}
+      <g className="mf-blossom-gears">
+        <g transform="translate(1272 150)">
+          <g className="mf-blossom-gear mf-blossom-gear--main">
+            <Gear teeth={10} outerR={76} innerR={28} strokeWidth={1.1} />
+          </g>
         </g>
-      </g>
-      <g transform="translate(1174 222)">
-        <g className="mf-gear-ccw" style={{ animationDuration: "27s" }}>
-          <Gear teeth={7} outerR={48} innerR={18} strokeWidth={1.1} />
+        <g transform="translate(1174 222)">
+          <g className="mf-blossom-gear mf-blossom-gear--pinion">
+            <Gear teeth={7} outerR={48} innerR={18} strokeWidth={1.1} />
+          </g>
         </g>
-      </g>
-      <g transform="translate(148 780)">
-        <g className="mf-gear-ccw" style={{ animationDuration: "40s" }}>
-          <Gear teeth={10} outerR={80} innerR={30} strokeWidth={1.1} />
-        </g>
-      </g>
-      <g transform="translate(258 714)">
-        <g className="mf-gear-cw" style={{ animationDuration: "25s" }}>
-          <Gear teeth={7} outerR={50} innerR={19} strokeWidth={1.1} />
+        <g transform="translate(148 780)">
+          <g className="mf-blossom-gear mf-blossom-gear--corner">
+            <Gear teeth={10} outerR={80} innerR={30} strokeWidth={1.1} />
+          </g>
         </g>
       </g>
     </svg>

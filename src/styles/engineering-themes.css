@@ -1324,6 +1324,38 @@ html[data-theme="mech_blossom"] .mf-illus-blossom-piston {
 .mf-gear-cw { animation: mf-spin-cw 38s linear infinite; }
 .mf-gear-ccw { animation: mf-spin-ccw 25s linear infinite; }
 
+@keyframes mf-blossom-gear-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+html[data-theme="mech_blossom"] .mf-blossom-gear {
+  transform-origin: center;
+  transform-box: fill-box;
+  will-change: transform;
+}
+html[data-theme="mech_blossom"] .mf-blossom-gear--main {
+  animation: mf-blossom-gear-spin 60s linear infinite;
+}
+html[data-theme="mech_blossom"] .mf-blossom-gear--pinion {
+  animation: mf-blossom-gear-spin 45s linear infinite reverse;
+}
+html[data-theme="mech_blossom"] .mf-blossom-gear--corner {
+  animation: mf-blossom-gear-spin 72s linear infinite;
+}
+@media (max-width: 768px) {
+  html[data-theme="mech_blossom"] .mf-blossom-gears {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="mech_blossom"] .mf-blossom-gear {
+    animation: none !important;
+  }
+}
+html.lite-motion[data-theme="mech_blossom"] .mf-blossom-gear {
+  animation: none !important;
+}
+
 .mf-circuit-trace {
   fill: none;
   stroke: currentColor;
