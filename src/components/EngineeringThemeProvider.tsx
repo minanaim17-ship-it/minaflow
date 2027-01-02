@@ -330,25 +330,6 @@ function BlossomBackdropImpl() {
       <circle className="mf-drafting-dot" cx="1392" cy="846" r="3" />
       <text className="mf-dim-label" x="142" y="42">DWG 01 · MECH</text>
       <text className="mf-dim-label" x="1118" y="834">SCALE 1:2</text>
-
-      {/* Delicate slow-rotating mechanical gears */}
-      <g className="mf-blossom-gears">
-        <g transform="translate(1272 150)">
-          <g className="mf-blossom-gear mf-blossom-gear--main">
-            <Gear teeth={10} outerR={76} innerR={28} strokeWidth={1.1} />
-          </g>
-        </g>
-        <g transform="translate(1174 222)">
-          <g className="mf-blossom-gear mf-blossom-gear--pinion">
-            <Gear teeth={7} outerR={48} innerR={18} strokeWidth={1.1} />
-          </g>
-        </g>
-        <g transform="translate(148 780)">
-          <g className="mf-blossom-gear mf-blossom-gear--corner">
-            <Gear teeth={10} outerR={80} innerR={30} strokeWidth={1.1} />
-          </g>
-        </g>
-      </g>
     </svg>
   );
 }
